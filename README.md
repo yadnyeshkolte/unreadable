@@ -4,7 +4,7 @@
 
 **[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
 
-![The runner bursts through the middle gate while the scout waits behind the right one, and the giant scout goes dizzy](docs/images/escape.png)
+![The runner bursts through the left gate while the scout waits behind the right one, and the giant scout goes dizzy](docs/images/escape.png)
 
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
@@ -35,8 +35,8 @@ Go where it expects and it jumps out at you.
 | Under 3 minutes | A scripted run took 64 seconds using a third of the time to choose, and 107 using almost all of it | `npm test` checks the worst case |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (7.9 MB after 10 runs, 8.1 MB after 120) | `npm run check:soak` |
-| A cheap laptop | 60 frames a second at 1920x1080 on built-in Intel graphics. A slower machine gets a softer picture, not a slower game | Measured by hand |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (7.7 MB after 10 runs, 8.1 MB after 120) | `npm run check:soak` |
+| An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
 | Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |

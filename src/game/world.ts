@@ -210,10 +210,10 @@ export class World {
     back.position.set(0, 1.5, END - 26);
     this.root.add(back);
 
-    const glow = canvasTexture(64, 128, (g) => {
+    const glow = canvasTexture(4, 128, (g) => {
       const f = g.createLinearGradient(0, 0, 0, 128);
       f.addColorStop(0, 'rgba(255,255,255,0.75)'); f.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = f; g.beginPath(); g.moveTo(24, 0); g.lineTo(40, 0); g.lineTo(64, 128); g.lineTo(0, 128); g.fill();
+      g.fillStyle = f; g.fillRect(0, 0, 4, 128);
     });
     this.beam = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0, fog: false });
     this.buildTowers();
@@ -279,7 +279,11 @@ export class World {
   private buildTowers(): void {
     const pole = new THREE.CylinderGeometry(0.34, 0.5, 26, 10), head = new THREE.BoxGeometry(6.4, 4, 0.8), disc = new THREE.CircleGeometry(0.78, 20);
     const steel = mixPaint(0x4a5cff, 0x231c8c).material;
+    // Cut to the shape of the beam and stopped where it fades out, so no empty pixels are blended.
     const cone = new THREE.PlaneGeometry(17, 34).translate(0, -17, 0);
+    const corners = cone.getAttribute('position');
+    corners.setX(0, -2.1);
+    corners.setX(1, 2.1);
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
       const t = new THREE.Group();
       t.position.set(s * 25, 0, 4 - i * PERIOD);

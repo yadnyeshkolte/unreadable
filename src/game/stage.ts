@@ -38,7 +38,8 @@ function gatePaper(gate: number): THREE.CanvasTexture {
       const away = Math.hypot((px - 192) / 192, (py - 280) / 280);
       g.beginPath(); g.arc(px, py, Math.max(0, Math.min(12.5, (away - 0.42) * 15)), 0, 7); g.fill();
     }
-    g.translate(192, 284);
+    // Low on the paper, so a coin above it never hides the arrow.
+    g.translate(192, 344);
     g.rotate(ARROWS[gate]!);
     g.lineJoin = 'round';
     g.beginPath();
@@ -372,7 +373,7 @@ export class Stage {
       // Coins sway and never turn edge-on, so they can always be seen.
       const sway = Math.sin(this.clock * 3.4 + s.index) * 0.75;
       s.coin.rotation.y = s.bigCoin.rotation.y = sway;
-      s.coin.position.y = 3.25 + Math.sin(this.clock * 4) * 0.1;
+      s.coin.position.y = 3.35 + Math.sin(this.clock * 4) * 0.1;
       s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.clock * 7) * 0.06));
     }
     if (this.catcher.root.visible) {
@@ -509,8 +510,8 @@ export class Stage {
     const sheets = LANES.map((x, i) => hang(papers[i]!, x));
     const rags = LANES.map((x) => hang(torn, x));
     const coin = this.buildCoin(0.66, false);
-    const bigCoin = this.buildCoin(1.12, true);
-    bigCoin.position.y = 3.4;
+    const bigCoin = this.buildCoin(0.84, true);
+    bigCoin.position.y = 3.85;
     coin.position.z = bigCoin.position.z = 0.95;
     root.add(coin, bigCoin);
     this.scene.add(root);
@@ -540,7 +541,7 @@ export class Stage {
       // A jagged burst behind the big one. It is worth crossing the court for.
       const burst = new THREE.Shape();
       for (let i = 0; i < 24; i++) {
-        const r = radius * (i % 2 ? 1.32 : 1.78), a = (i / 24) * Math.PI * 2;
+        const r = radius * (i % 2 ? 1.18 : 1.5), a = (i / 24) * Math.PI * 2;
         burst[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
       }
       const flat = new THREE.ShapeGeometry(burst);
