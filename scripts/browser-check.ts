@@ -1,5 +1,6 @@
-/** Plays the built game in a real browser and checks what a booth depends on. Takes about a minute. */
+/** Plays the built game in a real browser and checks what a booth depends on. Takes under a minute. */
 import assert from 'node:assert/strict';
+import jsQR from 'jsqr';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { decodeCard } from '../src/shared/codec.ts';
 import { launch } from './browser.ts';
@@ -17,6 +18,24 @@ async function open(ctx: BrowserContext, url: string): Promise<Page> {
 }
 const game = <T>(page: Page, read: string) => page.evaluate(`unreadable.${read}`) as Promise<T>;
 const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`unreadable.${test}`, null, { timeout });
+/** Reads the QR code the way a phone would: from its pixels. */
+async function scan(page: Page): Promise<string> {
+  const pixels = await page.evaluate(async () => {
+    const svg = document.querySelector('#report svg.qr')!.cloneNode(true) as SVGElement;
+    svg.setAttribute('width', '480');
+    svg.setAttribute('height', '480');
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+    await image.decode();
+    const paper = Object.assign(document.createElement('canvas'), { width: 480, height: 480 }).getContext('2d')!;
+    paper.drawImage(image, 0, 0);
+    return Array.from(paper.getImageData(0, 0, 480, 480).data);
+  });
+  const read = (jsQR as unknown as { default: typeof jsQR }).default(new Uint8ClampedArray(pixels), 480, 480);
+  assert.ok(read, 'the QR code cannot be read');
+  return read.data;
+}
+
 /** Presses are ignored for a moment after a screen appears. */
 const settle = (page: Page) => until(page, 'ready');
 
@@ -60,7 +79,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     });
     const total = decodeCard(card)!.rounds.reduce((sum, r) => sum + r.points, 0);
     assert.equal(total.toLocaleString('en'), points);
-    const phone = await open(await b.newContext({ viewport: { width: 390, height: 844 } }), `${url}/report.html#${card}`);
+    const link = new URL(await scan(page));
+    assert.equal(link.protocol, 'https:', 'a phone cannot open a link to the booth computer');
+    assert.equal(link.pathname, '/report.html');
+    assert.equal(link.hash, `#${card}`);
+    const phone = await open(await b.newContext({ viewport: { width: 390, height: 844 } }), `${url}/report.html${link.hash}`);
     assert.equal(await phone.textContent('.points'), points);
 
     await settle(page);
@@ -70,7 +93,50 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.textContent('#points'), '0');
     assert.equal(await page.textContent('#multiplier'), '');
-    return `${points} points on both screens and on the phone`;
+    return `${points} points on both screens and in the scanned QR code`;
+  },
+
+  async 'a full run with only a gamepad and reduced motion'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => {
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+      Object.assign(window, { pad: { index: 0, axes: [0, 0], buttons } });
+      navigator.getGamepads = () => [(window as unknown as { pad: Gamepad }).pad];
+    });
+    const page = await open(ctx, url);
+    const push = async (button: number, after: string) => {
+      await page.evaluate(`pad.buttons[${button}].pressed = true; new Promise((r) => setTimeout(r, 60))`);
+      await until(page, after);
+      await page.evaluate(`pad.buttons[${button}].pressed = false; new Promise((r) => setTimeout(r, 60))`);
+    };
+    const [up, left, right] = [12, 14, 15];
+    await settle(page);
+    await push(up, 'screen === "play"');
+    for (let i = 0; i < 45; i++) {
+      await until(page, 'choosing');
+      await push([left, up, right][(i * i + (i >> 2)) % 3]!, 'choosing === false');
+    }
+    await until(page, 'screen === "sign"');
+    await settle(page);
+    for (let i = 0; i < 6 && (await game(page, 'screen')) === 'sign'; i++) await push(right, 'ready');
+    await until(page, 'screen === "report"', 5000);
+    return `finished with ${await page.textContent('#report .points')} points`;
+  },
+
+  async 'the crowd button opens a second window and the game goes on'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const page = await open(ctx, url);
+    await settle(page);
+    const [crowd] = await Promise.all([ctx.waitForEvent('page'), page.click('#open-crowd')]);
+    await crowd.waitForSelector('#board');
+    await page.keyboard.press('ArrowUp');
+    for (let i = 0; i < 3; i++) {
+      await until(page, 'choosing', 10_000);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'choosing === false');
+    }
+    await crowd.waitForFunction(() => !document.body.classList.contains('idle'), null, { polling: 200 });
+    return 'three walls played with both windows open';
   },
 
   async 'the whole game loads and plays with no network'(b, url) {
@@ -97,7 +163,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
     const from = Date.now();
-    await until(page, 'screen === "title"', 40_000);
+    await until(page, 'screen === "title"', 60_000);
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board')).length), 0);
     return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
   },
@@ -140,14 +206,21 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
 const server = await serveGame();
 const browser = await launch();
 let failed = 0;
-await Promise.all(Object.entries(checks).map(async ([name, run]) => {
+async function check(name: string): Promise<void> {
   try {
-    console.log(`pass  ${name}: ${await run(browser, server.url)}`);
+    console.log(`pass  ${name}: ${await checks[name]!(browser, server.url)}`);
   } catch (e) {
     failed++;
     console.log(`FAIL  ${name}: ${(e as Error).message}`);
   }
-}));
+}
+// The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
+const names = Object.keys(checks);
+const long = names.filter((n) => /^a (full run|player who)/.test(n));
+await Promise.all([
+  ...long.map(check),
+  (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),
+]);
 if (problems.length) { failed++; console.log(`FAIL  page errors:\n${[...new Set(problems)].join('\n')}`); }
 else console.log('pass  no page errors');
 await browser.close();

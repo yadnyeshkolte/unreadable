@@ -28,12 +28,13 @@ The panel at the top always tells you **what the scout is watching**: the coins,
 | Need | How it works | Check it |
 |---|---|---|
 | Start, play, clear ending | Title, 45 walls, three letters, scouting report | `npm run check:browser` plays a full run |
-| Under 3 minutes | 62 seconds at a normal pace, 107 when nearly every choice runs to the end | `npm test` checks the worst case |
+| Under 3 minutes | A scripted run took 62 seconds using a third of the time to choose, and 107 using almost all of it | `npm test` checks the worst case |
+| Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
 | Runs all day | Memory stayed level over 120 runs in a row with no reload (6.3 MB after 10 runs, 6.6 MB after 120) | `npm run check:soak` |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
-| Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` |
+| Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |
 
 ![The crowd screen: live run on the left, top scores on the right](docs/images/crowd.png)
 
@@ -79,7 +80,7 @@ npm run build
 npm run booth
 ```
 
-Open http://localhost:4173, then press **Open crowd screen** and drag that window to the second monitor. Both windows must be in the same browser.
+Open http://localhost:4173, then press **Open crowd screen** and drag that window to the second monitor. Both windows must be in the same browser. Then click the game window once so it gets the keys, and never cover it with another window: browsers pause a window nobody can see.
 
 | Command | What it does |
 |---|---|
