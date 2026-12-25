@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unreadable: crowd screen</title>
+    <meta name="theme-color" content="#bfe6f7" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main>
+      <section id="live" aria-live="off">
+        <header>
+          <h1 class="wide" id="headline">Unreadable</h1>
+          <p id="sub">Get past the scout. It learns how you think.</p>
+        </header>
+        <div id="gates" aria-hidden="true"></div>
+        <p class="hand" id="scrawl"></p>
+        <div id="trail" aria-hidden="true"></div>
+      </section>
+      <section id="today">
+        <h2>Today's best</h2>
+        <ol class="board num" id="board"></ol>
+      </section>
+    </main>
+    <button type="button" id="full">Full screen</button>
+    <script type="module" src="/src/crowd/main.ts"></script>
+  </body>
+</html>

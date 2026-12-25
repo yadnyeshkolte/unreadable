@@ -1,0 +1,125 @@
+@import '../shared/base.css';
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { user-select: none; -webkit-user-select: none; }
+#stage, #marks, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
+#taps { touch-action: none; }
+#marks { pointer-events: none; }
+#ring { fill: none; stroke: var(--marker); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
+#ring.on { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 0.2s ease-out; }
+
+main > section { position: fixed; inset: 0; pointer-events: none; display: none; }
+body[data-screen='title'] #title,
+body[data-screen='play'] #hud,
+body[data-screen='sign'] #sign,
+body[data-screen='report'] #report { display: grid; }
+button, #report { pointer-events: auto; }
+
+kbd {
+  font: inherit;
+  display: inline-grid;
+  place-items: center;
+  background: var(--wall);
+  color: var(--paper);
+  border-bottom: 0.12em solid var(--ink);
+  border-radius: 0.16em;
+}
+.for-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .for-keys { display: none !important; }
+  .for-touch { display: inline; }
+}
+
+/* Title */
+#title { grid-template: auto 1fr auto / minmax(0, 1fr) clamp(230px, 24vw, 460px); padding: clamp(18px, 4.4vmin, 60px) 4.6vw; gap: 3.4vmin 4vw; }
+#title h1 { grid-column: 1 / -1; font-size: 8.35vw; white-space: nowrap; }
+#title .read { position: relative; }
+#title .read svg { position: absolute; left: -7%; top: -2%; width: 114%; height: 122%; overflow: visible; }
+#title .read path { fill: none; stroke: var(--marker); stroke-width: 7; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+#title .read svg { animation: draw 0.6s 0.4s ease-out backwards; }
+@keyframes draw { from { clip-path: inset(-20% 110% -20% -10%); } to { clip-path: inset(-20% -10% -20% -10%); } }
+.line { font-size: clamp(18px, 3.1vmin, 38px); font-weight: 600; max-width: 17ch; line-height: 1.25; }
+.keys { display: flex; gap: 0.18em; font-size: clamp(30px, 7vmin, 84px); margin: 4.4vmin 0 1.6vmin; font-weight: 800; }
+.keys kbd { width: 1.35em; height: 1.35em; }
+.start { font-size: clamp(20px, 3.6vmin, 44px); font-weight: 800; max-width: 12ch; line-height: 1.15; }
+.today { background: var(--paper); border-top: 0.5em solid var(--wall); padding: clamp(16px, 2.6vmin, 32px); align-self: start; font-size: clamp(16px, 2.3vmin, 25px); }
+.today h2 { font-size: 1.15em; font-weight: 800; margin-bottom: 0.5em; }
+#title nav { grid-column: 1 / -1; display: flex; gap: 8px 28px; flex-wrap: wrap; font-size: clamp(14px, 1.8vmin, 18px); font-weight: 600; }
+#title nav button { background: color-mix(in srgb, var(--paper) 88%, transparent); padding: 0.55em 0.9em; }
+#title nav button:hover { background: var(--paper); }
+
+/* Play */
+#hud { grid-template: auto 1fr / 1fr minmax(0, clamp(280px, 44vw, 760px)) 1fr; padding: clamp(12px, 2.6vmin, 34px); gap: 0 14px; }
+#points { font-size: clamp(30px, 7vmin, 82px); font-stretch: 110%; }
+#multiplier { font-size: clamp(16px, 2.8vmin, 32px); font-weight: 800; min-height: 1.3em; margin-top: 0.2em; }
+.hint { background: var(--paper); padding: clamp(9px, 1.5vmin, 18px) clamp(12px, 2.2vmin, 28px); align-self: start; }
+.hint-line { font-size: clamp(15px, 2.4vmin, 28px); font-weight: 500; text-align: center; }
+.hint-line b { display: block; font-size: 1.45em; font-weight: 900; line-height: 1.15; }
+.sure { display: flex; align-items: center; gap: 12px; font-size: clamp(12px, 1.7vmin, 19px); font-weight: 600; margin-top: 0.7em; }
+.sure > span { white-space: nowrap; min-width: 6.4em; }
+#sure { flex: 1; display: flex; gap: 3px; }
+#sure i { flex: 1; height: clamp(8px, 1.3vmin, 14px); background: var(--sky-light); }
+#sure i.on { background: var(--marker); }
+#clock { height: clamp(6px, 0.9vmin, 10px); background: var(--sky-light); margin-top: 0.8em; }
+#clock span { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+#clock.low span { background: var(--court); }
+#count { text-align: right; font-size: clamp(16px, 2.6vmin, 30px); font-weight: 700; }
+#scribble { position: absolute; left: 50%; bottom: 3.5%; font-size: clamp(34px, 9vmin, 110px); white-space: nowrap; opacity: 0; transform: translateX(-50%) rotate(-3deg); background: var(--paper); padding: 0.06em 0.35em 0.02em; }
+#scribble.on { opacity: 1; }
+#gain { position: absolute; left: 50%; top: 40%; font-size: clamp(34px, 9vmin, 110px); opacity: 0; transform: translateX(-50%); -webkit-text-stroke: 0.14em var(--paper); paint-order: stroke fill; }
+#gain.on { animation: rise 0.7s ease-out; }
+@keyframes rise { 0% { opacity: 1; transform: translate(-50%, 30%) scale(0.8); } 25% { transform: translate(-50%, 0) scale(1.06); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -45%); } }
+.lanes { position: absolute; inset: auto 0 5% 0; display: flex; justify-content: center; gap: 13vw; font-size: clamp(30px, 7vmin, 80px); font-weight: 800; opacity: 0; transition: opacity 0.3s; }
+.lanes.on { opacity: 1; }
+.lanes kbd { width: 1.3em; height: 1.3em; }
+
+/* Sign */
+#sign { place-content: center; justify-items: center; gap: 2.4vmin; text-align: center; background: color-mix(in srgb, var(--sky) 72%, transparent); }
+#sign-points { font-size: clamp(54px, 15vmin, 180px); }
+#sign-place { font-size: clamp(20px, 3.8vmin, 44px); font-weight: 700; }
+#letters { display: flex; gap: 1.6vmin; font-size: clamp(54px, 15vmin, 170px); }
+#letters div { background: var(--paper); width: 1.3em; display: grid; justify-items: center; font-stretch: 130%; font-weight: 900; line-height: 1.15; border-bottom: 0.07em solid transparent; }
+#letters div.now { border-color: var(--marker); }
+#letters button { font-size: 0.26em; line-height: 1; padding: 0.55em 1.4em; color: var(--ink-soft); }
+.sign-help { font-size: clamp(15px, 2.3vmin, 24px); font-weight: 500; }
+#sign-done, .report-actions button { background: var(--ink); color: var(--paper); font-weight: 800; font-size: clamp(17px, 2.6vmin, 28px); padding: 0.65em 1.2em; }
+#sign-done:hover, .report-actions button:hover { background: var(--wall); }
+
+/* Report */
+#report { overflow: auto; touch-action: pan-y; align-content: safe center; justify-items: center; gap: 18px; padding: 24px 0; background: color-mix(in srgb, var(--sky) 60%, transparent); }
+.report-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 16px; padding-inline: 16px; }
+.report-actions kbd { width: 1.4em; height: 1.4em; margin-right: 0.35em; }
+#reset-in { font-weight: 600; font-size: clamp(14px, 1.9vmin, 19px); min-width: 11em; }
+
+/* Staff */
+#staff { border: 0; padding: 28px; width: min(420px, 92vw); color: var(--ink); }
+#staff::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+#staff[open] { display: grid; gap: 10px; }
+#staff button { background: var(--sky-light); padding: 0.8em 1em; font-weight: 700; text-align: left; }
+#staff button:hover { background: var(--sky); }
+#staff-status { line-height: 1.4; margin-bottom: 6px; }
+
+@media (max-width: 720px) {
+  #title { grid-template: auto auto auto 1fr / minmax(0, 1fr); gap: 16px; }
+  #title h1 { font-size: 8.7vw; }
+  .line, .start { max-width: none; }
+  #title .today { max-width: 300px; font-size: 15px; }
+  #title nav { align-self: end; }
+  .keys { display: none; }
+  .start { margin-top: 1em; }
+  #hud { grid-template: auto auto 1fr / 1fr 1fr; gap: 10px; }
+  .hint { grid-column: 1 / -1; grid-row: 2; }
+  #scribble { font-size: clamp(30px, 10vw, 60px); }
+}
+@media (max-height: 560px) {
+  .keys { display: none; }
+  #title .today li:nth-child(n + 4) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #title .read path, #gain.on { animation-duration: 0.01s; }
+  #gain.on { animation: none; opacity: 1; }
+  #ring.on { transition: none; }
+}
+
+/* The attract run passes behind the words, so they sit on paper too. */
+.pitch { justify-self: start; align-self: start; background: var(--paper); border-top: 0.4em solid var(--wall); padding: clamp(14px, 2.6vmin, 32px); }

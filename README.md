@@ -1,0 +1,101 @@
+# Unreadable
+
+**A one-minute booth game that scouts you.** Run at a wall with three gates and pick one. A scout stands behind the gate it thinks you will choose. It starts knowing nothing about you, and it learns.
+
+**[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
+
+![The runner bursts through the right gate while the scout waits behind the middle one](docs/images/escape.png)
+
+Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
+
+Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game category.
+
+## How to play
+
+| | |
+|---|---|
+| Pick a gate | Arrow keys, WASD, 1-2-3, a gamepad or arcade stick, or a tap |
+| Score | 100 for getting through, 100 more for a coin, 300 more for a star coin |
+| Streak | Every 3 escapes in a row raises the multiplier, up to 5 |
+| Finish | 45 walls. The last 5 are worth double |
+
+The panel at the top always tells you **what the scout is watching**: the coins, your favourite gate, what you do after a catch or an escape, or how you switch gates. Break that habit and you get through.
+
+![Choosing a gate while the scout watches how you switch gates](docs/images/choose.png)
+
+## What a booth needs
+
+| Need | How it works | Check it |
+|---|---|---|
+| Start, play, clear ending | Title, 45 walls, three letters, scouting report | `npm run check:browser` plays a full run |
+| Under 3 minutes | 62 seconds at a normal pace, 107 when nearly every choice runs to the end | `npm test` checks the worst case |
+| Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (6.3 MB after 10 runs, 6.6 MB after 120) | `npm run check:soak` |
+| Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
+| No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
+| Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` |
+
+![The crowd screen: live run on the left, top scores on the right](docs/images/crowd.png)
+
+*Names and scores in these pictures are examples.*
+
+## Is the scout fair?
+
+- **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
+- **It tells nobody.** Until you choose, the player and crowd screens only receive how sure the scout is and what it is watching, never the gate.
+- **It uses no hidden information.** It sees your finished choices and the coin you can see too.
+
+## How the scout works
+
+It is a small prediction model that runs in the browser. It is not a language model, and it calls no service.
+
+1. Ten simple patterns each count what you did in the same situation before. Examples: "after getting caught", "after left then right", "when the last coin was taken".
+2. Each pattern turns its counts into odds for the three gates. Older choices fade.
+3. The scout blends the odds. Patterns that have been right about you get more trust.
+4. It guards the likeliest gate.
+
+The code is in [`src/engine/scout.ts`](src/engine/scout.ts), and every number that changes the feel is in [`src/engine/config.ts`](src/engine/config.ts).
+
+**Simulated players**, 2,000 runs each, from `npm run simulate`. These are bots, not people:
+
+| Bot | Caught | Average points | Told it has a clear habit |
+|---|---|---|---|
+| Random | 33.3% | 6,340 | 4.2% |
+| Knows its habits, never slips | 26.0% | 9,233 | 2.0% |
+| Knows its habits, slips half the time | 29.3% | 7,577 | 1.7% |
+| Never repeats a gate | 48.8% | 4,042 | 100% |
+| Chases the coin 7 times in 10 | 65.7% | 2,284 | 99.3% |
+| Rotates left, middle, right | 74.4% | 1,802 | 100% |
+
+Blind guessing would catch anyone 33.3% of the time. So a habit costs you points, mashing keys is average, and knowing yourself wins. The report only names a habit that luck would rarely produce, so about 95 in 100 random players are told "no clear habit".
+
+## Run it
+
+Needs Node 22.18 or newer.
+
+```sh
+npm install
+npm run build
+npm run booth
+```
+
+Open http://localhost:4173, then press **Open crowd screen** and drag that window to the second monitor. Both windows must be in the same browser.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Work on the game with live reload |
+| `npm test` | Rules, fairness, scoring, report and storage tests |
+| `npm run simulate` | The bot table above |
+| `npm run check:browser` | Plays the built game in Chrome |
+| `npm run check:soak` | 120 runs in a row, watching memory |
+| `npm run playtest -- runs.json` | Scores real runs copied from **Booth settings** against two simple rules |
+
+The two browser checks need Google Chrome or Chromium installed.
+
+## Credits
+
+The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
+
+All characters, art and sounds are original; the sounds are made in code. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+
+[MIT licence](LICENSE)

@@ -1,0 +1,51 @@
+@import '@fontsource-variable/anybody/standard.css';
+@import '@fontsource/covered-by-your-grace/latin-400.css';
+
+:root {
+  --sky: #bfe6f7;
+  --sky-light: #e6f6fc;
+  --court: #f28c4b;
+  --wall: #2346c7;
+  --paper: #ffffff;
+  --ink: #141b41;
+  --ink-soft: #4b5380;
+  --marker: #d90f60;
+  --coin: #ffcf2e;
+  --hand: 'Covered By Your Grace', cursive;
+  font-family: 'Anybody Variable', system-ui, sans-serif;
+  font-stretch: 100%;
+  color: var(--ink);
+  background: var(--sky);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--marker); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+.wide { font-stretch: 150%; font-weight: 900; letter-spacing: -0.02em; line-height: 0.95; }
+.hand { font-family: var(--hand); color: var(--marker); line-height: 0.95; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Today's board, used on the title screen and the crowd screen */
+.board { width: 100%; }
+.board li {
+  display: grid;
+  grid-template-columns: 1.8em 1fr auto;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.34em 0;
+  border-bottom: 2px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  font-weight: 700;
+}
+.board .place { color: var(--ink-soft); font-weight: 500; }
+.board .who { font-stretch: 150%; font-weight: 900; }
+.board li.new { background: var(--coin); box-shadow: -0.5em 0 0 var(--coin), 0.5em 0 0 var(--coin); }
+.board-empty { font-weight: 500; color: var(--ink-soft); line-height: 1.4; }
+
+/* The same arrow as on the paper gates */
+.arrow { display: inline-block; width: 0.62em; height: 0.66em; background: currentColor; clip-path: polygon(50% 0, 100% 50%, 71% 50%, 71% 100%, 29% 100%, 29% 50%, 0 50%); }
+.arrow.left { rotate: -90deg; }
+.arrow.right { rotate: 90deg; }

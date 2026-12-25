@@ -1,0 +1,20 @@
+/** 0 is left, 1 is middle, 2 is right. */
+export type Gate = 0 | 1 | 2;
+export const GATES: readonly Gate[] = [0, 1, 2];
+export const GATE_NAMES = ['left', 'middle', 'right'] as const;
+
+/** What the player can see before choosing. */
+export interface Wall {
+  coin: Gate;
+  big: boolean;
+}
+
+export type Outcome = 'escaped' | 'caught' | 'froze';
+
+export interface Round extends Wall {
+  /** null when time ran out. */
+  choice: Gate | null;
+  guess: Gate;
+  outcome: Outcome;
+  points: number;
+}

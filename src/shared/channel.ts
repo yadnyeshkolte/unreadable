@@ -1,0 +1,26 @@
+import type { Gate, Outcome } from '../engine/types.ts';
+
+/**
+ * What the game window tells the crowd screen. There is deliberately no message that carries
+ * the scout's guess before the player has chosen, so a friend at the booth cannot shout it out.
+ */
+export type CrowdMessage =
+  | { type: 'idle' }
+  | { type: 'start' }
+  | { type: 'open'; round: number; coin: Gate; big: boolean; sureness: number; watching: string; points: number; streak: number }
+  | { type: 'reveal'; round: number; choice: Gate | null; guess: Gate; outcome: Outcome; reason: string; points: number; streak: number }
+  | { type: 'finish'; points: number; verdict: string; caught: number; choices: number; habit: string | null }
+  | { type: 'board' };
+
+const NAME = 'unreadable';
+
+export function crowdSender(space = ''): (m: CrowdMessage) => void {
+  if (!('BroadcastChannel' in globalThis)) return () => {};
+  const channel = new BroadcastChannel(NAME + space);
+  return (m) => channel.postMessage(m);
+}
+
+export function onCrowdMessage(listen: (m: CrowdMessage) => void, space = ''): void {
+  if (!('BroadcastChannel' in globalThis)) return;
+  new BroadcastChannel(NAME + space).onmessage = (e: MessageEvent<CrowdMessage>) => listen(e.data);
+}

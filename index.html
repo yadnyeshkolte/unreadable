@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Unreadable: get past the scout</title>
+    <meta name="description" content="A one-minute booth game that scouts you. Pick a gate, and don't be where the scout thinks you'll be." />
+    <meta property="og:title" content="Unreadable" />
+    <meta property="og:description" content="Get past the scout. It learns how you think." />
+    <meta property="og:image" content="https://unreadable-game.vercel.app/og.png" />
+    <meta name="theme-color" content="#bfe6f7" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body data-screen="title">
+    <canvas id="stage" aria-label="A runner heading for a wall with three paper gates"></canvas>
+    <svg id="marks" aria-hidden="true"><ellipse id="ring" pathLength="100" /></svg>
+    <div id="taps"></div>
+
+    <main>
+      <section id="title">
+        <h1 class="wide">Un<span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span>able</h1>
+        <div class="pitch">
+          <p class="line">Get past the scout. It learns how you think.</p>
+          <div class="keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
+          <p class="start"><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
+        </div>
+        <div class="today">
+          <h2>Today's best</h2>
+          <ol class="board num" id="title-board"></ol>
+        </div>
+        <nav>
+          <button id="open-crowd" type="button">Open crowd screen</button>
+          <button id="sound" type="button">Sound is on</button>
+          <button id="open-staff" type="button">Booth settings</button>
+        </nav>
+      </section>
+
+      <section id="hud">
+        <div class="score">
+          <p class="wide num" id="points">0</p>
+          <p id="multiplier"></p>
+        </div>
+        <div class="hint">
+          <p class="hint-line">The scout is watching <b id="watching"></b></p>
+          <div class="sure"><span id="sure-text"></span><div id="sure"></div></div>
+          <div id="clock"><span></span></div>
+        </div>
+        <p id="count" class="num"></p>
+        <p id="scribble" class="hand" role="status"></p>
+        <p id="gain" class="wide num"></p>
+        <div class="lanes" id="lanes" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
+      </section>
+
+      <section id="sign">
+        <p class="wide num" id="sign-points"></p>
+        <h2 id="sign-place"></h2>
+        <div id="letters" role="group" aria-label="Your three letters"></div>
+        <p class="sign-help"><span class="for-keys">Up and down change the letter. Right moves on.</span><span class="for-touch">Tap the arrows to change a letter.</span></p>
+        <button id="sign-done" type="button">Sign the board</button>
+      </section>
+
+      <section id="report">
+        <div id="report-body"></div>
+        <div class="report-actions">
+          <button id="again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Play again</button>
+          <button id="next" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Next player</button>
+          <p id="reset-in" class="num"></p>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="staff">
+      <h2>Booth settings</h2>
+      <p id="staff-status"></p>
+      <button type="button" data-do="fullscreen">Full screen</button>
+      <button type="button" data-do="crowd">Open crowd screen</button>
+      <button type="button" data-do="copy">Copy today's runs as JSON</button>
+      <button type="button" data-do="clear">Clear today's board</button>
+      <button type="button" data-do="close">Close</button>
+    </dialog>
+    <script type="module" src="/src/game/main.ts"></script>
+  </body>
+</html>

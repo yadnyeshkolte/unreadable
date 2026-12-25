@@ -1,0 +1,35 @@
+{
+  "name": "unreadable",
+  "version": "1.0.0",
+  "description": "A one-minute booth game that scouts you: pick a gate, and don't be where the scout thinks you'll be.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Yadnyesh Kolte",
+  "repository": { "type": "git", "url": "git+https://github.com/yadnyeshkolte/unreadable.git" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "booth": "node scripts/booth.ts",
+    "test": "vitest run",
+    "simulate": "node scripts/simulate.ts",
+    "check:browser": "node scripts/browser-check.ts",
+    "check:soak": "node scripts/soak.ts",
+    "playtest": "node scripts/playtest.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource/covered-by-your-grace": "^5.3.1",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

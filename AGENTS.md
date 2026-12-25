@@ -1,0 +1,30 @@
+# Unreadable
+
+A one-minute booth game. The player picks one of three gates; a scout that learns their habits guards one.
+
+## Commands
+
+- `npm run dev`: work on it
+- `npm test`: engine and storage tests, a few seconds
+- `npm run build`: type check and build into `dist/`
+- `npm run simulate`: bot results. Run it after any change in `src/engine/`
+- `npm run check:browser` and `npm run check:soak`: need a fresh build. They can run at the same time
+
+## Layout
+
+- `src/engine/`: rules, scout, bots, report. No browser code, so Node can run it directly
+- `src/game/`: the player's screen. `play.ts` runs the timeline, `stage.ts` draws the 3D scene, `main.ts` moves between screens
+- `src/crowd/`: the second monitor. `src/report/`: the page behind the QR code
+- `src/shared/`: leaderboard storage, messages between windows, report view, QR code, service worker
+
+## Rules
+
+- The scout locks its guess before a choice is accepted. Never send the gate to any screen before `commit()`.
+- Random play must stay near 33% caught and must score less than a player who knows their habits. `npm test` checks both.
+- The report may only name habits that pass the luck cut-off in `config.ts`.
+- Tuning numbers live in `src/engine/config.ts` and nowhere else.
+- Results from bots must be labelled as simulated wherever they are quoted. If a change moves the numbers, update `README.md` and `docs/METHODOLOGY.md`.
+- Everything must work offline: no CDN, no external fonts, no server calls.
+- Names, art and sounds must be original. No game or team logos.
+- TypeScript is strict and must run in Node without a build step: no enums, no parameter properties, `.ts` in imports.
+- Plain English in the interface and docs.
