@@ -4,18 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Unreadable: crowd screen</title>
-    <meta name="theme-color" content="#bfe6f7" />
+    <meta name="theme-color" content="#14a9ff" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
   <body>
+    <div class="burst"></div>
     <main>
       <section id="live" aria-live="off">
-        <header>
-          <h1 class="wide" id="headline">Unreadable</h1>
-          <p id="sub">Get past the scout. It learns how you think.</p>
-        </header>
+        <div id="face" aria-hidden="true"></div>
+        <div id="talk">
+          <h1 class="wide inked" id="headline">Unreadable</h1>
+          <p id="sub" class="bubble"><span id="line"></span><span class="hand" id="scrawl"></span></p>
+        </div>
         <div id="gates" aria-hidden="true"></div>
-        <p class="hand" id="scrawl"></p>
         <div id="trail" aria-hidden="true"></div>
       </section>
       <section id="today">

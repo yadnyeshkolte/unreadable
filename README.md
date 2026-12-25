@@ -4,7 +4,7 @@
 
 **[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
 
-![The runner bursts through the right gate while the scout waits behind the middle one](docs/images/escape.png)
+![The runner bursts through the middle gate while the scout waits behind the right one, and the giant scout goes dizzy](docs/images/escape.png)
 
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
@@ -19,19 +19,24 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | Streak | Every 3 escapes in a row raises the multiplier, up to 5 |
 | Finish | 45 walls. The last 5 are worth double |
 
-The panel at the top always tells you **what the scout is watching**: the coins, your favourite gate, what you do after a catch or an escape, or how you switch gates. Break that habit and you get through.
+The giant at the end of the court always tells you **what the scout is watching**: the coins, your favourite gate, what you do after a catch or an escape, or how you switch gates. Its lenses show it too, so nobody has to read. It leans in closer as it gets surer of you. Break that habit and you get through.
 
-![Choosing a gate while the scout watches how you switch gates](docs/images/choose.png)
+![Choosing a gate in the floodlit finale while the giant scout watches how you switch gates](docs/images/choose.png)
+
+Go where it expects and it jumps out at you.
+
+![The scout leaps out of the gate it guarded and laughs](docs/images/catch.png)
 
 ## What a booth needs
 
 | Need | How it works | Check it |
 |---|---|---|
 | Start, play, clear ending | Title, 45 walls, three letters, scouting report | `npm run check:browser` plays a full run |
-| Under 3 minutes | A scripted run took 62 seconds using a third of the time to choose, and 107 using almost all of it | `npm test` checks the worst case |
+| Under 3 minutes | A scripted run took 64 seconds using a third of the time to choose, and 107 using almost all of it | `npm test` checks the worst case |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (6.3 MB after 10 runs, 6.6 MB after 120) | `npm run check:soak` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (7.9 MB after 10 runs, 8.1 MB after 120) | `npm run check:soak` |
+| A cheap laptop | 60 frames a second at 1920x1080 on built-in Intel graphics. A slower machine gets a softer picture, not a slower game | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
 | Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |
@@ -43,7 +48,7 @@ The panel at the top always tells you **what the scout is watching**: the coins,
 ## Is the scout fair?
 
 - **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
-- **It tells nobody.** Until you choose, the player and crowd screens only receive how sure the scout is and what it is watching, never the gate.
+- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every look in its lenses can go with any of the three gates.
 - **It uses no hidden information.** It sees your finished choices and the coin you can see too.
 
 ## How the scout works
@@ -85,7 +90,7 @@ Open http://localhost:4173, then press **Open crowd screen** and drag that windo
 | Command | What it does |
 |---|---|
 | `npm run dev` | Work on the game with live reload |
-| `npm test` | Rules, fairness, scoring, report and storage tests |
+| `npm test` | Rules, fairness (the giant's face included), scoring, report and storage tests |
 | `npm run simulate` | The bot table above |
 | `npm run check:browser` | Plays the built game in Chrome |
 | `npm run check:soak` | 120 runs in a row, watching memory |
@@ -97,6 +102,6 @@ The two browser checks need Google Chrome or Chromium installed.
 
 The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
 
-All characters, art and sounds are original; the sounds are made in code. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+All characters, art and sounds are original; the pictures and the sounds are both made in code, with no image, model or audio files to load. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
 
 [MIT licence](LICENSE)

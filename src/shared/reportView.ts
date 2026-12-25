@@ -1,6 +1,7 @@
 import { GAME } from '../engine/config.ts';
 import { summarise, type Habit } from '../engine/habits.ts';
 import type { Round } from '../engine/types.ts';
+import { scoutFace, type Look } from './looks.ts';
 import './report.css';
 
 export const fmt = (n: number) => n.toLocaleString('en');
@@ -12,7 +13,7 @@ export function ordinal(n: number): string {
 
 /** The run drawn like a play on a coach's board: one column per wall, one row per gate. */
 function playDiagram(rounds: readonly Round[]): string {
-  const W = 900, H = 170, left = 74, right = 12;
+  const W = 1100, H = 170, left = 122, right = 12;
   const x = (i: number) => left + ((W - left - right) * (i + 0.5)) / GAME.rounds;
   const y = (g: number) => 28 + g * 57;
   let path = '';
@@ -27,7 +28,7 @@ function playDiagram(rounds: readonly Round[]): string {
     else marks += `<circle class="${r.choice === r.coin ? 'coin' : 'through'}" cx="${x(i)}" cy="${y(r.choice)}" r="${r.choice === r.coin ? (r.big ? 9 : 7) : 4.5}"/>`;
   });
   const rows = ['Left', 'Middle', 'Right']
-    .map((n, g) => `<text x="0" y="${y(g) + 6}">${n}</text><line x1="${left}" x2="${W - right}" y1="${y(g)}" y2="${y(g)}"/>`)
+    .map((n, g) => `<rect class="lane-${g}" x="${left}" y="${y(g) - 20}" width="${W - left - right}" height="40"/><text x="0" y="${y(g) + 6}">${n}</text><line x1="${left}" x2="${W - right}" y1="${y(g)}" y2="${y(g)}"/>`)
     .join('');
   return `<svg class="play" viewBox="0 0 ${W} ${H}" role="img" aria-label="The gate you chose at each of the ${rounds.length} walls">${rows}<path class="route" d="${path}"/>${marks}</svg>`;
 }
@@ -61,19 +62,25 @@ export function reportHtml(d: ReportData): string {
     ? `<ol class="habits">${s.habits.map(habitItem).join('')}</ol>`
     : `<p class="no-habit">No clear habit found. Nothing you did was too regular to be luck.</p>
        <p class="hand tip">Next time, read what the scout is watching and do the opposite of your usual.</p>`;
+  // The scout is delighted with a readable player and quite lost with the other kind.
+  const rate = s.choices ? s.caught / s.choices : 0;
+  const mood: Look = rate >= 0.45 ? 'happy' : rate <= 0.34 ? 'dizzy' : 'eye';
   return `
-  <div class="sheet">
+  <article class="sheet ${mood}">
     <header>
-      <p class="who">Scouting report on <b>${d.name}</b></p>
-      <h2 class="wide verdict">${s.verdict}</h2>
-      <p class="detail">${s.detail} It caught you <b>${s.caught} of ${s.choices} times</b>. Blind guessing would get about ${luck}.</p>
-      <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.caught)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
+      ${scoutFace(mood)}
+      <div>
+        <p class="who">Scouting report on <b>${d.name}</b></p>
+        <h2 class="wide inked verdict">${s.verdict}</h2>
+        <p class="detail">${s.detail} It caught you <b>${s.caught} of ${s.choices} times</b>. Blind guessing would get about ${luck}.</p>
+        <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.caught)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
+      </div>
+      <aside>
+        <p class="wide points num">${fmt(d.points)}</p>
+        <p class="points-label">points${d.place ? `, ${d.place}` : ''}</p>
+        ${d.side ?? ''}
+      </aside>
     </header>
-    <aside>
-      <p class="wide points num">${fmt(d.points)}</p>
-      <p class="points-label">points${d.place ? `, ${d.place}` : ''}</p>
-      ${d.side ?? ''}
-    </aside>
     <section>
       <h3>What gave you away</h3>
       ${habits}
@@ -82,5 +89,5 @@ export function reportHtml(d: ReportData): string {
       ${playDiagram(d.rounds)}
       <figcaption><span class="key-caught">caught</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
     </figure>
-  </div>`;
+  </article>`;
 }

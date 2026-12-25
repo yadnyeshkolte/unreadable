@@ -4,6 +4,7 @@ import { GATES } from '../engine/types.ts';
 import { dayOf, openBoard } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { onCrowdMessage, type CrowdMessage } from '../shared/channel.ts';
+import { scoutFace, type Look } from '../shared/looks.ts';
 import { goOffline } from '../shared/offline.ts';
 import { fmt } from '../shared/reportView.ts';
 
@@ -12,7 +13,6 @@ const space = new URLSearchParams(location.search).has('soak') ? 'soak.' : '';
 const board = openBoard(space);
 const seen = new Set(board.day(dayOf(Date.now())).map((e) => e.id));
 const ARROW = ['left', 'up', 'right'].map((d) => `<i class="arrow ${d}"></i>`);
-const SCOUT = '<svg viewBox="0 0 100 120"><path fill="#4a5599" d="M22 120V84c0-14 12-22 28-22s28 8 28 22v36z"/><path fill="#d90f60" d="M46 64h8v56h-8zM26 34a24 22 0 0 1 48 0l10 5H26z"/><circle cx="50" cy="45" r="20" fill="#ffd9bd"/><path fill="#d90f60" d="M27 34a23 21 0 0 1 46 0l12 5H27z"/><circle cx="41" cy="47" r="9" fill="#141b41"/><circle cx="59" cy="47" r="9" fill="#141b41"/><circle cx="41" cy="47" r="5" fill="#bfe6f7"/><circle cx="59" cy="47" r="5" fill="#bfe6f7"/><path d="M24 84L4 58M76 84l20-26" stroke="#4a5599" stroke-width="11" stroke-linecap="round"/></svg>';
 
 let newest: string | undefined;
 let idleTimer = 0;
@@ -32,15 +32,26 @@ function drawGates(m: CrowdMessage): void {
     if (m.type !== 'reveal') return `<div class="gate">${ARROW[g]}${coin}</div>`;
     const scout = m.guess === g;
     const you = m.choice === g ? `<span class="you">${m.outcome === 'caught' ? 'Caught' : 'Through'}</span>` : '';
-    return `<div class="gate${scout ? ' torn' : ''}">${scout ? SCOUT : ARROW[g]}${coin}${you}</div>`;
+    return `<div class="gate${scout ? ' torn' : ''}">${scout ? scoutFace(m.outcome === 'caught' ? 'happy' : 'eye') : ARROW[g]}${coin}${you}</div>`;
   }).join('');
+}
+
+let shown: Look | null = null;
+/** The big face, and the colour of the whole screen, follow what just happened. */
+function face(look: Look, mood = ''): void {
+  if (look !== shown) $('face').innerHTML = scoutFace(look);
+  shown = look;
+  document.body.classList.remove('caught', 'escaped');
+  if (mood) document.body.classList.add(mood);
 }
 
 function idle(): void {
   document.body.classList.remove('finished');
   document.body.classList.add('idle');
+  face('eye');
+  $('scrawl').textContent = '';
   $('headline').textContent = 'Unreadable';
-  $('sub').textContent = 'Get past the scout. It learns how you think. Step up and play.';
+  $('line').textContent = 'I learn how you think. Step up and try to get past me.';
 }
 
 function hear(m: CrowdMessage): void {
@@ -56,7 +67,8 @@ function hear(m: CrowdMessage): void {
       document.body.classList.remove('idle', 'finished');
       $('trail').innerHTML = '<i></i>'.repeat(GAME.rounds);
       $('headline').textContent = '0';
-      $('sub').textContent = 'New player. The scout knows nothing about them yet.';
+      face('eye');
+      $('line').textContent = 'A new player. I know nothing about them yet.';
       $('scrawl').textContent = '';
       drawGates(m);
       break;
@@ -64,20 +76,24 @@ function hear(m: CrowdMessage): void {
       open = m;
       document.body.classList.remove('idle');
       $('headline').textContent = fmt(m.points);
-      $('sub').textContent = m.round === 0 ? 'The scout has nothing to go on yet.' : `The scout is watching ${m.watching}, and is ${Math.round(m.sureness * 100)}% sure.`.replace('watching you and', 'watching the player and').replace('your favourite', 'their favourite').replace(/you (do|switch)/, 'they $1');
+      $('line').textContent = m.round === 0 ? 'I have nothing to go on yet.' : `I'm watching ${m.watching}, and I'm ${Math.round(m.sureness * 100)}% sure.`.replace('watching you and', 'watching them and').replace('your favourite', 'their favourite').replace(/you (do|switch)/, 'they $1');
       $('scrawl').textContent = '';
+      face(m.look);
       drawGates(m);
       break;
     case 'reveal':
       $('headline').textContent = fmt(m.points);
+      face(m.outcome === 'escaped' ? 'dizzy' : 'happy', m.outcome === 'escaped' ? 'escaped' : 'caught');
+      $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
       $('scrawl').textContent = m.reason;
       $('trail').children[m.round]?.classList.add(m.outcome);
       drawGates(m);
       break;
     case 'finish':
       document.body.classList.add('finished');
+      face(m.choices && m.caught / m.choices >= 0.45 ? 'happy' : 'dizzy');
       $('headline').textContent = m.verdict;
-      $('sub').textContent = `${fmt(m.points)} points. The scout was right ${m.caught} of ${m.choices} times.`;
+      $('line').textContent = `${fmt(m.points)} points. I was right ${m.caught} of ${m.choices} times.`;
       $('scrawl').textContent = m.habit ? m.habit.replace('After getting caught, you', 'after a catch, they').replace('After an escape, you', 'after an escape, they').replace(/^You /, 'they ') : 'no clear habit found';
   }
 }

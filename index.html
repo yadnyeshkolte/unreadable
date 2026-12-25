@@ -8,7 +8,7 @@
     <meta property="og:title" content="Unreadable" />
     <meta property="og:description" content="Get past the scout. It learns how you think." />
     <meta property="og:image" content="https://unreadable-game.vercel.app/og.png" />
-    <meta name="theme-color" content="#bfe6f7" />
+    <meta name="theme-color" content="#14a9ff" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
@@ -19,13 +19,13 @@
 
     <main>
       <section id="title">
-        <h1 class="wide">Un<span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span>able</h1>
-        <div class="pitch">
-          <p class="line">Get past the scout. It learns how you think.</p>
-          <div class="keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
-          <p class="start"><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
+        <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
+        <p class="says bubble">I learn how you think. Try to get past me.</p>
+        <div class="start">
+          <div class="keys for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
+          <p><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
         </div>
-        <div class="today">
+        <div class="today slab">
           <h2>Today's best</h2>
           <ol class="board num" id="title-board"></ol>
         </div>
@@ -38,22 +38,21 @@
 
       <section id="hud">
         <div class="score">
-          <p class="wide num" id="points">0</p>
-          <p id="multiplier"></p>
+          <p class="wide num inked" id="points">0</p>
+          <p id="multiplier"><span></span></p>
+          <p id="count" class="num"></p>
         </div>
-        <div class="hint">
-          <p class="hint-line">The scout is watching <b id="watching"></b></p>
-          <div class="sure"><span id="sure-text"></span><div id="sure"></div></div>
-          <div id="clock"><span></span></div>
+        <div class="hint bubble">
+          <p class="hint-line">I'm watching <b id="watching"></b></p>
+          <div class="sure"><div id="sure"></div><span id="sure-text"></span></div>
         </div>
-        <p id="count" class="num"></p>
-        <p id="scribble" class="hand" role="status"></p>
-        <p id="gain" class="wide num"></p>
+        <div id="call" role="status"><b id="verdict" class="wide"></b><span id="scribble" class="hand"></span></div>
+        <p id="gain" class="wide num inked"></p>
         <div class="lanes" id="lanes" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
       </section>
 
       <section id="sign">
-        <p class="wide num" id="sign-points"></p>
+        <p class="wide num inked" id="sign-points"></p>
         <h2 id="sign-place"></h2>
         <div id="letters" role="group" aria-label="Your three letters"></div>
         <p class="sign-help"><span class="for-keys">Up and down change the letter. Right moves on.</span><span class="for-touch">Tap the arrows to change a letter.</span></p>

@@ -10,6 +10,7 @@ import { dayOf, openBoard, type Entry } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender } from '../shared/channel.ts';
 import { encodeCard } from '../shared/codec.ts';
+import { lookFor } from '../shared/looks.ts';
 import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
 import { qrSvg, reportLink } from '../shared/qr.ts';
@@ -32,6 +33,8 @@ const space = soak ? 'soak.' : '';
 
 const board = openBoard(space);
 const tell = crowdSender(space);
+// Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
+await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
 const stage = new Stage($<HTMLCanvasElement>('stage'));
 const sound = new Sound(!soak && localGet('unreadable.sound') !== 'off');
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -62,9 +65,10 @@ function localSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* the setting lasts until the page closes */ }
 }
 
-/** Wide screens have words down the left of the title, so the court steps aside for them. */
+/** The giant steps up on the title, and wide screens move it over to leave the left side to the words. */
 function frameTitle(): void {
-  stage.slideOver(screen === 'title' && innerWidth > 900 && innerWidth > innerHeight ? -0.03 : 0);
+  const wide = innerWidth > 900 && innerWidth > innerHeight;
+  stage.pose(screen === 'title', screen === 'title' && wide ? 0.215 : 0);
 }
 
 function show(next: Screen): void {
@@ -80,16 +84,22 @@ let scribbleLeft = 0;
 const ring = $<SVGEllipseElement>('ring');
 const scribble = $('scribble');
 
-function scrawl(text: string, seconds: number): void {
+const call = $('call');
+
+/** The verdict and the scout's reason, slapped across the bottom of the picture. */
+function scrawl(outcome: Outcome, text: string, seconds: number): void {
+  $('verdict').textContent = outcome === 'escaped' ? 'Past it!' : outcome === 'caught' ? 'Read you!' : 'Too slow!';
   scribble.textContent = text;
-  scribble.classList.add('on');
+  call.className = '';
+  void call.offsetWidth;
+  call.className = `on ${outcome}`;
   scribbleLeft = seconds;
 }
 
 function wipe(): void {
   ringGate = null;
   ring.classList.remove('on');
-  scribble.classList.remove('on');
+  call.className = '';
   $('gain').classList.remove('on');
 }
 
@@ -113,7 +123,9 @@ sure.innerHTML = '<i></i>'.repeat(10);
 function showPoints(run: Run): void {
   $('points').textContent = fmt(run.points);
   const m = multiplier(run.streak);
-  $('multiplier').textContent = m > 1 ? `×${m}, ${run.streak} in a row` : run.streak ? `${run.streak} in a row` : '';
+  const chip = $('multiplier');
+  chip.dataset.times = String(m);
+  chip.firstElementChild!.textContent = m > 1 ? `×${m}, ${run.streak} in a row` : run.streak ? `${run.streak} in a row` : '';
 }
 
 const live: PlayEvents = {
@@ -128,14 +140,14 @@ const live: PlayEvents = {
     $('count').textContent = left <= GAME.finaleRounds ? `Double points, ${left} to go` : `${left} to go`;
     $('lanes').classList.toggle('on', run.index < 3);
     sound.open();
-    tell({ type: 'open', round: run.index, ...run.wall, sureness: hint.sureness, watching, points: run.points, streak: run.streak });
+    tell({ type: 'open', round: run.index, ...run.wall, sureness: hint.sureness, watching, look: lookFor(hint, last), points: run.points, streak: run.streak });
   },
   commit(run, { round, read, streak }: Reveal) {
     const before = run.rounds.at(-2);
     const reason = round.outcome === 'froze' ? 'too slow' : reasonText(read, round, before?.choice ?? null, before?.outcome ?? null);
     ringGate = { index: run.index - 1, gate: round.guess };
     $('lanes').classList.remove('on');
-    scrawl(reason, 1.15);
+    scrawl(round.outcome, reason, 1.15);
     sound.choose();
     tell({ type: 'reveal', round: run.index - 1, choice: round.choice, guess: round.guess, outcome: round.outcome, reason, points: run.points, streak });
   },
@@ -144,6 +156,8 @@ const live: PlayEvents = {
     if (round.outcome === 'escaped') {
       const gain = $('gain');
       gain.textContent = `+${fmt(round.points)}`;
+      gain.style.left = `${[27, 50, 73][round.choice!]}%`;
+      gain.classList.toggle('big', round.choice === round.coin);
       gain.classList.remove('on');
       void gain.offsetWidth;
       gain.classList.add('on');
@@ -367,7 +381,7 @@ function step(dt: number): void {
   since += dt;
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
   play?.update(dt);
-  if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) scribble.classList.remove('on');
+  if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
   if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();
   if (screen === 'report') {
@@ -388,20 +402,14 @@ function frame(now: number): void {
   input.poll();
   if (!staff.open) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
-  const clock = $('clock');
-  if (screen === 'play' && play) {
-    (clock.firstElementChild as HTMLElement).style.transform = `scaleX(${play.timeLeft})`;
-    clock.classList.toggle('low', play.timeLeft < 0.35);
-  }
   stage.render(dt);
   drawRing();
 }
 
-new ResizeObserver(frameTitle).observe($('stage'));
+new ResizeObserver(() => stage.resize()).observe($('stage'));
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// The shirt number is drawn with the display font, so have it ready first. Never wait long for it.
-await Promise.race([document.fonts.load('900 100px "Anybody Variable"', '0123456789'), new Promise((r) => setTimeout(r, 1500))]);
+stage.warm();
 toTitle();
 requestAnimationFrame(frame);
 goOffline();

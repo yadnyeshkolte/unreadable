@@ -1,0 +1,6 @@
+/* A sunburst of flat rays under a screen of print dots. The same sky as in the game. */
+.burst { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--sky); }
+.burst::before { content: ''; position: absolute; left: var(--x, 50%); top: var(--y, 40%); width: 260vmax; aspect-ratio: 1; margin: -130vmax; background: repeating-conic-gradient(rgb(255 255 255 / 0.42) 0 8deg, transparent 8deg 16deg); animation: turn 90s linear infinite; }
+.burst::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgb(255 255 255 / 0.5) 26%, transparent 29%) 0 0 / clamp(12px, 1.7vmin, 22px) clamp(12px, 1.7vmin, 22px); mask-image: radial-gradient(circle at var(--x, 50%) var(--y, 40%), #000, transparent 62%); }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .burst::before { animation: none; } }

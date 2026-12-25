@@ -104,10 +104,12 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       navigator.getGamepads = () => [(window as unknown as { pad: Gamepad }).pad];
     });
     const page = await open(ctx, url);
+    // The game reads a pad once per frame, and other checks loading can stall frames, so hold for frames and not for a fixed time.
+    const frames = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))';
     const push = async (button: number, after: string) => {
-      await page.evaluate(`pad.buttons[${button}].pressed = true; new Promise((r) => setTimeout(r, 60))`);
+      await page.evaluate(`pad.buttons[${button}].pressed = true; ${frames}`);
       await until(page, after);
-      await page.evaluate(`pad.buttons[${button}].pressed = false; new Promise((r) => setTimeout(r, 60))`);
+      await page.evaluate(`pad.buttons[${button}].pressed = false; ${frames}`);
     };
     const [up, left, right] = [12, 14, 15];
     await settle(page);
@@ -182,7 +184,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'nothing is cut off at common sizes'(b, url) {
-    const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [844, 390]] as const;
+    const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [844, 390], [640, 360]] as const;
     await Promise.all(sizes.map(async ([width, height]) => {
       const page = await open(await b.newContext({ viewport: { width, height } }), url);
       await settle(page);
@@ -192,9 +194,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           assert.ok(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${id} is cut off on ${screen} at ${width}x${height}: ${JSON.stringify(box)}`);
         }
       };
-      await check('title', ['#title h1', '.start', '.today', '#open-staff']);
-      const [h1, today] = await Promise.all([page.locator('#title h1').boundingBox(), page.locator('.today').boundingBox()]);
-      assert.ok(h1!.y + h1!.height <= today!.y + 1, `the title and the board overlap at ${width}x${height}`);
+      // Small screens leave the board out, so the scout's face stays in view.
+      const board = await page.locator('.today').isVisible();
+      assert.equal(board, width > height && height > 560, `the board is wrong on the title at ${width}x${height}`);
+      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '.says', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
+      const boxes = await Promise.all(['.logo', '.says', '.start', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
+      for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) {
+        const over = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 12 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 12;
+        assert.ok(!over, `${a.id} and ${c.id} overlap on the title at ${width}x${height}`);
+      }
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
       await check('play', ['#points', '.hint', '#count', '#lanes']);

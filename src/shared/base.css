@@ -1,16 +1,21 @@
 @import '@fontsource-variable/anybody/standard.css';
 @import '@fontsource/covered-by-your-grace/latin-400.css';
 
+/* A printed comic: flat colour, print dots, and one ink line around everything that matters. */
 :root {
-  --sky: #bfe6f7;
-  --sky-light: #e6f6fc;
-  --court: #f28c4b;
-  --wall: #2346c7;
+  --sky: #14a9ff;
+  --sky-light: #d9f5ff;
+  --court: #ff7a2b;
+  --wall: #2f49ff;
+  --violet: #3b2bb8;
   --paper: #ffffff;
-  --ink: #141b41;
-  --ink-soft: #4b5380;
-  --marker: #d90f60;
-  --coin: #ffcf2e;
+  --ink: #150b3d;
+  --ink-soft: #5a5180;
+  --marker: #e30f5c;
+  --pink: #ff2e74;
+  --coin: #ffd21f;
+  --line: clamp(3px, 0.5vmin, 6px);
+  --drop: clamp(4px, 0.9vmin, 10px);
   --hand: 'Covered By Your Grace', cursive;
   font-family: 'Anybody Variable', system-ui, sans-serif;
   font-stretch: 100%;
@@ -22,28 +27,48 @@
 body, h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--marker); outline-offset: 3px; }
+:focus-visible { outline: 4px solid var(--pink); outline-offset: 4px; }
 [hidden] { display: none !important; }
 
 .wide { font-stretch: 150%; font-weight: 900; letter-spacing: -0.02em; line-height: 0.95; }
-.hand { font-family: var(--hand); color: var(--marker); line-height: 0.95; }
+.hand { font-family: var(--hand); line-height: 0.95; }
 .num { font-variant-numeric: tabular-nums; }
+
+/* Lettering with a thick ink edge and a solid drop, like a comic title */
+.inked {
+  color: var(--paper);
+  -webkit-text-stroke: 0.2em var(--ink);
+  paint-order: stroke fill;
+  stroke-linejoin: round;
+  text-shadow: 0.03em 0.05em 0 var(--ink), 0.05em 0.09em 0 var(--ink), 0.06em 0.12em 0 var(--ink);
+}
+
+/* A cut-out with an ink edge */
+.slab { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); }
+
+/* The scout speaking. `--tail` is where the point sits along the edge. */
+.bubble { position: relative; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 1.5em; box-shadow: var(--drop) var(--drop) 0 var(--ink); }
+.bubble::before, .bubble::after { content: ''; position: absolute; right: 100%; top: var(--tail, 58%); width: 2.6em; height: 1.7em; background: var(--ink); clip-path: polygon(100% 0, 0 78%, 100% 100%); }
+.bubble::after { background: var(--paper); right: calc(100% - 0.22em); width: 2.1em; height: 1.24em; margin-top: 0.23em; clip-path: polygon(100% 0, 0 82%, 100% 100%); }
+
+.dotted { background-image: radial-gradient(circle, var(--dot, rgb(255 255 255 / 0.35)) 32%, transparent 34%); background-size: var(--grain, 14px) var(--grain, 14px); }
 
 /* Today's board, used on the title screen and the crowd screen */
 .board { width: 100%; }
 .board li {
   display: grid;
-  grid-template-columns: 1.8em 1fr auto;
-  align-items: baseline;
-  gap: 0.6em;
-  padding: 0.34em 0;
-  border-bottom: 2px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  font-weight: 700;
+  grid-template-columns: 1.7em 1fr auto;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.24em 0;
+  font-weight: 800;
 }
-.board .place { color: var(--ink-soft); font-weight: 500; }
+.board .place { display: grid; place-items: center; width: 1.7em; height: 1.7em; font-weight: 900; font-size: 0.8em; border-radius: 50%; background: var(--sky-light); }
+.board li:first-child .place { background: var(--coin); box-shadow: 0 0 0 0.13em var(--ink); }
 .board .who { font-stretch: 150%; font-weight: 900; }
 .board li.new { background: var(--coin); box-shadow: -0.5em 0 0 var(--coin), 0.5em 0 0 var(--coin); }
-.board-empty { font-weight: 500; color: var(--ink-soft); line-height: 1.4; }
+.board li.new .place { background: var(--ink); color: var(--paper); }
+.board-empty { font-weight: 600; line-height: 1.35; }
 
 /* The same arrow as on the paper gates */
 .arrow { display: inline-block; width: 0.62em; height: 0.66em; background: currentColor; clip-path: polygon(50% 0, 100% 50%, 71% 50%, 71% 100%, 29% 100%, 29% 50%, 0 50%); }

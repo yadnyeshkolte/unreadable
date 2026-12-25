@@ -49,8 +49,8 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Does the scout read habits? | 2,000 simulated runs per bot | Habit bots caught 49% to 83% of the time; random 33% |
 | Does skill beat luck? | Same | 9,233 points against 6,340 |
 | Does the report invent habits? | 2,000 random runs | 4.2% were told they have one |
-| How long is a run? | A script playing in Chrome | 62 s using a third of the time to choose, 107 s using almost all of it |
-| Does it stay smooth? | 600 frames at 1920x1080 on a laptop with integrated graphics | Half of all frames within 16.7 ms, 95% within 16.8 ms, slowest 49.9 ms |
-| Does it stay stable? | 120 runs with no reload, at high speed | Memory 6.3 MB after 10 runs, 6.6 MB after 120 |
+| How long is a run? | A script playing in Chrome | 64 s using a third of the time to choose, 107 s using almost all of it |
+| Does it stay smooth? | 600 frames at 1920x1080 on a laptop with integrated graphics | Half of all frames within 16.7 ms, 95% within 16.8 ms, slowest 50.1 ms |
+| Does it stay stable? | 120 runs with no reload, at high speed | Memory 7.9 MB after 10 runs, 8.1 MB after 120 |
 
 Bots prove that the rules work. They cannot prove that the scout reads real people. For that, **Booth settings** copies the day's runs, and `npm run playtest -- runs.json` compares the scout with blind guessing and with two simple rules, "always the coin" and "always their favourite gate", on the same choices.

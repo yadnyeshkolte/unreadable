@@ -1,6 +1,7 @@
 @import '../shared/base.css';
-body { min-height: 100%; background: linear-gradient(#6fbfe8, var(--sky) 40%, var(--sky-light)) fixed; padding: 3vh 0 6vh; }
+@import '../shared/burst.css';
+body { min-height: 100%; padding: 3vh 0 6vh; }
 #card { display: grid; justify-items: center; }
-.missing { background: var(--paper); padding: 28px; width: min(520px, 92vw); font-size: 19px; line-height: 1.45; }
-.play-link { text-align: center; margin-top: 26px; }
-.play-link a { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 800; font-size: 20px; padding: 0.7em 1.3em; text-decoration: none; }
+.missing { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); padding: 28px; width: min(520px, 92vw); font-size: 19px; font-weight: 600; line-height: 1.45; }
+.play-link { text-align: center; margin-top: 34px; }
+.play-link a { display: inline-block; background: var(--coin); color: var(--ink); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); font-weight: 900; font-size: 22px; padding: 0.6em 1.2em; text-decoration: none; }

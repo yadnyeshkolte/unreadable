@@ -13,7 +13,7 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 ## Layout
 
 - `src/engine/`: rules, scout, bots, report. No browser code, so Node can run it directly
-- `src/game/`: the player's screen. `play.ts` runs the timeline, `stage.ts` draws the 3D scene, `main.ts` moves between screens
+- `src/game/`: the player's screen. `play.ts` runs the timeline, `main.ts` moves between screens. `stage.ts` draws the run, `world.ts` the stadium, `runner.ts` and `scout.ts` the characters
 - `src/crowd/`: the second monitor. `src/report/`: the page behind the QR code
 - `src/shared/`: leaderboard storage, messages between windows, report view, QR code, service worker
 
@@ -27,4 +27,8 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 - Everything must work offline: no CDN, no external fonts, no server calls.
 - Names, art and sounds must be original. No game or team logos.
 - TypeScript is strict and must run in Node without a build step: no enums, no parameter properties, `.ts` in imports.
+- The look is a printed comic: flat colour, print dots for shade, one ink line around shapes. Use `paint()` and `part()` from `src/game/ink.ts` for 3D, and `.slab`, `.bubble` and `.inked` from `src/shared/base.css` for pages.
+- The giant may react to sureness, the watched habit and the runner's position. Before a choice it must never react to the guess.
+- Keep 60 frames a second at 1080p on built-in graphics. Nothing may cover the gates while the player is choosing.
+- Respect reduced motion: no shake, zoom, spin or speed lines when `calm` is on.
 - Plain English in the interface and docs.

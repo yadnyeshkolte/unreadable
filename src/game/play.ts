@@ -29,6 +29,7 @@ export class Play {
   private fromLane = 0;
   private dash = 0.4;
   private reveal: Reveal | null = null;
+  private hold = 0;
 
   constructor(seed: number, stage: Stage, on: PlayEvents) {
     this.run = new Run(seed);
@@ -53,8 +54,15 @@ export class Play {
   }
 
   update(dt: number): void {
+    // One held beat on contact. It is what makes a hit feel like a hit.
+    if (this.hold > 0) {
+      this.hold -= dt;
+      return;
+    }
     this.t += dt;
     const s = this.stage;
+    s.burn(this.run.index, this.phase === 'open' ? this.timeLeft : 0);
+    if (this.phase !== 'dash' && s.leap > 0) s.leap = Math.max(0, s.leap - dt * 5);
     // Early in a somersault the next wall may already be open, so finish it on its own clock.
     if (s.flip > 0) {
       s.flip += dt / 0.62;
@@ -75,6 +83,7 @@ export class Play {
       }
       case 'dash': {
         const k = Math.min(1, this.t / this.dash);
+        s.leap = ease(k);
         const goal = this.run.index * GAP - 0.6;
         s.distance = this.from + (goal - this.from) * k ** 1.4;
         const to = this.reveal!.round.choice === null ? this.fromLane : LANES[this.reveal!.round.choice];
@@ -104,6 +113,7 @@ export class Play {
   private open(): void {
     const last = this.run.rounds.at(-1)?.outcome ?? null;
     const hint = this.run.open();
+    this.stage.think(this.run.index, hint, last);
     this.go('open');
     this.on.open(this.run, hint, last);
   }
@@ -114,7 +124,7 @@ export class Play {
     this.go('dash');
     const left = (index + 1) * GAP - this.stage.distance;
     this.dash = 0.24 + 0.2 * (left / GAP);
-    this.stage.revealScout(index, this.reveal.round.guess);
+    this.stage.revealScout(index, this.reveal.round.guess, this.reveal.round.outcome === 'caught');
     this.on.commit(this.run, this.reveal);
   }
 
@@ -124,9 +134,11 @@ export class Play {
     if (round.outcome === 'escaped') {
       this.stage.burst(index, round.choice!, round.choice === round.coin ? (round.big ? 'big' : 'small') : 'none');
     } else {
-      this.stage.crash(round.choice);
+      this.stage.crash(index, round.choice);
       this.stage.flip = 0.001;
+      this.stage.leap = 0;
     }
+    this.hold = this.stage.calm ? 0 : round.outcome === 'escaped' ? 0.035 : 0.1;
     this.stage.wear(streak);
     this.go('after');
     this.on.impact(this.run, this.reveal!);

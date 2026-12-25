@@ -1,4 +1,5 @@
 import type { Gate, Outcome } from '../engine/types.ts';
+import type { Look } from './looks.ts';
 
 /**
  * What the game window tells the crowd screen. There is deliberately no message that carries
@@ -7,7 +8,7 @@ import type { Gate, Outcome } from '../engine/types.ts';
 export type CrowdMessage =
   | { type: 'idle' }
   | { type: 'start' }
-  | { type: 'open'; round: number; coin: Gate; big: boolean; sureness: number; watching: string; points: number; streak: number }
+  | { type: 'open'; round: number; coin: Gate; big: boolean; sureness: number; watching: string; look: Look; points: number; streak: number }
   | { type: 'reveal'; round: number; choice: Gate | null; guess: Gate; outcome: Outcome; reason: string; points: number; streak: number }
   | { type: 'finish'; points: number; verdict: string; caught: number; choices: number; habit: string | null }
   | { type: 'board' };
