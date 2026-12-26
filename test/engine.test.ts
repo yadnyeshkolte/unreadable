@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOTS, playBot, playTimed, selfAware, timedCoinChaser, type Bot } from '../src/engine/bots.ts';
+import { BOTS, playBot, playTimed, selfAware, type Bot } from '../src/engine/bots.ts';
 import { GAME, HAND, SIMULATION, chooseSeconds, dodgeSeconds } from '../src/engine/config.ts';
 import { allHabits, atLeast, clearHabits, summarise } from '../src/engine/habits.ts';
 import { makeRng } from '../src/engine/rng.ts';
@@ -44,6 +44,41 @@ describe('fairness', () => {
         return picked.read.guess;
       });
       expect(new Set(guesses).size).toBe(1);
+    }
+  });
+
+  it('keeps the guess and open gate fixed after 12 mixed walls across 200 seeds and all gates', () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const history: { choice: Gate; dodge: boolean }[] = [];
+      for (let wall = 0; wall < 12; wall++) {
+        const probe = new Run(seed);
+        for (const previous of history) {
+          probe.open();
+          const pick = probe.pick(previous.choice);
+          probe.settle(previous.dodge ? pick.ms : null);
+        }
+        probe.open();
+        const guess = probe.pick(0).read.guess;
+        const dodge = wall % 3 === 2;
+        const choice = wall % 3 === 0 ? ((guess + 1) % 3) as Gate : guess;
+        history.push({ choice, dodge });
+      }
+
+      const outcomes = new Set<string>();
+      const answers = ([0, 1, 2] as Gate[]).map((choice) => {
+        const run = new Run(seed);
+        for (const previous of history) {
+          run.open();
+          const pick = run.pick(previous.choice);
+          outcomes.add(run.settle(previous.dodge ? pick.ms : null).round.outcome);
+        }
+        run.open();
+        const pick = run.pick(choice);
+        return { guess: pick.read.guess, open: pick.open };
+      });
+      expect(outcomes).toEqual(new Set(['escaped', 'caught', 'dodged']));
+      expect(new Set(answers.map((answer) => answer.guess)).size).toBe(1);
+      expect(new Set(answers.map((answer) => answer.open)).size).toBe(1);
     }
   });
 
@@ -247,7 +282,7 @@ describe('scoring and pace', () => {
   it('makes reacting beat hammering, including when a masher hits one key', () => {
     const masher = timed(randomBot, SIMULATION.masher);
     expect(timed(randomBot, SIMULATION.usual)).toBeGreaterThanOrEqual(masher * 4);
-    expect(timed(timedCoinChaser, SIMULATION.slow)).toBeGreaterThanOrEqual(masher * 1.4);
+    expect(timed(BOTS['Chases the coin 7 in 10']!, SIMULATION.slow)).toBeGreaterThanOrEqual(masher * 1.4);
     expect(timed(() => 0, SIMULATION.masher)).toBeLessThan(masher);
   });
 });

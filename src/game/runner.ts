@@ -24,7 +24,7 @@ export class Runner {
   /** The headband flies free of the body, so it lives beside it in the scene. */
   readonly tails = new THREE.Group();
   private body = new THREE.Group();
-  private middle = new THREE.Group();
+  private middlePart = new THREE.Group();
   private head = new THREE.Group();
   private legs: Limb[];
   private arms: Limb[];
@@ -87,9 +87,9 @@ export class Runner {
     this.body.add(torso, shorts, neck, back, this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top));
     // Turn about the middle of the body when flipping, not about the feet.
     this.body.position.y = -1.5;
-    this.middle.position.y = 1.5;
-    this.middle.add(this.body);
-    this.root.add(this.middle);
+    this.middlePart.position.y = 1.5;
+    this.middlePart.add(this.body);
+    this.root.add(this.middlePart);
 
     const cloth = mixPaint(C.marker, 0xa80f5e, THREE.DoubleSide).material;
     const edge = new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.DoubleSide });
@@ -128,8 +128,13 @@ export class Runner {
     this.shirt.needsUpdate = true;
   }
 
-  /** `flip` is 0 to 1 through a somersault, `leap` 0 to 1 through a dive. */
-  pose(distance: number, flip: number, leap: number, lean: number): void {
+  /** Height of the middle of the body above the court, before the runner is scaled. */
+  get middle(): number {
+    return this.middlePart.position.y;
+  }
+
+  /** `flip` is 0 to 1 through a somersault, `leap` 0 to 1 through a dive, `roll` one sideways turn per unit, `lift` extra height. */
+  pose(distance: number, flip: number, leap: number, lean: number, roll = 0, lift = 0): void {
     const phase = distance * 0.92;
     const air = Math.max(flip > 0 ? 1 : 0, leap);
     for (const [i, l] of this.legs.entries()) {
@@ -147,16 +152,16 @@ export class Runner {
       l.mid.rotation.x = 1.55 * (1 - air) + 0.25 * air;
     }
     const bob = Math.abs(Math.cos(phase));
-    this.middle.rotation.set(-0.2 - leap * 0.5 + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42);
-    this.middle.position.y = 1.5 + bob * 0.18 * (1 - air) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9;
+    this.middlePart.rotation.set(-0.2 - leap * 0.5 + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
+    this.middlePart.position.y = 1.5 + bob * 0.18 * (1 - air) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
     const squash = 1 + (bob - 0.5) * 0.09 * (1 - air) + leap * 0.12;
     this.body.scale.set(2 - squash, squash, 2 - squash);
     this.head.rotation.set(0.12, lean * 0.3, Math.sin(phase) * 0.05);
   }
 
-  /** The cloth remembers where the runner was a moment ago. */
-  fly(dt: number, clock: number, still: boolean): void {
-    const want = 0.75 + Math.min(12, this.streak) * 0.24;
+  /** The cloth remembers where the runner was a moment ago. `short` tucks it in, so it cannot hide the green gate. */
+  fly(dt: number, clock: number, still: boolean, short = false): void {
+    const want = short ? 0.6 : 0.75 + Math.min(12, this.streak) * 0.24;
     this.length += (want - this.length) * Math.min(1, dt * (want < this.length ? 14 : 4));
     this.head.updateWorldMatrix(true, false);
     this.anchor.set(0, 0.04, 0.6).applyMatrix4(this.head.matrixWorld);

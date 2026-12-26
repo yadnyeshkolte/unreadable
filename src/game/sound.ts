@@ -76,8 +76,22 @@ export class Sound {
     }
   }
 
-  choose(): void { this.sweep(500, 1500, 0.16, 0.12); }
   open(): void { this.tone(880, 0.05, 0.06, 'square'); }
+  /** The hand comes through the paper. */
+  hand(): void {
+    this.hiss(0.2, 0.5, 900);
+    this.tone(110, 0.22, 0.45, 'sawtooth', 0, 55);
+  }
+  /** One beat while the hand closes in. `danger` runs 0 to 1 as the time to dodge runs out. */
+  wait(danger: number): void { this.tone(180 + danger * 240, 0.06, 0.13, 'square'); }
+  dodge(): void {
+    this.sweep(420, 1680, 0.2, 0.2);
+    this.hiss(0.16, 0.3, 4200);
+  }
+  grab(): void {
+    this.hiss(0.3, 0.6, 500);
+    this.tone(150, 0.32, 0.5, 'sawtooth', 0, 45);
+  }
   pass(): void {
     [76, 83, 88].forEach((n, i) => this.tone(hz(n), 0.11, 0.14, 'triangle', i * 0.055));
   }
@@ -88,10 +102,6 @@ export class Sound {
   }
   coin(big: boolean): void {
     (big ? [76, 81, 88, 93] : [83, 88]).forEach((n, i) => this.tone(hz(n), 0.2, 0.13, 'square', i * 0.06));
-  }
-  caught(): void {
-    this.hiss(0.3, 0.6, 500);
-    this.tone(150, 0.32, 0.5, 'sawtooth', 0, 45);
   }
   letter(): void { this.tone(620, 0.05, 0.1, 'square'); }
   signed(): void { [67, 72, 76, 79].forEach((n, i) => this.tone(hz(n), 0.25, 0.16, 'triangle', i * 0.08)); }

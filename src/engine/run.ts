@@ -8,15 +8,14 @@ export function multiplier(streak: number): number {
 }
 
 /** What an escape through this gate would be worth right now. */
-export function escapeValue(wall: Wall, gate: Gate, streak: number, doubled = false): number {
+export function escapeValue(wall: Wall, gate: Gate, streak: number, doubled = false, prize?: number): number {
   const coin = gate === wall.coin ? (wall.big ? GAME.bigCoin : GAME.coin) : 0;
-  return (GAME.escape + coin) * multiplier(streak) * (doubled ? 2 : 1);
+  return (prize ?? GAME.escape + coin) * multiplier(streak) * (doubled ? 2 : 1);
 }
 
 /** Rebuild the score for an escape or dodge from its recorded wall details. */
 export function wallPoints(wall: Wall, gate: Gate, streak: number, doubled: boolean, prize = 0): number {
-  const base = prize || (GAME.escape + (gate === wall.coin ? (wall.big ? GAME.bigCoin : GAME.coin) : 0));
-  return base * multiplier(streak) * (doubled ? 2 : 1);
+  return escapeValue(wall, gate, streak, doubled, prize || undefined);
 }
 
 function buildWalls(rng: Rng): Wall[] {

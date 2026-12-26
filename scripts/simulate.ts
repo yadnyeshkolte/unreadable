@@ -1,5 +1,5 @@
 /** Plays thousands of simulated runs with bots and prints their results. */
-import { BOTS, playBot, playTimed, timedCoinChaser } from '../src/engine/bots.ts';
+import { BOTS, playBot, playTimed } from '../src/engine/bots.ts';
 import { GAME, SIMULATION } from '../src/engine/config.ts';
 import { clearHabits } from '../src/engine/habits.ts';
 import { makeRng } from '../src/engine/rng.ts';
@@ -24,7 +24,7 @@ for (const [name, bot] of Object.entries(BOTS)) {
 
 const timed = [
   { name: 'Masher', bot: BOTS['Random (no habits at all)']!, hands: SIMULATION.masher },
-  { name: 'Slow hands, coin chaser', bot: timedCoinChaser, hands: SIMULATION.slow },
+  { name: 'Slow hands, coin chaser', bot: BOTS['Chases the coin 7 in 10']!, hands: SIMULATION.slow },
   { name: 'Usual hands', bot: BOTS['Random (no habits at all)']!, hands: SIMULATION.usual },
   { name: 'Quick hands', bot: BOTS['Random (no habits at all)']!, hands: SIMULATION.quick },
 ];

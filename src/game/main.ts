@@ -1,6 +1,6 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { GAME, howSure } from '../engine/config.ts';
+import { dodgePrize, GAME, howSure } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
 import { multiplier, type Hint, type Reveal, type Run } from '../engine/run.ts';
@@ -58,6 +58,12 @@ let letters = [0, 0, 0];
 let spot = 0;
 let overFor = -1;
 let botWait = 0;
+/** Hands the player has met in this run, for the first hints. */
+let hands = 0;
+/** What the bubble was last told, and the heartbeat while a hand is out. */
+let sureness = 1 / 3;
+let beat = 0;
+let doubled = false;
 let newId: string | undefined;
 let runs = 0;
 let challengePassed = false;
@@ -91,8 +97,8 @@ const scribble = $('scribble');
 const call = $('call');
 
 /** The verdict and the scout's reason, slapped across the bottom of the picture. */
-function scrawl(outcome: Outcome, text: string, seconds: number): void {
-  $('verdict').textContent = outcome === 'escaped' ? 'Past it!' : outcome === 'dodged' ? 'Dodged it!' : outcome === 'caught' ? 'Read you!' : 'Too slow!';
+function scrawl(outcome: Outcome, title: string, text: string, seconds: number): void {
+  $('verdict').textContent = title;
   scribble.textContent = text;
   call.className = '';
   void call.offsetWidth;
@@ -105,6 +111,9 @@ function wipe(): void {
   ring.classList.remove('on');
   call.className = '';
   $('gain').classList.remove('on');
+  $('hud').removeAttribute('data-hand-out');
+  $('penalty').classList.remove('on');
+  $('prompt').textContent = '';
 }
 
 function drawRing(): void {
@@ -126,6 +135,7 @@ sure.innerHTML = '<i></i>'.repeat(10);
 
 function showPoints(run: Run): void {
   $('points').textContent = fmt(run.points);
+  $('points').classList.toggle('long', run.points >= 100_000);
   const status = $('challenge-status');
   status.hidden = !runChallenge;
   if (runChallenge) {
@@ -146,48 +156,83 @@ function showPoints(run: Run): void {
   chip.firstElementChild!.textContent = m > 1 ? `×${m}, ${run.streak} in a row` : run.streak ? `${run.streak} in a row` : '';
 }
 
+/** What a dodge is worth right now. It follows how sure the scout is, the streak and the doubling, and says nothing about the gate. */
+function showPrize(run: Run): void {
+  const late = (play?.secondsLeft ?? GAME.seconds) <= GAME.doubleSeconds;
+  $('sure-text').textContent = `Dodge me for +${fmt(dodgePrize(howSure(sureness)) * multiplier(run.streak) * (late ? 2 : 1))}`;
+}
+
+/** Points fly up from a gate. A bigger win is drawn bigger. */
+function showGain(points: number, gate: Gate, dodged: boolean): void {
+  const gain = $('gain');
+  gain.textContent = `+${fmt(points)}`;
+  gain.style.left = `${[27, 50, 73][gate]}%`;
+  gain.style.setProperty('--size', String(dodged ? Math.min(1.7, 1.15 + Math.sqrt(points / 4000) * 0.55) : 1));
+  gain.classList.toggle('big', dodged || points >= GAME.escape + GAME.bigCoin);
+  gain.classList.remove('on');
+  void gain.offsetWidth;
+  gain.classList.add('on');
+}
+
 const live: PlayEvents = {
   open(run, hint: Hint, last: Outcome | null) {
     const watching = watchingText(hint, last);
     $('watching').textContent = watching;
     // A third is blind luck, so the bar starts empty there.
-    const lit = Math.round(howSure(hint.sureness) * 10);
+    sureness = hint.sureness;
+    const lit = Math.round(howSure(sureness) * 10);
     [...sure.children].forEach((el, i) => el.classList.toggle('on', i < lit));
-    $('sure-text').textContent = lit < 2 ? 'Guessing' : lit < 5 ? 'Has an idea' : lit < 8 ? 'Quite sure' : 'Very sure';
-    $('lanes').classList.toggle('on', run.index < 3);
+    showPrize(run);
+    $('prompt').textContent = run.index < 2 ? 'Pick a gate' : '';
+    $('lanes').classList.add('on');
     sound.open();
     tell({ type: 'open', round: run.index, ...run.wall, sureness: hint.sureness, watching, look: lookFor(hint, last), points: run.points, streak: run.streak });
   },
-  commit(run, { round, read, streak }: Reveal) {
-    const before = run.rounds.at(-2);
-    const reason = round.outcome === 'froze' ? 'too slow' : reasonText(read, round, before?.choice ?? null, before?.outcome ?? null);
-    ringGate = { index: run.index - 1, gate: round.guess };
-    $('lanes').classList.remove('on');
-    scrawl(round.outcome, reason, 1.15);
-    sound.choose();
-    tell({ type: 'reveal', round: run.index - 1, choice: round.choice, guess: round.guess, outcome: round.outcome, reason, points: run.points, streak });
+  hand(_run, way) {
+    ringGate = null;
+    call.className = '';
+    $('prompt').textContent = way !== null && hands++ < 3 ? 'Dodge to the green gate!' : '';
+    sound.hand();
+    beat = 0;
   },
-  impact(run, { round, streak }: Reveal) {
+  settle(run, { round, read, streak }: Reveal, detail) {
+    const before = run.rounds.at(-2);
     showPoints(run);
-    if (round.outcome === 'escaped') {
-      const gain = $('gain');
-      gain.textContent = `+${fmt(round.points)}`;
-      gain.style.left = `${[27, 50, 73][round.choice!]}%`;
-      gain.classList.toggle('big', round.choice === round.coin);
-      gain.classList.remove('on');
-      void gain.offsetWidth;
-      gain.classList.add('on');
-      sound.rip(streak);
-      if (round.choice === round.coin) sound.coin(round.big);
+    $('lanes').classList.remove('on');
+    $('prompt').textContent = '';
+    if (round.outcome === 'escaped') ringGate = { index: run.index - 1, gate: round.guess };
+    else scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
+    if (round.outcome === 'dodged') {
+      // The prize shows on the press, not after the roll.
+      showGain(round.points, play?.way ?? round.choice!, true);
+      sound.dodge();
       sound.layer = multiplier(streak);
-    } else {
-      sound.caught();
-      sound.layer = 1;
+    } else if (round.outcome !== 'escaped') {
+      const penalty = $('penalty');
+      penalty.classList.remove('on');
+      void penalty.offsetWidth;
+      penalty.classList.add('on');
     }
+    tell({ type: 'reveal', round: run.index - 1, choice: round.choice, guess: round.guess, outcome: round.outcome, reason: detail || reasonText(read, round, before?.choice ?? null, before?.outcome ?? null), points: run.points, streak });
+  },
+  impact(_run, { round, streak }: Reveal) {
+    if (round.outcome === 'caught' || round.outcome === 'froze') {
+      sound.grab();
+      sound.layer = 1;
+      return;
+    }
+    sound.rip(streak);
+    if (round.outcome === 'dodged') return;
+    showGain(round.points, round.choice!, false);
+    if (round.choice === round.coin) sound.coin(round.big);
+    sound.layer = multiplier(streak);
   },
   done(run) {
     finished = run;
     overFor = 0;
+    $('hud').removeAttribute('data-hand-out');
+    $('prompt').textContent = '';
+    $('lanes').classList.remove('on');
     sound.stop();
     sound.finish();
   },
@@ -195,7 +240,7 @@ const live: PlayEvents = {
     toTitle();
   },
 };
-const silent: PlayEvents = { open() {}, commit() {}, impact() {}, done: demo, abandoned: demo };
+const silent: PlayEvents = { open() {}, hand() {}, settle() {}, impact() {}, done: demo, abandoned: demo };
 
 function demo(): void {
   wipe();
@@ -204,10 +249,11 @@ function demo(): void {
 
 function refreshChallenge(): void {
   challenge = readChallenge(location.hash);
-  $('says').textContent = challenge ? challengeTitle(challenge) : 'I learn how you think. Try to get past me.';
+  $('says').textContent = challenge ? challengeTitle(challenge) : 'I will guess your gate. If I guess right, dodge my hand.';
 }
 
 function toTitle(): void {
+  wipe();
   sound.stop();
   finished = null;
   overFor = -1;
@@ -232,9 +278,15 @@ function startRun(): void {
   sound.start();
   play = new Play(randomSeed(), stage, live);
   showPoints(play.run);
-  $('count').textContent = `${GAME.seconds} seconds left`;
+  $('count').textContent = String(GAME.seconds);
   $('watching').textContent = 'nothing yet';
-  $('sure-text').textContent = 'Guessing';
+  sureness = 1 / 3;
+  showPrize(play.run);
+  $('count').classList.remove('urgent');
+  $('double-label').hidden = true;
+  hands = 0;
+  doubled = false;
+  botWait = -1;
   for (const el of sure.children) el.classList.remove('on');
   show('play');
   $('lanes').classList.add('on');
@@ -299,11 +351,12 @@ function sign(): void {
   tell({ type: 'board' });
 }
 
-function press(p: Press): void {
+function press(p: Press, at: number): void {
   if (staff.open) return;
   sound.wake();
   if (screen === 'play') {
-    if (p !== 'down') play?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2);
+    // The game moves once a frame, so a press is timed from the frame before it.
+    if (p !== 'down') play?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2, Math.min(0.05, Math.max(0, (at - before) / 1000)));
     return;
   }
   if (since < GRACE) return;
@@ -402,12 +455,26 @@ staff.addEventListener('click', async (e) => {
   }
 });
 
-/** Attract mode and the soak check both let a bot press the keys. */
+/**
+ * Attract mode and the soak check both let a bot press the keys. It picks a gate like a player who half knows
+ * their habits, dodges most hands 0.36 to 0.6 seconds after they appear, and about one time in eight goes for the shut gate.
+ */
 const bot = selfAware(0.3);
 function autoplay(dt: number): void {
-  if (!play?.choosing) { botWait = 0.35 + Math.random() * 0.6; return; }
+  if (!play) return;
+  const way = play.way;
+  if (way !== null) {
+    if (botWait < 0) botWait = 0.36 + Math.random() * 0.24;
+    if (play.handTime < botWait) return;
+    botWait = -1;
+    play.choose(Math.random() < 1 / 8 ? play.shut! : way);
+    return;
+  }
+  if (!play.choosing) { botWait = -1; return; }
+  if (botWait < 0) botWait = 0.35 + Math.random() * 0.6;
   botWait -= dt;
   if (botWait > 0) return;
+  botWait = -1;
   const { run } = play;
   play.choose(bot({ wall: run.wall, past: run.rounds, streak: run.streak, hint: run.open(), rng: Math.random }));
 }
@@ -416,9 +483,23 @@ function step(dt: number): void {
   since += dt;
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
   play?.update(dt);
-  if (screen === 'play' && play) {
+  if (screen === 'play' && play && overFor < 0) {
     const seconds = Math.ceil(play.secondsLeft);
-    $('count').textContent = seconds <= GAME.doubleSeconds ? `Double points, ${seconds} seconds left` : `${seconds} seconds left`;
+    const count = $('count');
+    if (count.textContent !== String(seconds)) count.textContent = String(seconds);
+    const late = play.secondsLeft <= GAME.doubleSeconds;
+    if (late !== doubled) {
+      doubled = late;
+      count.classList.toggle('urgent', late);
+      $('double-label').hidden = !late;
+      showPrize(play.run);
+    }
+    // Step back while a dodge is possible, so the eye goes to the green gate.
+    $('hud').toggleAttribute('data-hand-out', play.way !== null);
+    if (play.way !== null && (beat -= dt) <= 0) {
+      beat = 0.24 - play.danger * 0.13;
+      sound.wait(play.danger);
+    }
   }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
@@ -448,9 +529,15 @@ function frame(now: number): void {
   drawRing();
 }
 
-new ResizeObserver(() => stage.resize()).observe($('stage'));
+function fit(): void {
+  stage.resize();
+  // The clock sits beside the giant's face, never on it.
+  document.documentElement.style.setProperty('--face', `${Math.round(stage.faceLeft)}px`);
+}
+new ResizeObserver(fit).observe($('stage'));
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+fit();
 stage.warm();
 window.addEventListener('hashchange', () => {
   if (screen === 'title') refreshChallenge();
@@ -458,4 +545,17 @@ window.addEventListener('hashchange', () => {
 toTitle();
 requestAnimationFrame(frame);
 goOffline();
-Object.assign(window, { unreadable: { get runs() { return runs; }, get memory() { return stage.memory; }, get screen() { return screen; }, get choosing() { return !!play?.choosing; }, get ready() { return since >= GRACE; }, get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); } } });
+Object.assign(window, { unreadable: {
+  get runs() { return runs; },
+  get memory() { return stage.memory; },
+  get screen() { return screen; },
+  get choosing() { return !!play?.choosing; },
+  get ready() { return since >= GRACE; },
+  get way() { return play?.way ?? null; },
+  get clock() { return play?.secondsLeft ?? 0; },
+  get points() { return play?.run.points ?? finished?.points ?? 0; },
+  get rounds() { return play?.run.rounds.length ?? finished?.rounds.length ?? 0; },
+  get hand() { return stage.handOnScreen; },
+  get face() { return stage.faceOnScreen; },
+  get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); },
+} });

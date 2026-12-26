@@ -66,7 +66,6 @@ export const PICTURES = {
 /** Simulated hand-response players, used by `npm run simulate` and engine tests. */
 export const SIMULATION = {
   masher: { chooseMean: 0.08, chooseSpread: 0.03, pressEvery: 0.13, wrongPress: 0 },
-  coinChase: 0.7,
   slow: { chooseMean: 0.65, chooseSpread: 0.18, reactMean: 0.62, reactSpread: 0.12, wrongPress: 0.08 },
   usual: { chooseMean: 0.55, chooseSpread: 0.15, reactMean: 0.50, reactSpread: 0.09, wrongPress: 0.06 },
   quick: { chooseMean: 0.45, chooseSpread: 0.10, reactMean: 0.40, reactSpread: 0.06, wrongPress: 0.04 },

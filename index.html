@@ -40,12 +40,17 @@
         <div class="score">
           <div class="score-main"><p class="wide num inked" id="points">0</p><p id="challenge-status" class="challenge-status slab" aria-live="polite" hidden></p></div>
           <p id="multiplier"><span></span></p>
+        </div>
+        <div id="clock-block" class="clock-block">
           <p id="count" class="num"></p>
+          <p id="double-label" hidden>Points count double</p>
+          <p id="penalty" class="num" aria-hidden="true">-3</p>
         </div>
         <div class="hint bubble">
           <p class="hint-line">I'm watching <b id="watching"></b></p>
           <div class="sure"><div id="sure"></div><span id="sure-text"></span></div>
         </div>
+        <p id="prompt" class="slab" aria-live="polite"></p>
         <div id="call" role="status"><b id="verdict" class="wide"></b><span id="scribble" class="hand"></span></div>
         <p id="gain" class="wide num inked"></p>
         <div class="lanes" id="lanes" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>

@@ -88,10 +88,6 @@ export function allHabits(rounds: readonly Round[]): Habit[] {
   add('escape-stay', n, third, `After an escape, you used the same gate again ${of(n)}`, 'A gate that just worked is the first one the scout checks.');
   n = tally(afterEscape, moved);
   add('escape-move', n, 2 / 3, `After an escape, you switched gates ${of(n)}`, 'After an escape, go straight back through the same gate sometimes.');
-  n = tally(afterDodge, stayed);
-  if (n.chances) add('dodge-stay', n, third, `After a dodge, you used the same gate again ${of(n)}`, 'After a dodge, try a different gate next time.');
-  n = tally(afterDodge, moved);
-  if (n.chances) add('dodge-move', n, 2 / 3, `After a dodge, you switched gates ${of(n)}`, 'After a dodge, try the same gate again next time.');
   n = tally(afterCatch, stayed);
   add('catch-stay', n, third, `After getting caught, you tried the same gate again ${of(n)}`, 'The scout expects you to try again. Go somewhere else.');
   n = tally(afterCatch, moved);
@@ -106,8 +102,8 @@ export function allHabits(rounds: readonly Round[]): Habit[] {
 /** Habits that say the same thing; only the strongest of each family is shown. */
 const FAMILY: Record<string, string> = {
   coin: 'coin', 'big-coin': 'coin', 'no-coin': 'coin',
-  'never-repeat': 'move', 'escape-move': 'move', 'catch-move': 'move', 'dodge-move': 'move', 'rotate-right': 'move', 'rotate-left': 'move',
-  repeat: 'stay', 'escape-stay': 'stay', 'catch-stay': 'stay', 'dodge-stay': 'stay',
+  'never-repeat': 'move', 'escape-move': 'move', 'catch-move': 'move', 'rotate-right': 'move', 'rotate-left': 'move',
+  repeat: 'stay', 'escape-stay': 'stay', 'catch-stay': 'stay',
 };
 const family = (h: Habit) => FAMILY[h.id] ?? 'gate';
 

@@ -3,8 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME } from '../engine/config.ts';
 import type { Hint } from '../engine/run.ts';
 import type { Gate, Outcome, Wall } from '../engine/types.ts';
-import { canvasTexture, css, outline, paint, part, press } from './ink.ts';
+import { canvasTexture, css, DOTS, outline, paint, part, press } from './ink.ts';
 import { C } from './palette.ts';
+import { GiantHand } from './hand.ts';
 import { Runner } from './runner.ts';
 import { Giant, SmallScout, star } from './scout.ts';
 import { END, World } from './world.ts';
@@ -20,6 +21,14 @@ const VISIBLE = 4;
 const FUSE = 11.6;
 const BITS = 220;
 const PUFFS = 26;
+/** The way out while the hand is out. Nothing else in the game is green. */
+const GREEN = 0x1fe06a;
+const GREEN_LIGHT = 0xb4ffc9;
+/** Height of the middle of the palm, and how close the open hand comes to the runner. */
+const PALM = 1.45;
+const NEAR = 2.1;
+/** Share of the throw after which the hand lets go. */
+const LET_GO = 0.3;
 /** Walls spring up out of the court this far away. */
 const RISE = 60;
 
@@ -27,12 +36,12 @@ const ARROWS = [-Math.PI / 2, 0, Math.PI / 2];
 /** Each gate has its own colour, so it can be told apart from across a hall. */
 const GATE_COLORS = [0x19c8ff, 0xffd21f, 0xff8a3c];
 
-function gatePaper(gate: number): THREE.CanvasTexture {
+function gatePaper(gate: number, open = false): THREE.CanvasTexture {
   return canvasTexture(384, 560, (g) => {
-    g.fillStyle = '#ffffff';
+    g.fillStyle = open ? css(GREEN_LIGHT) : '#ffffff';
     g.fillRect(0, 0, 384, 560);
     // Rays and print dots in the gate's own colour.
-    g.fillStyle = css(GATE_COLORS[gate]!);
+    g.fillStyle = css(open ? GREEN : GATE_COLORS[gate]!);
     for (let y = 0; y < 34; y++) for (let x = 0; x < 24; x++) {
       const px = x * 17 + (y % 2) * 8.5, py = y * 17;
       const away = Math.hypot((px - 192) / 192, (py - 280) / 280);
@@ -79,8 +88,13 @@ interface WallSet {
   coin: THREE.Group;
   bigCoin: THREE.Group;
   fuse: THREE.Group;
+  /** The same three gates as open ways: green paper, a frame and a strip on the floor. */
+  green: THREE.Group[];
+  shutters: THREE.Group[];
   index: number;
 }
+
+interface GateParts { papers: THREE.Material[]; torn: THREE.Material; open: THREE.Material[]; frame: THREE.Material; strip: THREE.Material; slat: THREE.Material; dark: THREE.Material }
 
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; life: number; size: number; fall: number }
 interface Puff { p: THREE.Vector3; life: number; size: number }
@@ -95,15 +109,24 @@ export class Stage {
   lane = 0;
   /** 0 when running, 0 to 1 through a somersault. */
   flip = 0;
+  /** One sideways turn of the body per unit, for the dodge. */
+  roll = 0;
   /** 0 to 1 while diving at a gate. */
   leap = 0;
+  /** Extra height, for a runner thrown over the wall. */
+  lift = 0;
   calm = false;
+  /** Everything except the runner and the hand runs at a sixth of its speed. */
+  slow = false;
+  /** One held frame on contact. */
+  frozen = false;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(50, 1, 0.1, 220);
   private world = new World();
   private runner = new Runner();
+  private hand = new GiantHand();
   private giant = new Giant();
   private catcher = new SmallScout();
   private catcherAt = -1;
@@ -128,6 +151,7 @@ export class Stage {
   private streak = 0;
   private lastLane = 0;
   private clock = 0;
+  private worldClock = 0;
   private hero = 1;
   private wantHero = 1;
   private scratch = new THREE.Object3D();
@@ -139,8 +163,31 @@ export class Stage {
   private wantSlide = 0;
   private lens = 50;
   private sharp = 2;
-  private slow = 0;
+  private lag = 0;
   private frames = 0;
+  /** The wall the hand came through, or -1 when it is away. */
+  private strikeAt = -1;
+  private strikeGate: Gate = 1;
+  /** Where the palm is: across, up, and how far along the court. */
+  private palm = new THREE.Vector3();
+  private palmFrom = new THREE.Vector3();
+  private snatch = 0;
+  private grip = 0;
+  private flare = 1;
+  private held = false;
+  private dark = false;
+  private darkAt = 0;
+  private openPaint: THREE.MeshBasicMaterial[] = [];
+  private tint = new THREE.Color();
+  private frameShape: THREE.BufferGeometry | undefined;
+  private shade: { uAmount: { value: number }; uInk: { value: THREE.Color }; uDot: { value: number } };
+  private shadeMesh: THREE.Mesh;
+  private loom = 0;
+  private ended = false;
+  private sunk = 0;
+  private eye = new THREE.PerspectiveCamera();
+  /** Left edge of the giant's face in CSS pixels, as far left as it ever comes during a run. */
+  faceLeft = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -150,12 +197,37 @@ export class Stage {
     this.scene.fog.color = press.uHaze.value;
     this.giant.root.position.set(0, 0, END - 7);
     this.runner.root.scale.setScalar(0.88);
-    this.scene.add(this.world.root, this.runner.root, this.runner.tails, this.giant.root, this.catcher.root);
+    this.scene.add(this.world.root, this.runner.root, this.runner.tails, this.giant.root, this.catcher.root, this.hand.root);
     this.catcher.root.visible = false;
 
-    const papers = [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g) }));
-    const torn = new THREE.MeshBasicMaterial({ map: tornEdge(), alphaTest: 0.5, side: THREE.DoubleSide });
-    for (let i = 0; i < VISIBLE; i++) this.sets.push(this.buildWall(papers, torn));
+    const parts: GateParts = {
+      papers: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g) })),
+      torn: new THREE.MeshBasicMaterial({ map: tornEdge(), alphaTest: 0.5, side: THREE.DoubleSide }),
+      open: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g, true) })),
+      frame: new THREE.MeshBasicMaterial({ color: GREEN }),
+      strip: new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.85, depthWrite: false }),
+      slat: new THREE.MeshBasicMaterial({ color: 0x4a3f8f }),
+      dark: new THREE.MeshBasicMaterial({ color: C.ink }),
+    };
+    this.openPaint = [parts.frame as THREE.MeshBasicMaterial, parts.strip as THREE.MeshBasicMaterial];
+    for (let i = 0; i < VISIBLE; i++) this.sets.push(this.buildWall(parts));
+
+    // Behind the wall it goes dark while the hand is out: ink, with print dots left open.
+    this.shade = { uAmount: { value: 0 }, uInk: { value: new THREE.Color(C.ink) }, uDot: press.uDot };
+    this.shadeMesh = new THREE.Mesh(new THREE.PlaneGeometry(900, 320), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.shade,
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float uAmount, uDot; uniform vec3 uInk;
+        ${DOTS}
+        void main() {
+          gl_FragColor = vec4(uInk, uAmount * (0.9 - 0.3 * dots(gl_FragCoord.xy, uDot * 1.5, 0.62)));
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.shadeMesh.frustumCulled = false;
+    this.shadeMesh.visible = false;
+    this.scene.add(this.shadeMesh);
 
     // Paper scraps.
     const scrap = new THREE.BufferGeometry();
@@ -228,8 +300,11 @@ export class Stage {
     this.walls = walls;
     this.distance = 0;
     this.lane = this.lastLane = 0;
-    this.flip = this.leap = 0;
+    this.flip = this.roll = this.leap = this.lift = 0;
     this.shake = this.kick = this.flash = this.bangFor = 0;
+    this.release();
+    this.shade.uAmount.value = this.loom = this.sunk = 0;
+    this.slow = this.frozen = this.ended = false;
     this.catcherAt = -1;
     this.catcher.root.visible = false;
     for (const b of this.bits) b.life = 0;
@@ -241,20 +316,33 @@ export class Stage {
     this.wear(0);
   }
 
-  /** Draw every mood once, so nothing has to be prepared in the middle of a run. */
+  /** Draw every mood and every hidden thing once, so nothing has to be prepared in the middle of a run. */
   warm(): void {
-    this.catcher.root.visible = this.rushMesh.visible = this.bang.visible = true;
+    const extras = (on: boolean) => {
+      this.catcher.root.visible = this.hand.root.visible = this.rushMesh.visible = this.bang.visible = this.shadeMesh.visible = on;
+      for (const set of this.sets) for (const o of [...set.torn, ...set.green, ...set.shutters, set.coin, set.bigCoin, set.fuse]) o.visible = on;
+    };
+    extras(true);
+    this.hand.root.position.set(0, 2, -5);
+    this.shadeMesh.position.set(0, 0, -30);
     for (const m of [2, 1, 0]) {
       this.world.mood(m, true);
       this.renderer.compile(this.scene, this.camera);
     }
-    this.catcher.root.visible = false;
+    // One real picture sends every shape and paper to the graphics card. The first frame draws over it.
+    this.aimCamera(0, 0, 0);
+    this.renderer.render(this.scene, this.camera);
+    extras(false);
   }
 
   /** The giant hears what the player hears: how sure, and which habit. Never which gate. */
-  think(index: number, hint: Hint, last: Outcome | null): void {
-    this.world.mood(index < GAME.rounds / 3 ? 0 : index < (GAME.rounds * 2) / 3 ? 1 : 2);
+  think(hint: Hint, last: Outcome | null): void {
     this.giant.think(hint, last);
+  }
+
+  /** Day for the first 20 seconds, golden hour for the next 20, floodlights for the last. */
+  light(seconds: number): void {
+    this.world.mood(seconds > (GAME.seconds * 2) / 3 ? 0 : seconds > GAME.seconds / 3 ? 1 : 2);
   }
 
   wear(streak: number): void {
@@ -276,10 +364,113 @@ export class Stage {
     this.tear(set, guess, 16);
   }
 
+  /**
+   * The scout was right: its hand comes through `gate`. `way` turns green and `shut` closes.
+   * Both are null when no gate was chosen in time.
+   */
+  strike(index: number, gate: Gate, way: Gate | null, shut: Gate | null): void {
+    const set = this.setFor(index);
+    this.strikeAt = this.darkAt = index;
+    this.strikeGate = gate;
+    this.grip = 0;
+    this.held = false;
+    this.dark = true;
+    this.hand.root.visible = true;
+    this.shake = 0.75;
+    this.kick = 0.9;
+    this.giant.react('caught');
+    this.reach(0, 0, way === null);
+    if (!set) return;
+    set.coin.visible = set.bigCoin.visible = false;
+    this.tear(set, gate, 44, 15);
+    if (way !== null) {
+      set.sheets[way]!.visible = false;
+      set.green[way]!.visible = true;
+    }
+    if (shut !== null) {
+      set.shutters[shut]!.visible = true;
+      set.shutters[shut]!.scale.y = 0.02;
+    }
+  }
+
+  /**
+   * `out` runs 0 to 1 while the hand bursts through the paper, then `close` 0 to 1 while it closes in.
+   * `direct` sends it straight at a runner who never chose a gate.
+   */
+  reach(out: number, close: number, direct: boolean): void {
+    const wall = (this.strikeAt + 1) * GAP, gate = LANES[this.strikeGate];
+    const punch = this.calm ? out : backOut(out);
+    if (direct) this.palm.set(gate + (this.lane - gate) * out, PALM, wall + 2.4 + (this.distance + 1.5 - wall - 2.4) * out);
+    else this.palm.set(gate, PALM, wall + 2.4 - punch * 4.6 + (this.distance + NEAR - wall + 2.2) * close);
+    this.flare = Math.min(1, out * 1.5);
+    const down = 1 - (1 - out) ** 3;
+    for (const shutter of this.setFor(this.strikeAt)?.shutters ?? []) if (shutter.visible) shutter.scale.y = Math.max(0.02, down);
+  }
+
+  /** The runner got away. A bigger prize makes a bigger scene. */
+  dodge(points: number): void {
+    const big = Math.min(1, Math.sqrt(points / 4000));
+    this.dark = false;
+    this.shake = 0.55 + big * 0.45;
+    this.kick = 1 + big * 0.7;
+    this.giant.react('escaped');
+    this.palmFrom.copy(this.palm);
+    this.snatch = this.distance + 0.7;
+    this.spray(this.lane, 2.3, -0.4, Math.round(16 + big * 54), [C.coin, C.paper, C.coinShade], 12 + big * 9);
+  }
+
+  /** 0 to 1 through the roll: the hand closes on nothing, then goes back the way it came. */
+  slip(k: number): void {
+    const wall = (this.strikeAt + 1) * GAP;
+    const grab = Math.min(1, k / 0.35), back = Math.max(0, (k - 0.45) / 0.55);
+    this.grip = grab;
+    const at = this.palmFrom.z + (this.snatch - this.palmFrom.z) * grab;
+    this.palm.z = at + (wall + 3 - at) * back * back;
+  }
+
+  /** The hand has the runner. */
+  seize(): void {
+    this.held = true;
+    this.grip = 1;
+    this.dark = false;
+    this.shake = 1;
+    this.flash = 1;
+    this.world.heat = 0;
+    this.giant.react('caught');
+    this.spray(this.lane, 2.2, -0.3, 30, [C.marker, C.coin, C.paper], 15);
+    this.bang.position.set(this.lane, 2.5, 0);
+    this.bangAt = this.distance + 1.4;
+    this.bangFor = 0.5;
+  }
+
+  /** 0 to 1 through the throw: a flick upwards, then the hand lets go and goes back through its gate. */
+  toss(k: number): void {
+    if (k < LET_GO) return;
+    if (this.held) {
+      this.held = false;
+      this.palmFrom.copy(this.palm);
+    }
+    const back = (k - LET_GO) / (1 - LET_GO);
+    this.grip = Math.max(0, 1 - back * 2.5);
+    this.palm.set(
+      this.palmFrom.x + (LANES[this.strikeGate] - this.palmFrom.x) * back,
+      this.palmFrom.y + (PALM - this.palmFrom.y) * back,
+      this.palmFrom.z + ((this.strikeAt + 1) * GAP + 3 - this.palmFrom.z) * back * back,
+    );
+  }
+
+  /** The hand is gone. */
+  release(): void {
+    this.strikeAt = -1;
+    this.held = this.dark = false;
+    this.grip = 0;
+    this.hand.root.visible = false;
+  }
+
   burst(index: number, gate: Gate, coin: 'none' | 'small' | 'big'): void {
     const set = this.setFor(index);
     this.giant.react('escaped');
-    this.kick = coin === 'big' ? 1 : 0.7;
+    this.kick = Math.max(this.kick, coin === 'big' ? 1 : 0.7);
     if (!set) return;
     this.tear(set, gate, 34);
     if (coin !== 'none') {
@@ -297,15 +488,11 @@ export class Stage {
     }
   }
 
-  crash(index: number, gate: Gate | null): void {
-    this.shake = 1;
-    this.flash = 1;
-    this.world.heat = 0;
-    this.giant.react('caught');
-    this.spray(gate === null ? this.lane : LANES[gate], 2, 0, 26, [C.marker, C.coin, C.paper], 15);
-    this.bang.position.set(gate === null ? this.lane : LANES[gate], 2.7, 0);
-    this.bangAt = index;
-    this.bangFor = 0.5;
+  /** The clock ran out. The walls that are left drop away, so the runner can run on. */
+  finish(): void {
+    this.release();
+    this.ended = true;
+    this.slow = this.frozen = false;
   }
 
   /** Where a gate is on screen, in CSS pixels, with a size to draw around it. */
@@ -317,6 +504,30 @@ export class Stage {
     const y = (0.5 - this.point.y * 0.5) * this.height;
     this.point.set(LANES[gate], GATE_H, z).project(this.camera);
     return { x, y, size: y - (0.5 - this.point.y * 0.5) * this.height };
+  }
+
+  /** The box around the open hand, without its sleeve, in CSS pixels. */
+  get handOnScreen(): { x: number; y: number; width: number; height: number } | null {
+    if (!this.hand.root.visible) return null;
+    this.hand.root.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(this.hand.fist, true);
+    return this.boxOnScreen(box.min, box.max);
+  }
+
+  /** The box around the giant's head, in CSS pixels. */
+  get faceOnScreen(): { x: number; y: number; width: number; height: number } {
+    const size = this.giant.root.scale.x, at = this.giant.face(this.point);
+    return this.boxOnScreen(new THREE.Vector3(at.x - size * 1.3, at.y - size * 1.25, at.z), new THREE.Vector3(at.x + size * 1.3, at.y + size * 1.45, at.z));
+  }
+
+  private boxOnScreen(low: THREE.Vector3, high: THREE.Vector3): { x: number; y: number; width: number; height: number } {
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const x of [low.x, high.x]) for (const y of [low.y, high.y]) for (const z of [low.z, high.z]) {
+      this.point.set(x, y, z).project(this.camera);
+      const px = (this.point.x * 0.5 + 0.5) * this.width, py = (0.5 - this.point.y * 0.5) * this.height;
+      left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py);
+    }
+    return { x: left, y: top, width: right - left, height: bottom - top };
   }
 
   resize(): void {
@@ -333,6 +544,16 @@ export class Stage {
     press.uDot.value = Math.max(3.4, (this.height * this.renderer.getPixelRatio()) / 210);
     this.rush.uSize.value.set(this.width, this.height);
     this.frame();
+    // The giant leans furthest left when it is sure and the runner is in the left lane.
+    const tall = aspect < 0.8 ? 1 : 0, size = 10.7;
+    this.eye.fov = this.lens;
+    this.eye.aspect = aspect;
+    this.eye.position.set(LANES[0] * 0.32, 5.6 + tall, 9.2);
+    this.eye.lookAt(LANES[0] * 0.2, 3.2 - tall * 0.6, -9);
+    this.eye.updateMatrixWorld();
+    this.eye.updateProjectionMatrix();
+    this.point.set(-size * 1.44, size * 0.86 + 6.4, END - 7 + size * 0.75).project(this.eye);
+    this.faceLeft = (this.point.x * 0.5 + 0.5) * this.width;
   }
 
   /** On the title the giant comes closer, and the picture moves over to leave room for words. */
@@ -352,56 +573,83 @@ export class Stage {
   }
 
   render(dt: number): void {
-    this.clock += dt;
-    press.uTime.value = this.rush.uTime.value = this.clock;
+    // The runner and the hand keep real time. The rest of the world can slow down around them.
+    const real = this.frozen ? 0 : dt;
+    const slowed = this.slow ? real / 6 : real;
+    this.clock += real;
+    this.worldClock += slowed;
+    press.uTime.value = this.rush.uTime.value = this.worldClock;
     this.watchSpeed(dt);
     const ease = Math.min(1, dt * 3.2);
     this.hero += (this.wantHero - this.hero) * ease;
     this.slide += (this.wantSlide - this.slide) * ease;
+    if (this.ended) this.sunk = Math.min(1, this.sunk + real * 3.5);
 
+    // The green gate beats in real time, because the player is waiting for it.
+    const beat = 0.5 + 0.5 * Math.sin(this.clock * 17);
+    this.openPaint[0]!.color.set(GREEN).lerp(this.tint.set(GREEN_LIGHT), beat * 0.75);
+    this.openPaint[1]!.opacity = 0.5 + beat * 0.45;
     for (const s of this.sets) {
       // A wall that is well behind the camera becomes the next one in the distance.
       if (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
       const z = this.zOf(s.index);
       s.root.position.z = z;
-      s.root.visible = z > -RISE && s.index < this.walls.length;
+      s.root.visible = z > -RISE && s.index < this.walls.length && this.sunk < 1;
       // It springs up in the distance, and drops away once passed so the next one is in plain sight.
       const up = Math.min(1, Math.max(0, (z + RISE) / 9));
       const passed = z - 0.7;
-      s.root.position.y = passed > 0 ? -Math.min(8, passed * passed * 0.9) : 0;
+      s.root.position.y = (passed > 0 ? -Math.min(8, passed * passed * 0.9) : 0) - this.sunk * this.sunk * 9;
       s.root.scale.y = Math.max(0.01, this.calm ? up : backOut(up));
       // Coins sway and never turn edge-on, so they can always be seen.
-      const sway = Math.sin(this.clock * 3.4 + s.index) * 0.75;
+      const sway = Math.sin(this.worldClock * 3.4 + s.index) * 0.75;
       s.coin.rotation.y = s.bigCoin.rotation.y = sway;
-      s.coin.position.y = 3.35 + Math.sin(this.clock * 4) * 0.1;
-      s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.clock * 7) * 0.06));
+      s.coin.position.y = 3.35 + Math.sin(this.worldClock * 4) * 0.1;
+      s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06));
+      for (const g of s.green) if (g.visible) g.children[1]!.scale.setScalar(this.calm ? 1 : 1 + beat * 0.035);
     }
     if (this.catcher.root.visible) {
       const z = this.zOf(this.catcherAt);
       // It leans out of the gate to see you coming, and jumps right out when it has you.
       this.catcher.root.position.z = z - 0.45 + (this.catcher.got ? Math.max(0, Math.min(1.9, z + 1.9)) : 0);
-      this.catcher.root.position.y = z > 1.6 ? -((z - 1.6) ** 2) * 0.7 : 0;
-      this.catcher.pose(dt);
+      this.catcher.root.position.y = (z > 1.6 ? -((z - 1.6) ** 2) * 0.7 : 0) - this.sunk * this.sunk * 9;
+      this.catcher.pose(slowed);
       if (z > 9) this.catcher.root.visible = false;
     }
-    this.world.update(dt, this.distance, this.calm);
+    this.world.update(slowed, this.distance, this.calm);
 
-    const lean = this.calm ? 0 : Math.max(-1, Math.min(1, (this.lane - this.lastLane) / Math.max(dt, 0.001) / 14));
+    const lean = this.calm ? 0 : Math.max(-1, Math.min(1, (this.lane - this.lastLane) / Math.max(real, 0.001) / 14));
     this.lastLane = this.lane;
     this.runner.root.position.x = this.lane;
-    this.runner.pose(this.distance, this.flip, this.leap, lean);
-    this.runner.fly(dt, this.clock, this.calm);
-    this.bangFor -= dt;
+    this.runner.pose(this.distance, this.flip, this.leap, this.strikeAt < 0 ? lean : 0, this.roll, this.lift);
+    this.runner.fly(real, this.clock, this.calm, this.strikeAt >= 0);
+
+    if (this.hand.root.visible) {
+      const h = this.hand.root;
+      // In the fist the runner sits against the palm.
+      if (this.held) this.palm.set(this.lane, this.runner.middle * 0.88 - 0.15, this.distance + 0.55);
+      h.position.set(this.palm.x, this.palm.y, this.distance - this.palm.z);
+      // The sleeve always runs back through the gate the hand came out of.
+      this.point.set(LANES[this.strikeGate], PALM, Math.min(this.zOf(this.strikeAt), h.position.z - 1.5));
+      h.lookAt(this.point.sub(h.position).negate().add(h.position));
+      this.hand.fist.rotation.z = this.held ? Math.PI / 2 : 0;
+      this.hand.shape(this.grip, this.flare);
+    }
+    const shade = this.shade.uAmount;
+    shade.value += ((this.dark ? 1 : 0) - shade.value) * Math.min(1, real * (this.dark ? 16 : 9));
+    this.shadeMesh.visible = shade.value > 0.01;
+    this.shadeMesh.position.set(0, 0, this.zOf(this.darkAt) - 1.9);
+
+    this.bangFor -= slowed;
     this.bang.visible = this.bangFor > 0;
     if (this.bang.visible) {
       const t = 1 - this.bangFor / 0.5;
       this.bang.scale.setScalar(this.calm ? 0.8 : 0.84 * Math.min(1, backOut(Math.min(1, t * 4))) * (t > 0.7 ? 1 - (t - 0.7) * 3.2 : 1));
       this.bang.rotation.z = this.calm ? 0 : t * 0.5;
-      this.bang.position.z = this.zOf(this.bangAt) + 0.2;
+      this.bang.position.z = this.distance - this.bangAt;
     }
-    this.moveBits(dt);
-    this.movePuffs(dt);
-    this.aimCamera(dt, lean);
+    this.moveBits(slowed);
+    this.movePuffs(slowed);
+    this.aimCamera(real, slowed, lean);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -410,33 +658,39 @@ export class Stage {
     return { ...this.renderer.info.memory };
   }
 
-  private aimCamera(dt: number, lean: number): void {
+  /** `dt` is real time, for the camera. `slowed` is the world's time, for the giant. */
+  private aimCamera(dt: number, slowed: number, lean: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.kick = Math.max(0, this.kick - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 3);
+    // While the hand is out the camera comes in over the runner's shoulder, so the hand and the green gate are in plain sight.
+    this.loom += ((this.strikeAt >= 0 && !this.calm ? 1 : 0) - this.loom) * Math.min(1, dt * 10);
     const s = this.calm ? 0 : this.shake * this.shake * 0.5;
     const tall = this.camera.aspect < 0.8 ? 1 : 0;
-    const lift = this.flip > 0 ? Math.sin(this.flip * Math.PI) * 1.2 : 0;
+    const lift = this.calm ? 0 : (this.flip > 0 ? Math.sin(this.flip * Math.PI) * 1.2 : 0) + this.lift * 0.12;
     const h = this.hero;
-    this.camera.position.set(this.lane * 0.32 + (Math.random() - 0.5) * s, 5.6 + tall + lift - h * 1.5 + (Math.random() - 0.5) * s, 9.2 - this.leap * 0.5);
+    // A dive pulls the camera along. Hanging in front of the hand does not.
+    const dive = this.strikeAt >= 0 ? 0 : this.leap;
+    const push = this.calm ? 0 : dive * 0.5 + this.loom * (this.camera.aspect >= 1 ? 1.3 : 0);
+    this.camera.position.set(this.lane * 0.32 + (Math.random() - 0.5) * s, 5.6 + tall + lift + this.loom * 0.9 - h * 1.5 + (Math.random() - 0.5) * s, 9.2 - push);
     this.look.set(this.lane * 0.2, 3.2 - tall * 0.6 + h * 0.15, -9);
     this.camera.up.set(this.calm ? 0 : lean * 0.045, 1, 0);
     this.camera.lookAt(this.look);
-    const punch = this.calm ? 0 : this.kick * this.kick * 7 + this.leap * 3 - this.flash * this.flash * 5;
+    const punch = this.calm ? 0 : this.kick * this.kick * 7 + dive * 3 - this.flash * this.flash * 5;
     this.camera.fov = this.lens + punch;
     this.frame();
 
     const size = 10.7 + h * 3.9;
     this.giant.root.scale.setScalar(size);
     this.giant.root.position.y = size * 1.02 + 6.4 - h * 1.5;
-    this.giant.pose(dt, this.clock, this.lane, this.calm);
+    this.giant.pose(slowed, this.worldClock, this.lane, this.calm);
 
     this.point.copy(this.giant.root.position).project(this.camera);
     const r = this.renderer.getPixelRatio();
     this.world.burstFrom((this.point.x * 0.5 + 0.5) * this.width * r, (this.point.y * 0.5 + 0.5) * this.height * r, this.height * r);
 
     const hot = Math.max(0, Math.min(1, (this.streak - 5) / 7)) * 0.42;
-    const rush = this.calm ? 0 : Math.max(hot, this.kick * 0.95, this.leap * 0.6, this.flash * 1.1) * (1 - h);
+    const rush = this.calm ? 0 : Math.max(this.strikeAt >= 0 ? 0 : hot, this.kick * 0.95, dive * 0.6, this.flash * 1.1) * (1 - h);
     this.rush.uAmount.value += (rush - this.rush.uAmount.value) * Math.min(1, dt * 16);
     this.rushMesh.visible = this.rush.uAmount.value > 0.04;
     this.rush.uInk.value.set(this.flash > 0.05 ? C.marker : this.streak >= 6 ? C.coin : C.paper);
@@ -445,11 +699,11 @@ export class Stage {
   /** A slow machine gets a slightly softer picture instead of a slower game. */
   private watchSpeed(dt: number): void {
     this.frames++;
-    this.slow += (dt - this.slow) * 0.02;
-    if (this.frames > 240 && this.slow > 0.0215 && this.renderer.getPixelRatio() > 0.7) {
+    this.lag += (dt - this.lag) * 0.02;
+    if (this.frames > 240 && this.lag > 0.0215 && this.renderer.getPixelRatio() > 0.7) {
       this.sharp = this.renderer.getPixelRatio() * 0.85;
       this.frames = 0;
-      this.slow = 0.0166;
+      this.lag = 0.0166;
       this.resize();
     }
   }
@@ -468,13 +722,14 @@ export class Stage {
     set.root.position.set(0, 0, this.zOf(index));
     for (const s of set.sheets) s.visible = true;
     for (const s of set.torn) s.visible = false;
+    for (const o of [...set.green, ...set.shutters]) o.visible = false;
     if (!wall) return;
     set.coin.visible = !wall.big;
     set.bigCoin.visible = wall.big;
     set.coin.position.x = set.bigCoin.position.x = LANES[wall.coin];
   }
 
-  private buildWall(papers: THREE.Material[], torn: THREE.Material): WallSet {
+  private buildWall(parts: GateParts): WallSet {
     const root = new THREE.Group();
     const shape = new THREE.Shape();
     shape.moveTo(-WALL_W / 2, 0);
@@ -507,8 +762,58 @@ export class Stage {
       root.add(mesh);
       return mesh;
     };
-    const sheets = LANES.map((x, i) => hang(papers[i]!, x));
-    const rags = LANES.map((x) => hang(torn, x));
+    const sheets = LANES.map((x, i) => hang(parts.papers[i]!, x));
+    const rags = LANES.map((x) => hang(parts.torn, x));
+    // The open way: green paper, a green frame with an ink edge, and arrows on the floor leading in.
+    if (!this.frameShape) {
+      const w = GATE_W / 2, arch = new THREE.Shape(), hole = new THREE.Path();
+      arch.moveTo(-w - 0.3, 0); arch.lineTo(-w - 0.3, GATE_H + 0.3); arch.lineTo(w + 0.3, GATE_H + 0.3); arch.lineTo(w + 0.3, 0);
+      hole.moveTo(-w, 0); hole.lineTo(-w, GATE_H); hole.lineTo(w, GATE_H); hole.lineTo(w, 0);
+      arch.holes.push(hole);
+      this.frameShape = new THREE.ShapeGeometry(arch);
+    }
+    const lead = new THREE.Shape();
+    for (let i = 0; i < 3; i++) {
+      const y = 0.5 + i * 1.25;
+      lead.moveTo(-1, y); lead.lineTo(0, y + 0.75); lead.lineTo(1, y); lead.lineTo(1, y + 0.55); lead.lineTo(0, y + 1.3); lead.lineTo(-1, y + 0.55); lead.closePath();
+    }
+    const arrows = new THREE.ShapeGeometry(lead).rotateX(-Math.PI / 2);
+    const green = LANES.map((x, i) => {
+      const way = new THREE.Group();
+      const paper = new THREE.Mesh(sheet, parts.open[i]!);
+      paper.position.set(x, GATE_H / 2, -0.12);
+      const frame = new THREE.Mesh(this.frameShape, parts.frame);
+      frame.position.set(x, 0, 0.06);
+      const edge = new THREE.Mesh(this.frameShape, parts.dark);
+      edge.position.set(x, 0, 0.04);
+      edge.scale.set(1.07, 1.035, 1);
+      const floor = new THREE.Mesh(arrows, parts.strip);
+      floor.position.set(x, 0.05, 4.6);
+      way.add(paper, frame, edge, floor);
+      way.visible = false;
+      root.add(way);
+      return way;
+    });
+    // The shutter hangs from the top of the gate and comes down like a roller blind.
+    const board = new THREE.PlaneGeometry(GATE_W, GATE_H), slat = new THREE.PlaneGeometry(GATE_W, 0.34), foot = new THREE.PlaneGeometry(GATE_W, 0.3);
+    const shutters = LANES.map((x) => {
+      const shutter = new THREE.Group();
+      shutter.position.set(x, GATE_H, 0.05);
+      const back = new THREE.Mesh(board, parts.dark);
+      back.position.y = -GATE_H / 2;
+      shutter.add(back);
+      for (let i = 0; i < 6; i++) {
+        const bar = new THREE.Mesh(slat, parts.slat);
+        bar.position.set(0, -0.3 - i * 0.56, 0.02);
+        shutter.add(bar);
+      }
+      const end = new THREE.Mesh(foot, this.world.trim.material);
+      end.position.set(0, -GATE_H + 0.15, 0.03);
+      shutter.add(end);
+      shutter.visible = false;
+      root.add(shutter);
+      return shutter;
+    });
     const coin = this.buildCoin(0.66, false);
     const bigCoin = this.buildCoin(0.84, true);
     bigCoin.position.y = 3.85;
@@ -523,7 +828,7 @@ export class Stage {
     fuse.position.set(0, WALL_H + 0.2, 0.33);
     fuse.add(slot, bar);
     root.add(fuse);
-    return { root, sheets, torn: rags, coin, bigCoin, fuse, index: 0 };
+    return { root, sheets, torn: rags, coin, bigCoin, fuse, green, shutters, index: 0 };
   }
 
   private buildCoin(radius: number, big: boolean): THREE.Group {
@@ -555,12 +860,13 @@ export class Stage {
     return group;
   }
 
-  private tear(set: WallSet, gate: Gate, amount: number): void {
-    const sheet = set.sheets[gate]!;
-    if (!sheet.visible) return;
-    sheet.visible = false;
+  private tear(set: WallSet, gate: Gate, amount: number, speed = 9): void {
+    const sheet = set.sheets[gate]!, open = set.green[gate]!;
+    if (!sheet.visible && !open.visible) return;
+    const colour = open.visible ? GREEN : GATE_COLORS[gate]!;
+    sheet.visible = open.visible = false;
     set.torn[gate]!.visible = true;
-    this.spray(LANES[gate], GATE_H / 2, set.root.position.z, amount, [C.paper, C.paper, GATE_COLORS[gate]!], 9);
+    this.spray(LANES[gate], GATE_H / 2, set.root.position.z, amount, [C.paper, C.paper, colour], speed);
   }
 
   private spray(x: number, y: number, z: number, amount: number, colors: readonly number[], speed: number): void {

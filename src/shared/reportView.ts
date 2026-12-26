@@ -71,7 +71,7 @@ export function reportHtml(d: ReportData): string {
       <div>
         <p class="who">Scouting report on <b>${d.name}</b></p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
-        <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${s.caught} times. Blind guessing would get about ${luck}.</p>
+        <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${s.caught} ${s.caught === 1 ? 'time' : 'times'}. Blind guessing would get about ${luck}.</p>
         <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.read)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
       </div>
       <aside>

@@ -62,8 +62,6 @@ export const BOTS: Record<string, Bot> = {
   'Rotates left, middle, right': mostly(0.7, (v) => (((lastOf(v)?.choice ?? 2) + 1) % 3) as Gate),
 };
 
-export const timedCoinChaser: Bot = (v) => v.rng() < SIMULATION.coinChase ? v.wall.coin : any(v.rng);
-
 export function playBot(bot: Bot, seed: number, rng: Rng, walls = 50): Run {
   const run = new Run(seed);
   while (!run.done && run.index < walls) {
@@ -80,10 +78,6 @@ function normal(mean: number, spread: number, rng: Rng): number {
   if (!spread) return Math.max(0, mean);
   const u = Math.max(Number.EPSILON, rng());
   return Math.max(0, mean + spread * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()));
-}
-
-function randomOther(gate: Gate, rng: Rng): Gate {
-  return other(gate, rng);
 }
 
 /** A 60-second run with measured choice/reaction times, wrong presses and picture timing. */
@@ -104,22 +98,21 @@ export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): 
       run.open();
       run.pick(null);
       run.settle(null);
-      spend(choiceLimit + GAME.penaltySeconds + PICTURES.grab + PICTURES.pause);
+      spend(choiceLimit + GAME.penaltySeconds + PICTURES.grab);
       continue;
     }
     if (choiceTime >= secondsLeft) break;
     spend(choiceTime);
     const hint = run.open();
     const view: View = { wall: run.wall, past: run.rounds, streak: run.streak, hint, rng };
-    const intended = bot(view);
-    const choice = rng() < hands.wrongPress ? randomOther(intended, rng) : intended;
+    const choice = bot(view);
     const picked = run.pick(choice);
 
     if (picked.hand) {
       let reaction: number;
       let reactionMs: number;
       if ('pressEvery' in hands) {
-        reaction = hands.pressEvery;
+        reaction = rng() * hands.pressEvery;
         reactionMs = HAND.tooSoonSeconds * 1000 - 1;
         while (reaction * 1000 < picked.ms!) {
           const pressed = any(rng);
@@ -128,6 +121,7 @@ export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): 
             continue;
           }
           if (pressed === picked.open) reactionMs = reaction * 1000;
+          else reactionMs = HAND.tooSoonSeconds * 1000 - 1;
           break;
         }
         if (reaction * 1000 >= picked.ms!) reaction = picked.ms! / 1000;
@@ -139,8 +133,8 @@ export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): 
       }
       spend(reaction);
       const reveal = run.settle(reactionMs);
-      if (reveal.round.outcome === 'dodged') spend(PICTURES.dash + PICTURES.dodge + PICTURES.pause);
-      else spend(GAME.penaltySeconds + PICTURES.dash + PICTURES.grab + PICTURES.pause);
+      if (reveal.round.outcome === 'dodged') spend(PICTURES.dodge + PICTURES.pause);
+      else spend(GAME.penaltySeconds + PICTURES.grab);
     } else {
       run.settle(null);
       spend(PICTURES.dash + PICTURES.pause);

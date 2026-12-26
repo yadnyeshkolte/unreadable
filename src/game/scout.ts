@@ -261,6 +261,11 @@ export class Giant {
     }
   }
 
+  /** Where the middle of the head is in the world. */
+  face(into: THREE.Vector3): THREE.Vector3 {
+    return this.head.root.getWorldPosition(into);
+  }
+
   think(hint: Hint, last: Outcome | null): void {
     this.wanted = Math.max(0, Math.min(1, (hint.sureness - 1 / 3) / 0.5));
     this.next = lookFor(hint, last);
