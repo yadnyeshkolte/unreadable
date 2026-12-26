@@ -9,7 +9,7 @@ export interface Wall {
   big: boolean;
 }
 
-export type Outcome = 'escaped' | 'caught' | 'froze';
+export type Outcome = 'escaped' | 'dodged' | 'caught' | 'froze';
 
 export interface Round extends Wall {
   /** null when time ran out. */
@@ -17,4 +17,9 @@ export interface Round extends Wall {
   guess: Gate;
   outcome: Outcome;
   points: number;
+  doubled: boolean;
+  /** Dodge prize before streak and double-points multipliers. */
+  prize: number;
+  /** Dodge reaction time in milliseconds; absent on cards shared by link. */
+  dodgeMs?: number | null;
 }

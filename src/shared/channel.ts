@@ -10,7 +10,7 @@ export type CrowdMessage =
   | { type: 'start' }
   | { type: 'open'; round: number; coin: Gate; big: boolean; sureness: number; watching: string; look: Look; points: number; streak: number }
   | { type: 'reveal'; round: number; choice: Gate | null; guess: Gate; outcome: Outcome; reason: string; points: number; streak: number }
-  | { type: 'finish'; points: number; verdict: string; caught: number; choices: number; habit: string | null }
+  | { type: 'finish'; points: number; verdict: string; read: number; caught: number; choices: number; habit: string | null }
   | { type: 'board' };
 
 const NAME = 'unreadable';

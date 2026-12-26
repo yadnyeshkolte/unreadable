@@ -1,6 +1,6 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { GAME } from '../engine/config.ts';
+import { GAME, howSure } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
 import { multiplier, type Hint, type Reveal, type Run } from '../engine/run.ts';
@@ -92,7 +92,7 @@ const call = $('call');
 
 /** The verdict and the scout's reason, slapped across the bottom of the picture. */
 function scrawl(outcome: Outcome, text: string, seconds: number): void {
-  $('verdict').textContent = outcome === 'escaped' ? 'Past it!' : outcome === 'caught' ? 'Read you!' : 'Too slow!';
+  $('verdict').textContent = outcome === 'escaped' ? 'Past it!' : outcome === 'dodged' ? 'Dodged it!' : outcome === 'caught' ? 'Read you!' : 'Too slow!';
   scribble.textContent = text;
   call.className = '';
   void call.offsetWidth;
@@ -151,11 +151,9 @@ const live: PlayEvents = {
     const watching = watchingText(hint, last);
     $('watching').textContent = watching;
     // A third is blind luck, so the bar starts empty there.
-    const lit = Math.round(Math.max(0, Math.min(1, (hint.sureness - 1 / 3) / 0.55)) * 10);
+    const lit = Math.round(howSure(hint.sureness) * 10);
     [...sure.children].forEach((el, i) => el.classList.toggle('on', i < lit));
     $('sure-text').textContent = lit < 2 ? 'Guessing' : lit < 5 ? 'Has an idea' : lit < 8 ? 'Quite sure' : 'Very sure';
-    const left = GAME.rounds - run.index;
-    $('count').textContent = left <= GAME.finaleRounds ? `Double points, ${left} to go` : `${left} to go`;
     $('lanes').classList.toggle('on', run.index < 3);
     sound.open();
     tell({ type: 'open', round: run.index, ...run.wall, sureness: hint.sureness, watching, look: lookFor(hint, last), points: run.points, streak: run.streak });
@@ -234,7 +232,7 @@ function startRun(): void {
   sound.start();
   play = new Play(randomSeed(), stage, live);
   showPoints(play.run);
-  $('count').textContent = `${GAME.rounds} to go`;
+  $('count').textContent = `${GAME.seconds} seconds left`;
   $('watching').textContent = 'nothing yet';
   $('sure-text').textContent = 'Guessing';
   for (const el of sure.children) el.classList.remove('on');
@@ -297,7 +295,7 @@ function sign(): void {
   $('report').scrollTop = 0;
   sound.signed();
   show('report');
-  tell({ type: 'finish', points: run.points, verdict: s.verdict, caught: s.caught, choices: s.choices, habit: s.habits[0]?.text ?? null });
+  tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught, choices: s.choices, habit: s.habits[0]?.text ?? null });
   tell({ type: 'board' });
 }
 
@@ -418,6 +416,10 @@ function step(dt: number): void {
   since += dt;
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
   play?.update(dt);
+  if (screen === 'play' && play) {
+    const seconds = Math.ceil(play.secondsLeft);
+    $('count').textContent = seconds <= GAME.doubleSeconds ? `Double points, ${seconds} seconds left` : `${seconds} seconds left`;
+  }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
   if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();

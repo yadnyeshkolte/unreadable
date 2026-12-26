@@ -1,4 +1,3 @@
-import { GAME } from '../engine/config.ts';
 import { summarise, type Habit } from '../engine/habits.ts';
 import type { Round } from '../engine/types.ts';
 import { scoutFace, type Look } from './looks.ts';
@@ -14,7 +13,7 @@ export function ordinal(n: number): string {
 /** The run drawn like a play on a coach's board: one column per wall, one row per gate. */
 function playDiagram(rounds: readonly Round[]): string {
   const W = 1100, H = 170, left = 122, right = 12;
-  const x = (i: number) => left + ((W - left - right) * (i + 0.5)) / GAME.rounds;
+  const x = (i: number) => left + ((W - left - right) * (i + 0.5)) / Math.max(1, rounds.length);
   const y = (g: number) => 28 + g * 57;
   let path = '';
   let marks = '';
@@ -63,7 +62,7 @@ export function reportHtml(d: ReportData): string {
     : `<p class="no-habit">No clear habit found. Nothing you did was too regular to be luck.</p>
        <p class="hand tip">Next time, read what the scout is watching and do the opposite of your usual.</p>`;
   // The scout is delighted with a readable player and quite lost with the other kind.
-  const rate = s.choices ? s.caught / s.choices : 0;
+  const rate = s.choices ? s.read / s.choices : 0;
   const mood: Look = rate >= 0.45 ? 'happy' : rate <= 0.34 ? 'dizzy' : 'eye';
   return `
   <article class="sheet ${mood}">
@@ -72,8 +71,8 @@ export function reportHtml(d: ReportData): string {
       <div>
         <p class="who">Scouting report on <b>${d.name}</b></p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
-        <p class="detail">${s.detail} It caught you <b>${s.caught} of ${s.choices} times</b>. Blind guessing would get about ${luck}.</p>
-        <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.caught)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
+        <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${s.caught} times. Blind guessing would get about ${luck}.</p>
+        <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.read)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
       </div>
       <aside>
         <p class="wide points num">${fmt(d.points)}</p>

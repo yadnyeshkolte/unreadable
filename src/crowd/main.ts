@@ -1,5 +1,4 @@
 import './crowd.css';
-import { GAME } from '../engine/config.ts';
 import { GATES } from '../engine/types.ts';
 import { dayOf, openBoard } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
@@ -65,7 +64,7 @@ function hear(m: CrowdMessage): void {
       newest = undefined;
       open = null;
       document.body.classList.remove('idle', 'finished');
-      $('trail').innerHTML = '<i></i>'.repeat(GAME.rounds);
+      $('trail').innerHTML = '';
       $('headline').textContent = '0';
       face('eye');
       $('line').textContent = 'A new player. I know nothing about them yet.';
@@ -83,18 +82,18 @@ function hear(m: CrowdMessage): void {
       break;
     case 'reveal':
       $('headline').textContent = fmt(m.points);
-      face(m.outcome === 'escaped' ? 'dizzy' : 'happy', m.outcome === 'escaped' ? 'escaped' : 'caught');
-      $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
+      face(m.outcome === 'escaped' || m.outcome === 'dodged' ? 'dizzy' : 'happy', m.outcome === 'escaped' || m.outcome === 'dodged' ? 'escaped' : 'caught');
+      $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'dodged' ? 'They dodged me. I thought:' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
       $('scrawl').textContent = m.reason;
-      $('trail').children[m.round]?.classList.add(m.outcome);
+      $('trail').insertAdjacentHTML('beforeend', `<i class="${m.outcome}"></i>`);
       drawGates(m);
       break;
     case 'finish':
       document.body.classList.add('finished');
-      face(m.choices && m.caught / m.choices >= 0.45 ? 'happy' : 'dizzy');
+      face(m.choices && m.read / m.choices >= 0.45 ? 'happy' : 'dizzy');
       $('headline').textContent = m.verdict;
-      $('line').textContent = `${fmt(m.points)} points. I was right ${m.caught} of ${m.choices} times.`;
-      $('scrawl').textContent = m.habit ? m.habit.replace('After getting caught, you', 'after a catch, they').replace('After an escape, you', 'after an escape, they').replace(/^You /, 'they ') : 'no clear habit found';
+      $('line').textContent = `${fmt(m.points)} points. I read them ${m.read} of ${m.choices} times, and grabbed them ${m.caught}.`;
+      $('scrawl').textContent = m.habit ? m.habit.replace('After getting caught, you', 'after a catch, they').replace('After a dodge, you', 'after a dodge, they').replace('After an escape, you', 'after an escape, they').replace(/^You /, 'they ') : 'no clear habit found';
   }
 }
 

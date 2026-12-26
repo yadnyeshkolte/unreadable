@@ -12,7 +12,8 @@ test('the scout\'s eyes give away the habit it is watching and never the gate', 
       const hint = run.open();
       expect(Object.keys(hint).sort()).toEqual(['sureness', 'watching']);
       const look = lookFor(hint, last);
-      const { round } = run.commit(((seed * 7 + i * i + (i >> 1)) % 3) as Gate);
+      run.pick(((seed * 7 + i * i + (i >> 1)) % 3) as Gate);
+      const { round } = run.settle(null);
       (guesses.get(look) ?? guesses.set(look, new Set()).get(look)!).add(round.guess);
     }
   }

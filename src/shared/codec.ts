@@ -1,5 +1,5 @@
 import { GAME } from '../engine/config.ts';
-import { escapeValue } from '../engine/run.ts';
+import { wallPoints } from '../engine/run.ts';
 import type { Gate, Outcome, Round } from '../engine/types.ts';
 
 /**
@@ -14,25 +14,31 @@ export interface Card {
 }
 
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const VERSION = '1';
+const VERSION = '2';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Fill in outcome and points from the three gates of each wall. */
-export function replay(raw: { choice: Gate | null; guess: Gate; coin: Gate; big: boolean }[]): Round[] {
+export function replay(raw: { choice: Gate | null; guess: Gate; coin: Gate; big: boolean; doubled?: boolean; prize?: number }[]): Round[] {
   let streak = 0;
-  return raw.map((r, i) => {
-    const outcome: Outcome = r.choice === null ? 'froze' : r.choice === r.guess ? 'caught' : 'escaped';
-    const points = outcome === 'escaped' ? escapeValue(r, r.choice!, streak, i) : 0;
-    streak = outcome === 'escaped' ? streak + 1 : 0;
-    return { ...r, outcome, points };
+  return raw.map((r) => {
+    const prize = r.prize ?? 0;
+    const doubled = r.doubled ?? false;
+    const outcome: Outcome = r.choice === null ? 'froze' : r.choice === r.guess ? prize ? 'dodged' : 'caught' : 'escaped';
+    const points = outcome === 'escaped' || outcome === 'dodged'
+      ? wallPoints(r, r.choice!, streak, doubled, prize)
+      : 0;
+    streak = outcome === 'escaped' || outcome === 'dodged' ? streak + 1 : 0;
+    return { ...r, doubled, prize, outcome, points };
   });
 }
 
 export function encodeCard(card: Card): string {
-  // 4 choices x 3 guesses x 3 coins x 2 sizes = 72 states, so two digits hold one wall with room to spare.
+  // 19 dodge prizes fit in the two-character wall code with the gate and double-points facts.
   const body = card.rounds
     .map((r) => {
-      const n = (r.choice ?? 3) + 4 * (r.guess + 3 * (r.coin + 3 * (r.big ? 1 : 0)));
+      const d = r.prize ? (r.prize - 150) / 50 : 0;
+      if (!Number.isInteger(d) || d < 0 || d > 19) throw new Error('Dodge prize cannot be stored in a card');
+      const n = (r.choice ?? 3) + 4 * r.guess + 12 * r.coin + 36 * (r.big ? 1 : 0) + 72 * (r.doubled ? 1 : 0) + 144 * d;
       return DIGITS[n >> 6]! + DIGITS[n & 63]!;
     })
     .join('');
@@ -40,19 +46,32 @@ export function encodeCard(card: Card): string {
 }
 
 export function decodeCard(text: string): Card | null {
-  const m = /^1([A-Z]{3})(\d{4})(\d{2})(\d{2})([\w-]+)$/.exec(text);
-  if (!m || m[5]!.length !== GAME.rounds * 2) return null;
+  const m = /^2([A-Z]{3})(\d{4})(\d{2})(\d{2})([\w-]+)$/.exec(text);
+  if (!m || m[5]!.length < 2 || m[5]!.length > GAME.rounds * 2 || m[5]!.length % 2 !== 0) return null;
   const raw = [];
+  let doubledStarted = false;
   for (let i = 0; i < m[5]!.length; i += 2) {
     const n = DIGITS.indexOf(m[5]![i]!) * 64 + DIGITS.indexOf(m[5]![i + 1]!);
-    if (n >= 72) return null;
+    if (n < 0 || n >= 2880) return null;
     const choice = n % 4;
-    const rest = Math.floor(n / 4);
+    let rest = Math.floor(n / 4);
+    const guess = rest % 3;
+    rest = Math.floor(rest / 3);
+    const coin = rest % 3;
+    rest = Math.floor(rest / 3);
+    const big = rest % 2 === 1;
+    rest = Math.floor(rest / 2);
+    const doubled = rest % 2 === 1;
+    const d = Math.floor(rest / 2);
+    if (d > 19 || (d > 0 && choice === 3) || (d > 0 && choice !== guess) || (doubledStarted && !doubled)) return null;
+    if (doubled) doubledStarted = true;
     raw.push({
       choice: choice === 3 ? null : (choice as Gate),
-      guess: (rest % 3) as Gate,
-      coin: (Math.floor(rest / 3) % 3) as Gate,
-      big: rest >= 9,
+      guess: guess as Gate,
+      coin: coin as Gate,
+      big,
+      doubled,
+      prize: d ? 150 + d * 50 : 0,
     });
   }
   const day = `${m[2]}-${m[3]}-${m[4]}`;

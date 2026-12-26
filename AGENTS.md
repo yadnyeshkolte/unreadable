@@ -19,8 +19,9 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 
 ## Rules
 
-- The scout locks its guess before a choice is accepted. Never send the gate to any screen before `commit()`.
-- Random play must stay near 33% caught and must score less than a player who knows their habits. `npm test` checks both.
+- The scout locks its guess before a choice is accepted. Never send the gate to any screen before `pick()`.
+- Random play must be read near 33% (being read is not being caught) and, without dodging, score less than a player who knows their habits. `npm test` checks both.
+- Reacting to the hand must always beat hammering keys. `npm test` checks this.
 - The report may only name habits that pass the luck cut-off in `config.ts`.
 - Tuning numbers live in `src/engine/config.ts` and nowhere else.
 - Results from bots must be labelled as simulated wherever they are quoted. If a change moves the numbers, update `README.md` and `docs/METHODOLOGY.md`.

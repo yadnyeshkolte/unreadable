@@ -1,4 +1,4 @@
-import { chooseSeconds } from '../engine/config.ts';
+import { chooseSeconds, GAME, PICTURES } from '../engine/config.ts';
 import { Run, type Hint, type Reveal } from '../engine/run.ts';
 import type { Gate, Outcome } from '../engine/types.ts';
 import { GAP, LANES, type Stage } from './stage.ts';
@@ -30,6 +30,7 @@ export class Play {
   private dash = 0.4;
   private reveal: Reveal | null = null;
   private hold = 0;
+  private seconds: number = GAME.seconds;
 
   constructor(seed: number, stage: Stage, on: PlayEvents) {
     this.run = new Run(seed);
@@ -44,6 +45,10 @@ export class Play {
     return this.phase === 'open';
   }
 
+  get secondsLeft(): number {
+    return this.seconds;
+  }
+
   /** 1 down to 0 while choosing. */
   get timeLeft(): number {
     return this.phase === 'open' ? 1 - this.t / chooseSeconds(this.run.index) : this.phase === 'ready' ? 1 : 0;
@@ -54,9 +59,17 @@ export class Play {
   }
 
   update(dt: number): void {
+    if (this.phase === 'over') return;
+    this.seconds = Math.max(0, this.seconds - dt);
+    if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
+    if (this.seconds <= 0) {
+      this.finish();
+      return;
+    }
     // One held beat on contact. It is what makes a hit feel like a hit.
     if (this.hold > 0) {
       this.hold -= dt;
+      this.t += dt;
       return;
     }
     this.t += dt;
@@ -92,14 +105,11 @@ export class Play {
         break;
       }
       case 'after': {
-        const caught = this.reveal!.round.outcome !== 'escaped';
+        const caught = this.reveal!.round.outcome === 'caught' || this.reveal!.round.outcome === 'froze';
         s.distance += dt * (caught ? 13 : 24);
-        if (this.t >= (caught ? 0.5 : 0.2)) this.next();
+        if (this.t >= (caught ? PICTURES.grab + PICTURES.pause : PICTURES.pause)) this.next();
         break;
       }
-      case 'over':
-        s.distance += dt * 16;
-        s.lane += (0 - s.lane) * Math.min(1, dt * 4);
     }
   }
 
@@ -120,10 +130,14 @@ export class Play {
 
   private commit(choice: Gate | null): void {
     const index = this.run.index;
-    this.reveal = this.run.commit(choice);
+    this.run.pick(choice);
+    this.reveal = this.run.settle(null);
+    if (this.reveal.round.outcome === 'caught' || this.reveal.round.outcome === 'froze') {
+      this.seconds = Math.max(0, this.seconds - GAME.penaltySeconds);
+      if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
+    }
     this.go('dash');
-    const left = (index + 1) * GAP - this.stage.distance;
-    this.dash = 0.24 + 0.2 * (left / GAP);
+    this.dash = PICTURES.dash;
     this.stage.revealScout(index, this.reveal.round.guess, this.reveal.round.outcome === 'caught');
     this.on.commit(this.run, this.reveal);
   }
@@ -131,14 +145,14 @@ export class Play {
   private impact(): void {
     const { round, streak } = this.reveal!;
     const index = this.run.index - 1;
-    if (round.outcome === 'escaped') {
+    if (round.outcome === 'escaped' || round.outcome === 'dodged') {
       this.stage.burst(index, round.choice!, round.choice === round.coin ? (round.big ? 'big' : 'small') : 'none');
     } else {
       this.stage.crash(index, round.choice);
       this.stage.flip = 0.001;
       this.stage.leap = 0;
     }
-    this.hold = this.stage.calm ? 0 : round.outcome === 'escaped' ? 0.035 : 0.1;
+    this.hold = this.stage.calm ? 0 : round.outcome === 'escaped' || round.outcome === 'dodged' ? 0.035 : 0.1;
     this.stage.wear(streak);
     this.go('after');
     this.on.impact(this.run, this.reveal!);
@@ -148,9 +162,13 @@ export class Play {
     if (this.run.abandoned) {
       this.go('over');
       this.on.abandoned();
-    } else if (this.run.done) {
-      this.go('over');
-      this.on.done(this.run);
-    } else this.open();
+    } else if (this.run.done) this.finish();
+    else this.open();
+  }
+
+  private finish(): void {
+    if (this.phase === 'over') return;
+    this.go('over');
+    this.on.done(this.run);
   }
 }
