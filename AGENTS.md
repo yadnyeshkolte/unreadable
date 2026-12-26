@@ -15,7 +15,7 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 - `src/engine/`: rules, scout, bots, report. No browser code, so Node can run it directly
 - `src/game/`: the player's screen. `play.ts` runs the timeline, `main.ts` moves between screens. `stage.ts` draws the run, `world.ts` the stadium, `runner.ts` and `scout.ts` the characters
 - `src/crowd/`: the second monitor. `src/report/`: the page behind the QR code
-- `src/shared/`: leaderboard storage, messages between windows, report view, QR code, service worker
+- `src/shared/`: friend challenges (`challenge.ts`), leaderboard storage, messages between windows, report view, QR code, service worker
 
 ## Rules
 

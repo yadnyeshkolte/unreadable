@@ -27,6 +27,14 @@ Go where it expects and it jumps out at you.
 
 ![The scout leaps out of the gate it guarded and laughs](docs/images/catch.png)
 
+## Challenge a friend
+
+Scan the QR code after a run and your report opens on your phone. **Send to a friend** shares it. Their button says "Beat KAI's 8,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
+
+![A won challenge: the banner says who won and by how much, above the scouting report](docs/images/challenge.png)
+
+The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account, no server and no score in the link to edit.
+
 ## What a booth needs
 
 | Need | How it works | Check it |
@@ -39,6 +47,7 @@ Go where it expects and it jumps out at you.
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
+| A reason to come back | A friend's report link starts a challenge against that score | `npm run check:browser` plays one at phone and booth sizes |
 | Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |
 
 ![The crowd screen: live run on the left, top scores on the right](docs/images/crowd.png)
@@ -75,6 +84,16 @@ The code is in [`src/engine/scout.ts`](src/engine/scout.ts), and every number th
 
 Blind guessing would catch anyone 33.3% of the time. So a habit costs you points, mashing keys is average, and knowing yourself wins. The report only names a habit that luck would rarely produce, so about 95 in 100 random players are told "no clear habit".
 
+## How JetBrains tools were used
+
+| Tool | What it did |
+|---|---|
+| **Junie**, JetBrains' coding agent | Wrote Challenge a friend: the link reader, the live target, the result banner, the sound, the share button, and the unit and browser tests for them |
+| **JetBrains Air**, inside WebStorm | Where Junie was given the work. It took three rounds: one to build it, one for seven problems found in testing, one for two layout problems |
+| **WebStorm** | The feature was developed and committed there. Its `.idea` folder is in this repository |
+
+The whole feature is one commit, [`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845). The first version of the game and its comic look came before that and were not made with JetBrains tools.
+
 ## Run it
 
 Needs Node 22.18 or newer.
@@ -90,7 +109,7 @@ Open http://localhost:4173, then press **Open crowd screen** and drag that windo
 | Command | What it does |
 |---|---|
 | `npm run dev` | Work on the game with live reload |
-| `npm test` | Rules, fairness (the giant's face included), scoring, report and storage tests |
+| `npm test` | Rules, fairness (the giant's face included), scoring, report, challenge and storage tests |
 | `npm run simulate` | The bot table above |
 | `npm run check:browser` | Plays the built game in Chrome |
 | `npm run check:soak` | 120 runs in a row, watching memory |
