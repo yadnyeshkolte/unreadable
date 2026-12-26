@@ -38,7 +38,8 @@ const board = openBoard(space);
 const tell = crowdSender(space);
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
 await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
-const stage = new Stage($<HTMLCanvasElement>('stage'));
+const canvas = $<HTMLCanvasElement>('stage');
+const stage = new Stage(canvas);
 const sound = new Sound(!soak && localGet('unreadable.sound') !== 'off');
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 stage.calm = calm.matches;
@@ -60,9 +61,8 @@ let overFor = -1;
 let botWait = 0;
 /** Hands the player has met in this run, for the first hints. */
 let hands = 0;
-/** What the bubble was last told, and the heartbeat while a hand is out. */
+/** What the bubble was last told. */
 let sureness = 1 / 3;
-let beat = 0;
 let doubled = false;
 let newId: string | undefined;
 let runs = 0;
@@ -88,10 +88,8 @@ function show(next: Screen): void {
   frameTitle();
 }
 
-// Marker drawing and pop-ups. They run on their own clocks, so they never hold up the next wall.
-let ringGate: { index: number; gate: Gate } | null = null;
+// Pop-ups run on their own clocks, so they never hold up the next wall.
 let scribbleLeft = 0;
-const ring = $<SVGEllipseElement>('ring');
 const scribble = $('scribble');
 
 const call = $('call');
@@ -107,27 +105,11 @@ function scrawl(outcome: Outcome, title: string, text: string, seconds: number):
 }
 
 function wipe(): void {
-  ringGate = null;
-  ring.classList.remove('on');
   call.className = '';
   $('gain').classList.remove('on');
   $('hud').removeAttribute('data-hand-out');
   $('penalty').classList.remove('on');
   $('prompt').textContent = '';
-}
-
-function drawRing(): void {
-  const at = ringGate && stage.gateOnScreen(ringGate.index, ringGate.gate);
-  if (!at) {
-    ring.classList.remove('on');
-    return;
-  }
-  ring.setAttribute('cx', String(at.x));
-  ring.setAttribute('cy', String(at.y));
-  ring.setAttribute('rx', String(at.size * 0.92));
-  ring.setAttribute('ry', String(at.size * 1.25));
-  ring.setAttribute('transform', `rotate(-14 ${at.x} ${at.y})`);
-  ring.classList.add('on');
 }
 
 const sure = $('sure');
@@ -166,16 +148,32 @@ function showPrize(run: Run): void {
 function showGain(points: number, gate: Gate, dodged: boolean): void {
   const gain = $('gain');
   gain.textContent = `+${fmt(points)}`;
-  gain.style.left = `${[27, 50, 73][gate]}%`;
   gain.style.setProperty('--size', String(dodged ? Math.min(1.7, 1.15 + Math.sqrt(points / 4000) * 0.55) : 1));
-  gain.classList.toggle('big', dodged || points >= GAME.escape + GAME.bigCoin);
+  gain.classList.toggle('big', points >= GAME.escape + GAME.bigCoin);
+  gain.classList.toggle('dodged', dodged);
   gain.classList.remove('on');
+  // Over its gate, but never off the side of a narrow screen. The ink edge and the tilt need a little room too.
+  const half = gain.offsetWidth * 0.6;
+  gain.style.left = `${Math.max(half, Math.min(innerWidth - half, innerWidth * [0.27, 0.5, 0.73][gate]!))}px`;
   void gain.offsetWidth;
   gain.classList.add('on');
 }
 
+let banking: Animation | null = null;
+/** The next gates are open, so the number may not stand in front of them: it flies into the score. */
+function bankGain(): void {
+  const gain = $('gain'), now = getComputedStyle(gain);
+  const from = gain.getBoundingClientRect(), to = $('points').getBoundingClientRect();
+  const shown = gain.classList.contains('on') && Number(now.opacity) > 0.1, transform = now.transform;
+  gain.classList.remove('on');
+  if (!shown || stage.calm) return;
+  const x = to.left + to.width / 2 - from.left - from.width / 2, y = to.top + to.height / 2 - from.top - from.height / 2;
+  banking = gain.animate([{ opacity: 1, transform }, { opacity: 0.6, transform: `translate(${x}px, ${y}px) ${transform} scale(0.3)` }], { duration: 170, easing: 'cubic-bezier(0.1, 0.7, 0.4, 1)' });
+}
+
 const live: PlayEvents = {
   open(run, hint: Hint, last: Outcome | null) {
+    bankGain();
     const watching = watchingText(hint, last);
     $('watching').textContent = watching;
     // A third is blind luck, so the bar starts empty there.
@@ -184,28 +182,28 @@ const live: PlayEvents = {
     [...sure.children].forEach((el, i) => el.classList.toggle('on', i < lit));
     showPrize(run);
     $('prompt').textContent = run.index < 2 ? 'Pick a gate' : '';
-    $('lanes').classList.add('on');
-    sound.open();
+    // The keys are shown until the player has the idea. After that they would only cover the runner.
+    $('lanes').classList.toggle('on', run.index < 4);
     tell({ type: 'open', round: run.index, ...run.wall, sureness: hint.sureness, watching, look: lookFor(hint, last), points: run.points, streak: run.streak });
   },
-  hand(_run, way) {
-    ringGate = null;
+  hand(_run, way, seconds) {
     call.className = '';
+    // The last wall's points must not hang in front of the hand.
+    $('gain').classList.remove('on');
+    banking?.cancel();
     $('prompt').textContent = way !== null && hands++ < 3 ? 'Dodge to the green gate!' : '';
-    sound.hand();
-    beat = 0;
+    sound.hand(seconds);
   },
   settle(run, { round, read, streak }: Reveal, detail) {
     const before = run.rounds.at(-2);
     showPoints(run);
     $('lanes').classList.remove('on');
     $('prompt').textContent = '';
-    if (round.outcome === 'escaped') ringGate = { index: run.index - 1, gate: round.guess };
-    else scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
+    if (round.outcome !== 'escaped') scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
     if (round.outcome === 'dodged') {
       // The prize shows on the press, not after the roll.
       showGain(round.points, play?.way ?? round.choice!, true);
-      sound.dodge();
+      sound.dodge(streak, howSure(read.sureness));
       sound.layer = multiplier(streak);
     } else if (round.outcome !== 'escaped') {
       const penalty = $('penalty');
@@ -221,8 +219,8 @@ const live: PlayEvents = {
       sound.layer = 1;
       return;
     }
-    sound.rip(streak);
     if (round.outcome === 'dodged') return;
+    sound.rip(streak);
     showGain(round.points, round.choice!, false);
     if (round.choice === round.coin) sound.coin(round.big);
     sound.layer = multiplier(streak);
@@ -298,6 +296,7 @@ function toSign(run: Run): void {
   letters = [0, 0, 0];
   spot = 0;
   $('sign-points').textContent = fmt(run.points);
+  $('sign-points').classList.toggle('long', run.points >= 100_000);
   $('sign-place').textContent = `${ordinal(board.placeFor(run.points, dayOf(Date.now())))} today. Leave your letters.`;
   drawLetters();
   show('sign');
@@ -486,7 +485,11 @@ function step(dt: number): void {
   if (screen === 'play' && play && overFor < 0) {
     const seconds = Math.ceil(play.secondsLeft);
     const count = $('count');
-    if (count.textContent !== String(seconds)) count.textContent = String(seconds);
+    if (count.textContent !== String(seconds)) {
+      count.textContent = String(seconds);
+      if (seconds > 0 && seconds <= GAME.doubleSeconds) sound.last();
+    }
+    sound.heat = 1 - play.secondsLeft / GAME.seconds;
     const late = play.secondsLeft <= GAME.doubleSeconds;
     if (late !== doubled) {
       doubled = late;
@@ -496,10 +499,6 @@ function step(dt: number): void {
     }
     // Step back while a dodge is possible, so the eye goes to the green gate.
     $('hud').toggleAttribute('data-hand-out', play.way !== null);
-    if (play.way !== null && (beat -= dt) <= 0) {
-      beat = 0.24 - play.danger * 0.13;
-      sound.wait(play.danger);
-    }
   }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
@@ -526,7 +525,7 @@ function frame(now: number): void {
   if (!staff.open) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);
-  drawRing();
+  canvas.classList.toggle('impact', stage.impact > 0 && !stage.calm);
 }
 
 function fit(): void {

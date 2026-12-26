@@ -6,8 +6,8 @@ import { GAP, LANES, type Stage } from './stage.ts';
 
 export interface PlayEvents {
   open(run: Run, hint: Hint, last: Outcome | null): void;
-  /** The scout was right and its hand is out. `way` is the green gate, or null when no gate was chosen in time. */
-  hand(run: Run, way: Gate | null): void;
+  /** The scout was right and its hand is out. `way` is the green gate, or null when no gate was chosen in time. `seconds` is how long it takes to close. */
+  hand(run: Run, way: Gate | null, seconds: number): void;
   /** The wall is decided. `detail` goes with the verdict: a reaction time, the scout's reason or a tip. */
   settle(run: Run, reveal: Reveal, detail: string): void;
   /** Contact: the runner tears through a gate, or the hand closes. */
@@ -21,13 +21,15 @@ const READY = 1.1;
 /** How close to the wall the runner gets while time runs out. */
 const BRINK = 7.5;
 /** How far from the wall the runner hangs in the air while the hand is out. */
-const HANG = 7;
+const HANG = 5.4;
 /** How high the runner hangs, on the scale of a full dive. */
 const HOVER = 0.55;
 /** The hand needs this long to come through the paper. */
 const BURST = 0.12;
 /** A grab: the hand holds the runner, then throws them over the wall. Together they are `PICTURES.grab`. */
 const HOLD = 0.55;
+/** How high the hand lifts the runner. */
+const HOIST = 1.5;
 const THROW = PICTURES.grab - HOLD;
 /** One held frame on contact makes a hit feel real. The clock stops with it. */
 const FREEZE = { escaped: 0.03, dodged: 0.06, caught: 0.09 } as const;
@@ -184,7 +186,7 @@ export class Play {
         break;
       }
       case 'hold':
-        s.lift = s.calm ? 0 : Math.sin(this.t * 46) * 0.06 * (1 - this.t / this.holdFor);
+        s.lift = s.calm ? 0 : HOIST * (1 - (1 - Math.min(1, this.t / 0.16)) ** 3) + Math.sin(this.t * 46) * 0.06 * (1 - this.t / this.holdFor);
         s.lane = this.fromLane + (s.calm ? 0 : Math.sin(this.t * 38) * 0.09 * (1 - this.t / this.holdFor));
         if (this.t >= this.holdFor) this.go('toss');
         break;
@@ -193,7 +195,7 @@ export class Play {
         // Up, over the top of the wall and down behind it.
         s.distance = this.from + (wallAt + 2.4 - this.from) * k;
         s.flip = s.calm ? 0 : k;
-        s.lift = arc * (s.calm ? 7.2 : 3.6);
+        s.lift = arc * (s.calm ? 7.2 : 3.6) + (s.calm ? 0 : HOIST * (1 - k));
         s.toss(k);
         if (k >= 1) {
           s.flip = s.lift = 0;
@@ -250,7 +252,7 @@ export class Play {
       return;
     }
     this.reveal = this.run.settle(null);
-    this.stage.revealScout(this.wall, this.reveal.round.guess, false);
+    this.stage.revealScout(this.wall, this.reveal.round.guess);
     this.on.settle(this.run, this.reveal, '');
     this.go('dash');
     // The dash is timed from the press, like the hand.
@@ -279,7 +281,7 @@ export class Play {
     this.hang = Math.max(this.from, (this.wall + 1) * GAP - HANG);
     this.stage.slow = true;
     this.stage.strike(this.wall, gate, way, this.shutGate);
-    this.on.hand(this.run, way);
+    this.on.hand(this.run, way, this.limit);
   }
 
   /** A press while the hand is out. The chosen gate does nothing. Only the green gate, and not too soon, gets away. */

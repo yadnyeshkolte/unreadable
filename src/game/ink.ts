@@ -3,14 +3,14 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from './palette.ts';
 
 /**
- * The printed-comic look. Colour is flat, shadow is a screen of print dots,
- * and every shape carries an ink line that stays readable at any distance.
+ * The woodblock look. Every surface has three flat tones, a thin edge of moonlight,
+ * and an ink line that stays readable at any distance.
  */
 export const press = {
-  /** Size of a print dot, in real pixels. */
-  uDot: { value: 7 },
   /** World units per CSS pixel, one unit from the camera. */
   uPx: { value: 0.001 },
+  /** Moonlight that catches the edges of things. */
+  uRim: { value: new THREE.Color(0xffffff) },
   /** Colour cast of the current mood. */
   uTint: { value: new THREE.Color(0xffffff) },
   /** Far things fade towards the horizon. */
@@ -18,14 +18,12 @@ export const press = {
   uTime: { value: 0 },
 };
 
-/** Turns "how much ink" (0 to 1) into a screen of dots. */
-export const DOTS = /* glsl */ `
-float dots(vec2 at, float size, float amount) {
-  vec2 p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * at / size;
-  float d = length(fract(p) - 0.5);
-  float r = amount * 0.76;
-  float soft = 0.75 / size;
-  return amount <= 0.0 ? 0.0 : 1.0 - smoothstep(r - soft, r + soft, d);
+/** Value noise, for clouds and the grain of the paper. */
+export const NOISE = /* glsl */ `
+float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
 }`;
 
 const inks = new Map<string, THREE.MeshLambertMaterial>();
@@ -33,21 +31,27 @@ const inks = new Map<string, THREE.MeshLambertMaterial>();
 export interface Paint { material: THREE.MeshLambertMaterial; base: THREE.Color; shade: THREE.Color }
 
 /** A paint whose colours can be changed later, for things that follow the mood. */
-export function mixPaint(base: number, shade: number, side: THREE.Side = THREE.FrontSide): Paint {
+export function mixPaint(base: number, shade: number, side: THREE.Side = THREE.FrontSide, floor = false): Paint {
   const uBase = { value: new THREE.Color(base) };
   const uShade = { value: new THREE.Color(shade) };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff, side });
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uBase, uShade, uDot: press.uDot, uTint: press.uTint });
+    Object.assign(s.uniforms, { uBase, uShade, uRim: press.uRim, uTint: press.uTint });
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', `uniform vec3 uBase, uShade, uTint; uniform float uDot;\n${DOTS}\nvoid main() {`)
+      .replace('void main() {', `uniform vec3 uBase, uShade, uTint, uRim;\nvoid main() {`)
       .replace('#include <opaque_fragment>', `
         float lit = reflectedLight.directDiffuse.g;
-        float want = 1.0 - smoothstep(0.02, 0.62, lit);
-        outgoingLight = mix(uBase, uShade, dots(gl_FragCoord.xy, uDot, want)) * uTint;
+        vec3 mid = mix(uShade, uBase, 0.55);
+        vec3 tone = mix(uShade, mid, smoothstep(0.06, 0.1, lit));
+        tone = mix(tone, uBase, smoothstep(0.5, 0.56, lit));
+        // The moon is behind everything, so it shows on edges that face up and away.
+        float edge = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+        float up = smoothstep(-0.1, 0.7, normal.y);
+        ${floor ? 'tone = mix(tone, uRim, smoothstep(0.35, 1.0, edge) * 0.4);' : 'tone = mix(tone, uRim, smoothstep(0.62, 0.7, edge) * up * 0.8);'}
+        outgoingLight = tone * uTint;
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'ink';
+  material.customProgramCacheKey = () => `woodblock${floor}`;
   return { material, base: uBase.value, shade: uShade.value };
 }
 

@@ -90,6 +90,7 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
   const result: PilotResult = { hands: 0, dodged: 0, caught: 0, choices: 0 };
   const deadline = Date.now() + 180_000;
   let handledHand = false;
+  let chosen: Gate = 1;
   while (await game(page, 'screen') === 'play') {
     assert.ok(Date.now() < deadline, 'the timed run did not finish');
     const state = await page.evaluate(() => {
@@ -103,7 +104,8 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
         return { way: api.way, guess: 'guess' in api, markedGuess: document.querySelector('#guess, .guess, [data-guess], [data-way]') !== null };
       });
       assert.deepEqual(privateState, { way: null, guess: false, markedGuess: false }, 'the locked gate or green way leaked while choosing');
-      await pressGate(Math.floor(Math.random() * 3) as Gate);
+      chosen = Math.floor(Math.random() * 3) as Gate;
+      await pressGate(chosen);
       result.choices++;
     } else if (state.way !== null) {
       if (handledHand) {
@@ -118,7 +120,7 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
       await page.waitForTimeout((0.36 + Math.random() * 0.24) * 1000);
       const way = await game<Gate | null>(page, 'way');
       if (way === null) continue;
-      const { shut } = await handGates(page, way);
+      const shut = otherGate(way, chosen);
       const before = state.rounds;
       await pressGate(Math.random() < 1 / 8 ? shut : way);
       await page.waitForFunction((rounds) => (window as unknown as HarnessWindow).unreadable.rounds > rounds, before, { timeout: 5000 });
@@ -136,16 +138,22 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
   return result;
 }
 
-async function nextHand(page: Page): Promise<{ way: Gate; rounds: number; clock: number }> {
+/** Plays until a hand comes out. `choice` is the key that was really pressed at that wall. */
+async function nextHand(page: Page): Promise<{ way: Gate; choice: Gate; rounds: number; clock: number }> {
   const deadline = Date.now() + 30_000;
-  let gate = 0;
+  let gate = 0, choice: Gate = 0;
   while (Date.now() < deadline && await game(page, 'screen') === 'play') {
     const state = await page.evaluate(() => {
       const api = (window as unknown as HarnessWindow).unreadable;
       return { choosing: api.choosing, way: api.way, rounds: api.rounds, clock: api.clock };
     });
-    if (state.way !== null) return { way: state.way as Gate, rounds: state.rounds, clock: state.clock };
-    if (state.choosing) await page.keyboard.press(KEYS[gate++ % KEYS.length]!);
+    if (state.way !== null) return { way: state.way as Gate, choice, rounds: state.rounds, clock: state.clock };
+    if (state.choosing) {
+      choice = (gate++ % KEYS.length) as Gate;
+      await page.keyboard.press(KEYS[choice]!);
+      // One press per wall, or the remembered choice would be a later one.
+      await until(page, 'choosing === false', 5000);
+    }
     else await page.waitForFunction(() => {
       const api = (window as unknown as HarnessWindow).unreadable;
       return api.screen !== 'play' || api.choosing || api.way !== null;
@@ -154,17 +162,7 @@ async function nextHand(page: Page): Promise<{ way: Gate; rounds: number; clock:
   throw new Error('no guarded gate appeared during the timed run');
 }
 
-async function handGates(page: Page, way: Gate): Promise<{ choice: Gate; shut: Gate }> {
-  return page.evaluate((openWay) => {
-    const api = (window as unknown as HarnessWindow).unreadable;
-    const hand = api.hand;
-    const gates = api.gates[api.rounds]!;
-    const center = hand ? hand.x + hand.width / 2 : gates[openWay]!.x;
-    const choices = ([0, 1, 2] as Gate[]).filter((g) => g !== openWay);
-    const choice = choices.sort((a, b) => Math.abs(gates[a]!.x - center) - Math.abs(gates[b]!.x - center))[0]!;
-    return { choice, shut: ([0, 1, 2] as Gate[]).find((g) => g !== openWay && g !== choice)! };
-  }, way);
-}
+const otherGate = (a: Gate, b: Gate) => (3 - a - b) as Gate;
 
 const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   async 'a full run, the crowd screen and a clean reset'(b, url) {
@@ -481,11 +479,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.equal(await page.textContent('#verdict'), 'Got you!');
     assert.equal(await page.textContent('#scribble'), 'too early, wait for green');
     assert.ok(earlyDelta >= 2.95 && earlyDelta <= 3.25, `early press removed ${earlyDelta.toFixed(2)} seconds instead of 3`);
-    assert.equal(await page.textContent('#penalty'), '-3');
+    assert.equal(await page.textContent('#penalty'), '−3');
 
     await page.waitForFunction(() => (window as unknown as HarnessWindow).unreadable.way === null, null, { timeout: 8000 });
     const next = await nextHand(page);
-    const gates = await handGates(page, next.way);
+    const gates = { choice: next.choice, shut: otherGate(next.way, next.choice) };
     await page.keyboard.press(KEYS[gates.choice]!);
     await page.waitForTimeout(100);
     assert.equal(await game(page, 'way'), next.way, 'pressing the chosen gate changed the hand');
@@ -497,7 +495,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     const shutDelta = shutClock - await game<number>(page, 'clock');
     assert.equal(await page.textContent('#verdict'), 'Got you!');
     assert.ok(shutDelta >= 2.95 && shutDelta <= 3.25, `shut gate press removed ${shutDelta.toFixed(2)} seconds instead of 3`);
-    assert.equal(await page.textContent('#penalty'), '-3');
+    assert.equal(await page.textContent('#penalty'), '−3');
     return `early and shut presses cost 3 seconds; the chosen gate was ignored (${gates.choice})`;
   },
 
@@ -532,11 +530,12 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await settle(page);
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
-      await page.evaluate(() => { document.getElementById('points')!.textContent = '999999'; });
-      const hud = await page.evaluate(() => ['.score', '#clock-block', '.hint'].map((selector) => {
+      // The longest score, in the smaller letters the game gives to six figures. Measure the letters, not the empty box around them.
+      await page.evaluate(() => { const points = document.getElementById('points')!; points.textContent = '999,999'; points.classList.add('long'); });
+      const hud = await page.evaluate(() => ['#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
         const el = document.querySelector<HTMLElement>(selector)!;
         const r = el.getBoundingClientRect();
-        return { selector, visible: getComputedStyle(el).display !== 'none', x: r.x, y: r.y, width: r.width, height: r.height };
+        return { selector, visible: getComputedStyle(el).display !== 'none' && r.width > 0, x: r.x, y: r.y, width: r.width, height: r.height };
       }));
       const shown = hud.filter((box) => box.visible);
       const overlaps = (a: typeof shown[number], c: typeof shown[number]) => Math.min(a.x + a.width, c.x + c.width) > Math.max(a.x, c.x) && Math.min(a.y + a.height, c.y + c.height) > Math.max(a.y, c.y);
@@ -550,14 +549,44 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           assert.ok(!hit, `${box.selector} covers a gate at ${width}x${height}: ${JSON.stringify({ box, bounds })}`);
         }
       }
-      const current = await nextHand(page);
-      const { hand, green } = await page.evaluate((way) => {
-        const api = (window as unknown as HarnessWindow).unreadable;
-        return { hand: api.hand, green: api.gates[api.rounds]![way]! };
-      }, current.way);
-      assert.ok(hand && green, `the hand or green gate was not measurable at ${width}x${height}`);
-      const handMissesGreen = hand.x + hand.width <= green.x - green.size * 0.34 || hand.x >= green.x + green.size * 0.34 || hand.y + hand.height <= green.y - green.size || hand.y >= green.y;
-      assert.ok(handMissesGreen, `the hand covers the green gate at ${width}x${height}: ${JSON.stringify({ hand, green, way: current.way })}`);
+      // Watch every picture while hands are out. The way out is fully clear for the first 0.45 seconds.
+      // As the fist snaps shut at the end, a finger may cross the edge of it, but never more than a third.
+      await page.evaluate(() => {
+        const api = (window as unknown as HarnessWindow).unreadable, seen: unknown[] = [], early: unknown[] = [];
+        Object.assign(window, { seen, early });
+        const number = document.getElementById('gain')!;
+        let opened = 0, out = 0;
+        const look = () => {
+          // While the gates are open there is no hand anywhere, and the points number has left for the score.
+          if (!api.choosing) opened = 0;
+          else {
+            opened ||= performance.now();
+            if (api.hand) early.push('a hand');
+            const box = number.getBoundingClientRect();
+            if (performance.now() - opened > 200 && Number(getComputedStyle(number).opacity) > 0.1) early.push(`the points number at ${Math.round(box.x)}, ${Math.round(box.y)}`);
+          }
+          const way = api.way, hand = api.hand;
+          if (way === null) out = 0;
+          else if (hand) {
+            out ||= performance.now();
+            seen.push({ way, hand, green: api.gates[api.rounds]![way]!, ms: Math.round(performance.now() - out) });
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      for (let i = 0; i < 2; i++) {
+        const { rounds } = await nextHand(page);
+        await until(page, `rounds > ${rounds}`, 5000);
+      }
+      assert.deepEqual(await page.evaluate('early'), [], `seen while choosing at ${width}x${height}`);
+      const seen = await page.evaluate('seen') as { way: Gate; hand: { x: number; y: number; width: number; height: number }; green: { x: number; y: number; size: number }; ms: number }[];
+      assert.ok(seen.length > 10, `the hand or green gate was not measurable at ${width}x${height}`);
+      for (const { hand, green, way, ms } of seen) {
+        const half = green.size * 0.34, sameHeight = hand.y + hand.height > green.y - green.size && hand.y < green.y;
+        const covered = sameHeight ? Math.max(0, Math.min(hand.x + hand.width, green.x + half) - Math.max(hand.x, green.x - half)) / (half * 2) : 0;
+        assert.ok(covered <= (ms <= 450 ? 0 : 0.34), `the hand covers ${Math.round(covered * 100)}% of the green gate after ${ms} ms at ${width}x${height}: ${JSON.stringify({ hand, green, way })}`);
+      }
     }));
     return sizes.map(([width, height]) => `${width}x${height}`).join(', ');
   },
@@ -589,7 +618,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return sizes.map((s) => s.join('x')).join(', ');
   },
   async 'nothing is cut off at common sizes'(b, url) {
-    const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [844, 390], [640, 360]] as const;
+    const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [360, 740], [844, 390], [640, 360]] as const;
     await Promise.all(sizes.map(async ([width, height]) => {
       const page = await open(await b.newContext({ viewport: { width, height } }), url);
       await settle(page);
@@ -611,6 +640,20 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
       await check('play', ['#points', '.score', '#clock-block', '.hint', '#prompt', '#lanes']);
+      // The biggest scores at the end of a run. Measure the letters, not the box around them.
+      const wide = await page.evaluate(() => {
+        document.body.dataset.screen = 'sign';
+        const points = document.getElementById('sign-points')!;
+        return ['99,950', '999,950', '1,144,500'].map((text) => {
+          points.textContent = text;
+          points.classList.toggle('long', text.length > 6);
+          const range = document.createRange();
+          range.selectNodeContents(points);
+          const { left, right } = range.getBoundingClientRect();
+          return { text, left, right };
+        });
+      });
+      for (const { text, left, right } of wide) assert.ok(left >= 4 && right <= width - 4, `${text} is cut off at the end of a run at ${width}x${height}: ${left} to ${right}`);
     }));
     return sizes.map((s) => s.join('x')).join(', ');
   },

@@ -24,6 +24,7 @@ function playDiagram(rounds: readonly Round[]): string {
     }
     path += `${path ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r.choice)}`;
     if (r.outcome === 'caught') marks += `<path class="caught" d="M${x(i) - 7} ${y(r.choice) - 7}l14 14m0-14l-14 14"/>`;
+    else if (r.outcome === 'dodged') marks += `<circle class="dodged" cx="${x(i)}" cy="${y(r.choice)}" r="6.5"/>`;
     else marks += `<circle class="${r.choice === r.coin ? 'coin' : 'through'}" cx="${x(i)}" cy="${y(r.choice)}" r="${r.choice === r.coin ? (r.big ? 9 : 7) : 4.5}"/>`;
   });
   const rows = ['Left', 'Middle', 'Right']
@@ -86,7 +87,7 @@ export function reportHtml(d: ReportData): string {
     </section>
     <figure>
       ${playDiagram(d.rounds)}
-      <figcaption><span class="key-caught">caught</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
+      <figcaption><span class="key-caught">caught</span><span class="key-dodged">read, but dodged</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
     </figure>
   </article>`;
 }

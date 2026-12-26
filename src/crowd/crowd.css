@@ -36,6 +36,7 @@ body.escaped .lens-a, body.escaped .lens-b { animation: whirl 0.7s linear infini
 #trail { grid-column: 1 / -1; display: flex; gap: 0.3vw; }
 #trail i { flex: 1; height: 2.4vh; background: rgb(255 255 255 / 0.6); border: 2px solid var(--ink); }
 #trail i.escaped { background: var(--wall); }
+#trail i.dodged { background: var(--safe); }
 #trail i.caught { background: var(--pink); }
 #trail i.froze { background: var(--ink-soft); }
 #today { color: var(--paper); background: radial-gradient(circle, rgb(255 255 255 / 0.09) 32%, transparent 34%) 0 0 / 15px 15px, var(--violet); border-left: var(--line) solid var(--ink); padding: 5vh 2.4vw; font-size: clamp(17px, min(1.9vw, 3.5vh), 44px); }

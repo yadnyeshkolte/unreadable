@@ -8,19 +8,18 @@
     <meta property="og:title" content="Unreadable" />
     <meta property="og:description" content="Get past the scout. It learns how you think." />
     <meta property="og:image" content="https://unreadable-game.vercel.app/og.png" />
-    <meta name="theme-color" content="#14a9ff" />
+    <meta name="theme-color" content="#0d3a86" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body data-screen="title">
-    <canvas id="stage" aria-label="A runner heading for a wall with three paper gates"></canvas>
-    <svg id="marks" aria-hidden="true"><ellipse id="ring" pathLength="100" /></svg>
+    <canvas id="stage" aria-label="A ninja running at a castle wall with three paper doors, and a giant samurai watching"></canvas>
     <div id="taps"></div>
 
     <main>
       <section id="title">
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
-        <p id="says" class="says bubble">I learn how you think. Try to get past me.</p>
+        <p id="says" class="says bubble">I will guess your gate. If I guess right, dodge my hand.</p>
         <div class="start">
           <div class="keys for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
           <p><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
@@ -44,7 +43,7 @@
         <div id="clock-block" class="clock-block">
           <p id="count" class="num"></p>
           <p id="double-label" hidden>Points count double</p>
-          <p id="penalty" class="num" aria-hidden="true">-3</p>
+          <p id="penalty" class="num" aria-hidden="true">−3</p>
         </div>
         <div class="hint bubble">
           <p class="hint-line">I'm watching <b id="watching"></b></p>
