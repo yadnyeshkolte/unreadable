@@ -12,7 +12,7 @@ export function noiseTile(size: number, cells: number, layers: number, seed: num
   const out = new Float32Array(size * size), roll = dice(seed);
   let gain = 0.5, total = 0;
   for (let l = 0; l < layers; l++, gain *= 0.5) {
-    const n = cells << l, grid = Float32Array.from({ length: n * n }, roll);
+    const n = cells * 2 ** l, grid = Float32Array.from({ length: n * n }, roll);
     total += gain;
     for (let y = 0; y < size; y++) {
       const fy = (y / size) * n, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty), r0 = (y0 % n) * n, r1 = ((y0 + 1) % n) * n;
@@ -234,7 +234,7 @@ function makeSkins() {
 
   // Lime plaster with hair cracks and rain streaks.
   const plaster = bake(S, 2.4, (x, y, g) => {
-    const n = at(fine, x, y), s = at(soft, x, y), streak = step(0.5, 0.75, at(mid, x * 2, y >> 3)) * 0.18, crack = 1 - step(0, 0.012, Math.abs(at(soft, x + 90, y + 40) - 0.5)) * 1;
+    const n = at(fine, x, y), s = at(soft, x, y), streak = step(0.5, 0.75, at(mid, x * 2, y >> 3)) * 0.18, crack = 1 - step(0, 0.012, Math.abs(at(soft, x + 90, y + 40) - 0.5));
     const tone = 0.86 - s * 0.14 - streak + n * 0.06 - crack * 0.22;
     g.r = tone; g.g = tone * 0.95; g.b = tone * 0.87; g.high = n * 0.3 + s * 0.4 - crack * 0.5; g.open = 1 - crack * 0.4; g.rough = 0.85 + n * 0.15;
   });

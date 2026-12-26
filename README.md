@@ -4,6 +4,12 @@
 
 **[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
 
+![The title screen: a ninja runs at a castle gate while a giant samurai leans over the roof](docs/images/title.jpg)
+
+| The hand comes: go green | Dodged | Your report |
+|---|---|---|
+| ![A hand bursts through the middle gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
+
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
 Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game category.
@@ -91,7 +97,23 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 | **JetBrains Air**, inside WebStorm | Where Junie was given the work, step by step, with each result played and tested before the next step |
 | **WebStorm** | Where the project is run, reviewed and committed. Its `.idea` folder is in this repository |
 
-Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds and the castle look were not made with Junie.
+Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds, and the look of the castle and its characters were not made with Junie.
+
+## How it is drawn
+
+Drawn characters run through a world with real light. There is not one image or model file: the browser makes everything in about two seconds while the game loads.
+
+| | |
+|---|---|
+| Hills | 20,000 simulated raindrops wash soil down a rough mountain and carve its valleys (`land.ts`) |
+| Wood, stone, plaster, tiles, brass | Physically based, with grain, cracks, wear and lichen made by code. Polished surfaces mirror the sky more at flat angles (`matter.ts`) |
+| Light | A low sun with soft shadows, light bounced from the sky and the ground, corners that darken, and haze that takes over with distance (`air.ts`) |
+| Trees and grass | Thousands of leaves in one draw call each, moving in gusts, with the sun glowing through them (`leaves.ts`) |
+| Characters and effects | Two flat tones and an ink line. Smoke, wings and bursts are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`ink.ts`, `strokes.ts`) |
+
+The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. At 1080p on a laptop's built-in graphics it holds 60 pictures a second, and it lowers its own sharpness if a slower machine needs it.
+
+![The last seconds, at blue hour, with points counting double](docs/images/last-seconds.jpg)
 
 ## Run it
 
