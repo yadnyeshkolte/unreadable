@@ -56,8 +56,6 @@ export class Play {
   private hang = 0;
   /** How long the hand holds the runner this time. */
   private holdFor: number = HOLD;
-  /** False until the hand has been drawn once. */
-  private shown = true;
   /** A press that came just before the next wall opened. */
   private early: Gate | null = null;
 
@@ -103,7 +101,7 @@ export class Play {
     return this.way === null ? 0 : Math.min(1, Math.max(0, this.t) / this.limit);
   }
 
-  /** `lag` is how long ago the key went down, in seconds, so a reaction is timed from the press and not from the frame. */
+  /** `lag` is the time from the last frame to the press, in seconds, so a reaction is timed from the key and not from the frame. */
   choose(gate: Gate, lag = 0): void {
     if (this.phase === 'open') this.commit(gate, lag);
     else if (this.phase === 'lunge') this.react(gate, lag);
@@ -132,11 +130,7 @@ export class Play {
         return;
       }
     }
-    // The time to dodge starts with the first picture of the hand, not with the press that brought it out.
-    if (this.phase === 'lunge' && !this.shown) {
-      this.shown = true;
-      this.t = 0;
-    } else this.t += dt;
+    this.t += dt;
     s.light(this.seconds);
     s.burn(this.run.index, this.phase === 'open' ? this.timeLeft : 0);
     const wallAt = (this.wall + 1) * GAP;
@@ -243,17 +237,16 @@ export class Play {
     this.on.open(this.run, hint, last);
     const early = this.early;
     this.early = null;
-    if (early !== null) this.commit(early, 0, true);
+    if (early !== null) this.commit(early, 0);
   }
 
-  /** `drawn` says that this frame's picture is still to come, as it is for a remembered press. */
-  private commit(choice: Gate, lag: number, drawn = false): void {
+  private commit(choice: Gate, lag: number): void {
     const pick = this.run.pick(choice);
     this.gate = choice;
     if (pick.hand) {
       this.limit = pick.ms! / 1000;
       this.holdFor = HOLD;
-      this.strike(choice, pick.open, drawn);
+      this.strike(choice, pick.open, lag);
       return;
     }
     this.reveal = this.run.settle(null);
@@ -272,7 +265,7 @@ export class Play {
     // The burst comes out of the hold, so a frozen wall takes as long as any other grab.
     this.limit = BURST;
     this.holdFor = HOLD - BURST;
-    this.strike(this.reveal.round.guess, null, true);
+    this.strike(this.reveal.round.guess, null, 0);
     this.on.settle(this.run, this.reveal, 'pick faster');
   }
 
