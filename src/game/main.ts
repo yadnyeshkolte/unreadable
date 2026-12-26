@@ -9,6 +9,7 @@ import { reasonText, watchingText } from '../engine/words.ts';
 import { dayOf, openBoard, type Entry } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender } from '../shared/channel.ts';
+import { challengeProgress, challengeResult, challengeTitle, readChallenge, type ChallengeTarget } from '../shared/challenge.ts';
 import { encodeCard } from '../shared/codec.ts';
 import { lookFor } from '../shared/looks.ts';
 import { cleanName } from '../shared/names.ts';
@@ -30,6 +31,8 @@ const query = new URLSearchParams(location.search);
 const soak = query.has('soak');
 const speed = soak ? Math.min(120, Math.max(1, Number(query.get('speed')) || 1)) : 1;
 const space = soak ? 'soak.' : '';
+let challenge = readChallenge(location.hash);
+let runChallenge: ChallengeTarget | null = null;
 
 const board = openBoard(space);
 const tell = crowdSender(space);
@@ -57,6 +60,7 @@ let overFor = -1;
 let botWait = 0;
 let newId: string | undefined;
 let runs = 0;
+let challengePassed = false;
 
 function localGet(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -122,6 +126,20 @@ sure.innerHTML = '<i></i>'.repeat(10);
 
 function showPoints(run: Run): void {
   $('points').textContent = fmt(run.points);
+  const status = $('challenge-status');
+  status.hidden = !runChallenge;
+  if (runChallenge) {
+    const progress = challengeProgress(runChallenge, run.points);
+    if (progress.passed && !challengePassed) {
+      challengePassed = true;
+      status.classList.remove('pop');
+      void status.offsetWidth;
+      status.classList.add('pop');
+      sound.pass();
+    }
+    status.textContent = challengePassed ? `You beat ${runChallenge.name}` : progress.text;
+    status.classList.toggle('won', challengePassed);
+  }
   const m = multiplier(run.streak);
   const chip = $('multiplier');
   chip.dataset.times = String(m);
@@ -186,10 +204,17 @@ function demo(): void {
   play = new Play(randomSeed(), stage, silent);
 }
 
+function refreshChallenge(): void {
+  challenge = readChallenge(location.hash);
+  $('says').textContent = challenge ? challengeTitle(challenge) : 'I learn how you think. Try to get past me.';
+}
+
 function toTitle(): void {
   sound.stop();
   finished = null;
   overFor = -1;
+  runChallenge = null;
+  refreshChallenge();
   demo();
   $('title-board').innerHTML = boardHtml(board.day(dayOf(Date.now())), 5, newId);
   show('title');
@@ -197,10 +222,14 @@ function toTitle(): void {
 }
 
 function startRun(): void {
+  refreshChallenge();
+  runChallenge = challenge;
   wipe();
   newId = undefined;
   finished = null;
   overFor = -1;
+  challengePassed = false;
+  $('challenge-status').classList.remove('pop', 'won');
   sound.wake();
   sound.start();
   play = new Play(randomSeed(), stage, live);
@@ -246,6 +275,14 @@ function sign(): void {
   const at = Date.now();
   const s = summarise(run.rounds);
   const code = encodeCard({ name, day: dayOf(at), rounds: run.rounds });
+  const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
+  const verdict = $('challenge-verdict');
+  verdict.hidden = !result;
+  verdict.className = `challenge-verdict slab ${result?.result ?? ''}`;
+  verdict.textContent = result?.text ?? '';
+  const returnLink = $<HTMLAnchorElement>('challenge-return');
+  returnLink.hidden = !runChallenge;
+  returnLink.href = runChallenge ? reportLink(code) : '';
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
   const place = board.add(entry);
   newId = entry.id;
@@ -385,10 +422,13 @@ function step(dt: number): void {
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
   if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();
   if (screen === 'report') {
-    const left = (soak ? 1 : REPORT_SECONDS) - since;
-    if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;
-    else $('reset-in').textContent = '';
-    if (left <= 0) toTitle();
+    if (runChallenge) $('reset-in').textContent = '';
+    else {
+      const left = (soak ? 1 : REPORT_SECONDS) - since;
+      if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;
+      else $('reset-in').textContent = '';
+      if (left <= 0) toTitle();
+    }
   }
   if (soak && screen === 'title' && since > 1) startRun();
 }
@@ -410,7 +450,10 @@ new ResizeObserver(() => stage.resize()).observe($('stage'));
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 stage.warm();
+window.addEventListener('hashchange', () => {
+  if (screen === 'title') refreshChallenge();
+});
 toTitle();
 requestAnimationFrame(frame);
 goOffline();
-Object.assign(window, { unreadable: { get runs() { return runs; }, get memory() { return stage.memory; }, get screen() { return screen; }, get choosing() { return !!play?.choosing; }, get ready() { return since >= GRACE; } } });
+Object.assign(window, { unreadable: { get runs() { return runs; }, get memory() { return stage.memory; }, get screen() { return screen; }, get choosing() { return !!play?.choosing; }, get ready() { return since >= GRACE; }, get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); } } });

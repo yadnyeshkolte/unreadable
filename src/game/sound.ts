@@ -78,6 +78,9 @@ export class Sound {
 
   choose(): void { this.sweep(500, 1500, 0.16, 0.12); }
   open(): void { this.tone(880, 0.05, 0.06, 'square'); }
+  pass(): void {
+    [76, 83, 88].forEach((n, i) => this.tone(hz(n), 0.11, 0.14, 'triangle', i * 0.055));
+  }
   rip(streak: number): void {
     this.hiss(0.24, 0.42, 2400);
     const n = [0, 3, 7, 10, 12][Math.min(4, Math.floor(streak / 3))]!;

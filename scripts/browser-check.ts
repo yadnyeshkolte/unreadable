@@ -2,12 +2,22 @@
 import assert from 'node:assert/strict';
 import jsQR from 'jsqr';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { decodeCard } from '../src/shared/codec.ts';
+import { GAME } from '../src/engine/config.ts';
+import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
+import type { Gate } from '../src/engine/types.ts';
 import { launch } from './browser.ts';
 import { serveGame } from './server.ts';
 
 const KEYS = ['ArrowLeft', 'ArrowUp', 'ArrowRight'];
 const problems: string[] = [];
+const challengeRounds = replay(Array.from({ length: GAME.rounds }, (_, i) => ({ choice: (i % 3) as Gate, guess: ((i + 1) % 3) as Gate, coin: ((i + 2) % 3) as Gate, big: false })));
+const challengeCard = encodeCard({
+  name: 'KAI',
+  day: '2026-12-25',
+  rounds: challengeRounds,
+});
+const secondChallengeCard = encodeCard({ name: 'MIA', day: '2026-12-25', rounds: challengeRounds });
+const challengePoints = decodeCard(challengeCard)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
 
 async function open(ctx: BrowserContext, url: string): Promise<Page> {
   const page = await ctx.newPage();
@@ -18,6 +28,26 @@ async function open(ctx: BrowserContext, url: string): Promise<Page> {
 }
 const game = <T>(page: Page, read: string) => page.evaluate(`unreadable.${read}`) as Promise<T>;
 const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`unreadable.${test}`, null, { timeout });
+async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const verdict = document.querySelector<HTMLElement>('.verdict')!;
+    const range = document.createRange();
+    range.selectNodeContents(verdict);
+    return {
+      pageWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      verdictWidth: verdict.clientWidth,
+      verdictScrollWidth: verdict.scrollWidth,
+      fontSize: Number.parseFloat(getComputedStyle(verdict).fontSize),
+      letterSpacing: getComputedStyle(verdict).letterSpacing,
+      textWidth: range.getBoundingClientRect().width,
+    };
+  });
+  assert.ok(metrics.pageWidth <= metrics.clientWidth && metrics.verdictScrollWidth <= metrics.verdictWidth, `Unreadable verdict scrolls sideways on ${surface} at ${width}px: ${JSON.stringify(metrics)}`);
+  assert.ok(metrics.fontSize >= width * 0.078, `Unreadable verdict is too small on ${surface} at ${width}px: ${JSON.stringify(metrics)}`);
+  assert.equal(metrics.letterSpacing, 'normal', `Unreadable verdict has squeezed lettering on ${surface} at ${width}px`);
+  assert.ok(metrics.textWidth >= metrics.verdictWidth * 0.7, `Unreadable verdict does not fill the space beside the face on ${surface} at ${width}px: ${JSON.stringify(metrics)}`);
+}
 /** Reads the QR code the way a phone would: from its pixels. */
 async function scan(page: Page): Promise<string> {
   const pixels = await page.evaluate(async () => {
@@ -123,6 +153,171 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     for (let i = 0; i < 6 && (await game(page, 'screen')) === 'sign'; i++) await push(right, 'ready');
     await until(page, 'screen === "report"', 5000);
     return `finished with ${await page.textContent('#report .points')} points`;
+  },
+
+  async 'a friend challenge works and stays clear of the gates at phone and booth sizes'(b, url) {
+    for (const [width, height] of [[390, 844], [1600, 900]] as const) {
+      const ctx = await b.newContext({ viewport: { width, height }, ...(width === 390 ? { isMobile: true, hasTouch: true } : {}) });
+      await ctx.addInitScript(() => {
+        const app = window as Window & { copied?: string; blockCopy?: boolean };
+        app.copied = '';
+        app.blockCopy = false;
+        Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async (text: string) => { if (app.blockCopy) throw new DOMException('blocked', 'NotAllowedError'); app.copied = text; } },
+        });
+      });
+      const damaged = await open(ctx, `${url}/report.html#damaged`);
+      assert.match((await damaged.textContent('#card'))!, /no complete report/);
+      assert.equal((await damaged.textContent('.play-link a'))?.trim(), 'Play Unreadable');
+      await damaged.close();
+
+      const phone = await open(ctx, `${url}/report.html#${challengeCard}`);
+      assert.equal(await phone.textContent('.points'), challengePoints);
+      assert.equal(await phone.textContent('.challenge-button'), `Beat KAI's ${challengePoints}`);
+      assert.equal(await phone.getAttribute('.challenge-button', 'href'), `/#${challengeCard}`);
+      await phone.click('#share');
+      await phone.waitForFunction(() => document.getElementById('share-status')?.textContent === 'Link copied');
+      assert.equal(await phone.evaluate(() => (window as Window & { copied?: string }).copied), `${url}/report.html#${challengeCard}`);
+
+      await phone.evaluate(() => { (window as Window & { blockCopy?: boolean }).blockCopy = true; });
+      await phone.click('#share');
+      await phone.waitForFunction(() => !(document.getElementById('share-url') as HTMLTextAreaElement).hidden);
+      assert.equal(await phone.locator('#share-url').inputValue(), `${url}/report.html#${challengeCard}`);
+      await phone.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { throw new DOMException('closed', 'AbortError'); } }));
+      await phone.click('#share');
+      assert.equal(await phone.locator('#share-status').isVisible(), false, 'closing the share sheet is not shown as an error');
+      assert.equal(await phone.locator('#share-url').isVisible(), false);
+
+      await phone.click('.challenge-button');
+      await phone.waitForFunction(() => location.pathname === '/' && location.hash.length > 1);
+      await phone.waitForFunction(() => 'unreadable' in window);
+      await until(phone, 'screen === "title"');
+      assert.equal(await phone.textContent('#says'), `Can you beat KAI's ${challengePoints} points?`);
+      await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
+      await phone.waitForFunction((name) => document.getElementById('says')?.textContent?.startsWith(`Can you beat ${name}'s`), 'MIA');
+      await phone.evaluate((card) => { location.hash = card; }, challengeCard);
+      await phone.waitForFunction(() => document.getElementById('says')?.textContent?.startsWith("Can you beat KAI's"));
+      const titleText = await phone.locator('#says').boundingBox();
+      assert.ok(titleText);
+      for (const selector of ['.logo', '.start', '.today', '#title nav']) {
+        const other = phone.locator(selector);
+        if (!(await other.isVisible())) continue;
+        const box = await other.boundingBox();
+        assert.ok(box);
+        assert.ok(titleText.x + titleText.width <= box.x || box.x + box.width <= titleText.x || titleText.y + titleText.height <= box.y || box.y + box.height <= titleText.y, `challenge title overlaps ${selector} at ${width}x${height}`);
+      }
+
+      await settle(phone);
+      await phone.keyboard.press('ArrowUp');
+      await until(phone, 'choosing');
+      assert.equal(await phone.textContent('#challenge-status'), `KAI is ${challengePoints} ahead`);
+      const target = await phone.locator('#challenge-status').boundingBox();
+      assert.ok(target);
+      for (const selector of ['#points', '#multiplier', '#count', '.hint', '#lanes']) {
+        const other = phone.locator(selector);
+        if (!(await other.isVisible())) continue;
+        const box = await other.boundingBox();
+        assert.ok(box);
+        assert.ok(target.x + target.width <= box.x || box.x + box.width <= target.x || target.y + target.height <= box.y || box.y + box.height <= target.y, `challenge target overlaps ${selector} at ${width}x${height}`);
+      }
+      const gates = await game(phone, 'gates') as { x: number; y: number; size: number }[][];
+      for (const gate of gates.flat()) {
+        if (!Number.isFinite(gate.x + gate.y + gate.size) || gate.size <= 0) continue;
+        const left = gate.x - gate.size * 0.9, right = gate.x + gate.size * 0.9;
+        const top = gate.y - gate.size * 1.15, bottom = gate.y + gate.size * 1.15;
+        if (right < 0 || left > width || bottom < 0 || top > height) continue;
+        assert.ok(target.x + target.width <= left || right <= target.x || target.y + target.height <= top || bottom <= target.y, `challenge target overlaps a gate at ${width}x${height}`);
+      }
+
+      await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
+      assert.match((await phone.textContent('#challenge-status'))!, /^KAI is /, 'the active target changed with the fragment');
+      for (let round = 0; round < GAME.rounds; round++) {
+        await until(phone, 'choosing');
+        await phone.keyboard.press(KEYS[round % KEYS.length]!);
+        await until(phone, 'choosing === false');
+      }
+      await until(phone, 'screen === "sign"');
+      await phone.click('#sign-done');
+      await until(phone, 'screen === "report"');
+      const banner = phone.locator('#challenge-verdict');
+      assert.equal(await banner.isVisible(), true);
+      assert.match((await banner.textContent())!, /^(You beat KAI by [\d,]+!|KAI wins by [\d,]+|A tie with KAI!)$/);
+      const bannerBox = await banner.boundingBox();
+      const reportBox = await phone.locator('#report-body').boundingBox();
+      assert.ok(bannerBox && reportBox);
+      assert.ok(bannerBox.y + bannerBox.height <= reportBox.y || reportBox.y + reportBox.height <= bannerBox.y, `challenge banner overlaps the report at ${width}x${height}`);
+      const resultClass = (await banner.getAttribute('class'))!.split(' ').at(-1);
+      assert.ok(['win', 'tie', 'loss'].includes(resultClass!), `unexpected result style ${resultClass}`);
+      assert.equal(await phone.locator('#reset-in').textContent(), '', 'challenge report has no countdown');
+      assert.equal(await game(phone, 'screen'), 'report');
+      const againBox = await phone.locator('#again').boundingBox();
+      const returnLink = phone.locator('#challenge-return');
+      const returnBox = await returnLink.boundingBox();
+      assert.ok(againBox && returnBox);
+      assert.ok(returnBox.height >= 44, `send button is only ${returnBox.height}px high`);
+      assert.ok(againBox.x + againBox.width <= returnBox.x || returnBox.x + returnBox.width <= againBox.x || againBox.y + againBox.height <= returnBox.y || returnBox.y + returnBox.height <= againBox.y, `send button overlaps Play again at ${width}x${height}`);
+      if (width === 390) assert.ok(Math.abs((againBox.y + againBox.height / 2) - (returnBox.y + returnBox.height / 2)) < 4, 'send button is not beside Play again on a phone');
+      const returnUrl = new URL((await returnLink.getAttribute('href'))!, url);
+      assert.equal(returnUrl.pathname, '/report.html');
+      const ownRun = decodeCard(returnUrl.hash.slice(1));
+      assert.ok(ownRun, 'send button does not contain a valid phone report');
+      const points = await phone.textContent('#report .points');
+      if (width === 390) {
+        await phone.waitForTimeout(26_000);
+        assert.equal(await game(phone, 'screen'), 'report', 'challenge report left by itself');
+        assert.equal(await phone.locator('#reset-in').textContent(), '');
+      }
+      if (width === 1600) {
+        for (const viewport of [{ width: 1600, height: 900 }, { width: 1366, height: 768 }]) {
+          await phone.setViewportSize(viewport);
+          const fit = await phone.evaluate(() => {
+            const report = document.getElementById('report')!;
+            const selectors = ['#challenge-verdict', '#report-body', '#again', '#challenge-return'];
+            const bounds = selectors.map((selector) => {
+              const { top, bottom } = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+              return { selector, top, bottom };
+            });
+            return { scrollHeight: report.scrollHeight, clientHeight: report.clientHeight, bounds, height: innerHeight };
+          });
+          assert.ok(fit.scrollHeight <= fit.clientHeight, `challenge report scrolls vertically at ${viewport.width}x${viewport.height}: ${JSON.stringify(fit)}`);
+          for (const bound of fit.bounds) assert.ok(bound.top >= 0 && bound.bottom <= fit.height, `${bound.selector} is cut off at ${viewport.width}x${viewport.height}: ${JSON.stringify(bound)}`);
+        }
+      }
+      await phone.evaluate(() => { document.querySelector('#report .verdict')!.textContent = 'Unreadable'; });
+      const gameOverflow = await phone.evaluate(() => {
+        const report = document.getElementById('report')!;
+        return { report: report.scrollWidth <= report.clientWidth };
+      });
+      assert.ok(gameOverflow.report, `Unreadable verdict makes the game report scroll sideways at ${width}px: ${JSON.stringify(gameOverflow)}`);
+      if (width === 390) {
+        for (const verdictWidth of [360, 390, 700]) {
+          await phone.setViewportSize({ width: verdictWidth, height: 844 });
+          await assertVerdictFits(phone, verdictWidth, 'game report');
+        }
+      }
+
+      await returnLink.evaluate((link, href) => { (link as HTMLAnchorElement).href = href; }, `${url}/report.html${returnUrl.hash}`);
+      await Promise.all([phone.waitForURL(`${url}/report.html${returnUrl.hash}`), returnLink.click()]);
+      assert.equal(await phone.textContent('.points'), points, 'send button opened a different report');
+      await phone.click('.challenge-button');
+      await until(phone, 'screen === "title"');
+      assert.equal(await phone.textContent('#says'), `Can you beat AAA's ${points} points?`);
+      await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
+      await phone.waitForFunction((name) => document.getElementById('says')?.textContent?.startsWith(`Can you beat ${name}'s`), 'MIA');
+      await phone.evaluate(() => { location.hash = 'damaged'; });
+      await phone.waitForFunction(() => document.getElementById('says')?.textContent === 'I learn how you think. Try to get past me.');
+      await ctx.close();
+    }
+    for (const width of [360, 390, 700]) {
+      const ctx = await b.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+      const report = await open(ctx, `${url}/report.html#${challengeCard}`);
+      assert.equal(await report.textContent('.verdict'), 'Unreadable');
+      await assertVerdictFits(report, width, 'phone report');
+      await ctx.close();
+    }
+    return 'challenge report, send link, hash updates and verdict widths checked at requested sizes';
   },
 
   async 'the crowd button opens a second window and the game goes on'(b, url) {

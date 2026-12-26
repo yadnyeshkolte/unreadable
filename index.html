@@ -20,7 +20,7 @@
     <main>
       <section id="title">
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
-        <p class="says bubble">I learn how you think. Try to get past me.</p>
+        <p id="says" class="says bubble">I learn how you think. Try to get past me.</p>
         <div class="start">
           <div class="keys for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
           <p><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
@@ -38,7 +38,7 @@
 
       <section id="hud">
         <div class="score">
-          <p class="wide num inked" id="points">0</p>
+          <div class="score-main"><p class="wide num inked" id="points">0</p><p id="challenge-status" class="challenge-status slab" aria-live="polite" hidden></p></div>
           <p id="multiplier"><span></span></p>
           <p id="count" class="num"></p>
         </div>
@@ -60,9 +60,11 @@
       </section>
 
       <section id="report">
+        <p id="challenge-verdict" class="challenge-verdict slab" aria-live="polite" hidden></p>
         <div id="report-body"></div>
         <div class="report-actions">
           <button id="again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Play again</button>
+          <a id="challenge-return" class="report-link" hidden>Send your report back</a>
           <button id="next" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Next player</button>
           <p id="reset-in" class="num"></p>
         </div>
