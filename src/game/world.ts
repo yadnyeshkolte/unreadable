@@ -128,7 +128,7 @@ export class World {
     deck.renderOrder = 3;
     this.root.add(deck);
     const stone = matter(skins.stone, { tint: 0xd8ccd4, slide: [-1 / 3, 0], bump: 1.2, baked: true, side: THREE.DoubleSide }), earth = matter(skins.stone, { tint: 0x8f6a4a, slide: [-1 / 5, 0], bump: 0.6, baked: true, side: THREE.DoubleSide });
-    const rail = matter(skins.timber, { tint: 0x7a5650, slide: [0, 1 / 4], bump: 0.8, rough: 0.75, baked: true, side: THREE.DoubleSide }), floor = matter(skins.timber, { tint: 0x7d6656, slide: [0, 1 / 4], baked: true, side: THREE.DoubleSide });
+    const rail = matter(skins.timber, { tint: 0x7a5650, slide: [0, 1 / 4], bump: 0.8, rough: 0.75, baked: true, side: THREE.DoubleSide }), floor = matter(skins.timber, { tint: 0x4d3f35, slide: [0, 1 / 4], baked: true, side: THREE.DoubleSide });
     const tiles = matter(skins.tiles, { tint: 0xb4b2d6, slide: [-1 / 1.7, 0], bump: 1.2, gloss: true, baked: true, side: THREE.DoubleSide });
 
     // Lit paper screens along the back of each gallery.
@@ -198,7 +198,8 @@ export class World {
       const corner = (x: number, y: number, z: number, v: number, o: number) => { at.push(s * x, y, z); normal.push(s * nx * up, ny * up, 0); open.push(o, o, o); uv.push(...(turned ? [v, -z / period] : [z / period, v])); };
       const a = FRONT, b = FRONT - LONG;
       corner(x0, y0, a, v0, o0); corner(x0, y0, b, v0, o0); corner(x1, y1, a, v1, o1); corner(x0, y0, b, v0, o0); corner(x1, y1, b, v1, o1); corner(x1, y1, a, v1, o1);
-      if (s < 0) { for (const list of [at, normal, open]) { const t = list.splice(-18); for (const k of [0, 2, 1, 3, 5, 4]) list.push(...t.slice(k * 3, k * 3 + 3)); } const t = uv.splice(-12); for (const k of [0, 2, 1, 3, 5, 4]) uv.push(...t.slice(k * 2, k * 2 + 2)); }
+      // Corners run the same way round as the light expects, on both sides of the walkway.
+      if (s > 0) { for (const list of [at, normal, open]) { const t = list.splice(-18); for (const k of [0, 2, 1, 3, 5, 4]) list.push(...t.slice(k * 3, k * 3 + 3)); } const t = uv.splice(-12); for (const k of [0, 2, 1, 3, 5, 4]) uv.push(...t.slice(k * 2, k * 2 + 2)); }
       far += long;
     }
     const g = new THREE.BufferGeometry();
@@ -339,7 +340,7 @@ export class World {
     // Valley mist: soft cards in the colour of the air behind them.
     const mist = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...air },
       vertexShader: 'varying vec3 vAt; varying vec2 vUv; void main() { vUv = uv; vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }',
-      fragmentShader: `${AIR}${NOISE} varying vec3 vAt; varying vec2 vUv; void main() { float n = noise2(vec2(vAt.x * 0.05 + uTime * 0.04, vUv.y * 2.0)) * 0.35; gl_FragColor = vec4(film(skyAt(normalize(vec3(vAt.x - uEye.x, 3.0, vAt.z - uEye.z)))), smoothstep(1.0, 0.3, vUv.y + n) * 0.92); \n#include <colorspace_fragment>\n }` });
+      fragmentShader: `${AIR}${NOISE} varying vec3 vAt; varying vec2 vUv; void main() { float n = noise2(vec2(vAt.x * 0.05 + uTime * 0.04, vUv.y * 2.0)) * 0.35; gl_FragColor = vec4(film(skyAt(normalize(vec3(vAt.x - uEye.x, 3.0, vAt.z - uEye.z)))), (1.0 - smoothstep(0.3, 1.0, vUv.y + n)) * 0.92); \n#include <colorspace_fragment>\n }` });
     for (const [z, w, h, y] of [[END - 0.5, 200, 15, 1], [END - 56, 360, 26, 4], [END - 118, 460, 36, 6]] as const) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, y, z), mist); m.renderOrder = 10.5; m.frustumCulled = false; this.root.add(m); }
   }
 
@@ -355,7 +356,7 @@ export class World {
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...air },
       vertexShader: 'attribute float aSeed; varying vec2 vUv; varying float vSeed; void main() { vUv = uv; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 uGlow; uniform float uTime; varying vec2 vUv; varying float vSeed; void main() { float a = sin(vUv.x * 3.1416); a *= a * smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.35, vUv.y) * (0.62 + 0.38 * sin(uTime * 0.35 + vSeed * 30.0)); gl_FragColor = vec4(uGlow * a * 0.17, 1.0); }',
+      fragmentShader: 'uniform vec3 uGlow; uniform float uTime; varying vec2 vUv; varying float vSeed; void main() { float a = sin(vUv.x * 3.1416); a *= a * smoothstep(0.0, 0.2, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y)) * (0.62 + 0.38 * sin(uTime * 0.35 + vSeed * 30.0)); gl_FragColor = vec4(uGlow * a * 0.17, 1.0); }',
     }));
     mesh.frustumCulled = false;
     mesh.renderOrder = 11;

@@ -156,7 +156,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         float nh = max(dot(normal, h), 0.0), nv = max(dot(normal, toEye), 0.02), d = nh * nh * (a2 - 1.0) + 1.0;
         float glance = 1.0 - max(dot(h, toEye), 0.0), edge = 1.0 - nv; glance *= glance * glance * glance * glance; edge *= edge * edge * edge * edge;
         light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);`}
-        ${o.gloss || o.metal ? `
+        ${(o.gloss || o.metal) && !o.far ? `
         vec3 mirror = reflect(normalize(vAt - uEye), world); mirror.y = abs(mirror.y);
         vec3 above = skyAt(mirror);
         ${o.metal ? '// Blue sky in yellow brass would look green, and green only ever means the way out.\n        above = dot(above, vec3(0.3333)) * vec3(1.15, 0.95, 0.85);' : ''}
@@ -164,7 +164,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         outgoingLight = film(veil(light, vAt));
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!(o.gloss || o.metal)}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}`;
   return m;
 }
 

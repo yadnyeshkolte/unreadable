@@ -235,7 +235,7 @@ export class Strokes {
     let any = false;
     this.marks.forEach((m, i) => {
       m.age += dt;
-      const frame = Math.floor(m.age * m.speed), on = frame < FRAMES;
+      const frame = Math.floor(m.age * m.speed), on = frame < FRAMES && !(still && m.kind === KINDS.indexOf('dash'));
       any ||= on;
       if (on) { m.p.addScaledVector(m.v, dt); if (m.follow) m.p.x += moved; }
       this.at.setXYZW(i, m.p.x, m.p.y, m.p.z, on ? m.size : 0);

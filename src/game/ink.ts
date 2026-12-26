@@ -147,8 +147,8 @@ export function fuse(root: THREE.Object3D, moving: readonly THREE.Object3D[] = [
   for (const o of used) {
     // Something moving or see-through may hang from a joined part: it keeps its place.
     for (const child of [...o.children]) if (!used.includes(child as THREE.Mesh)) root.attach(child);
-    o.removeFromParent();
   }
+  for (const o of used) o.removeFromParent();
   for (const { material, cast, list } of piles.values()) {
     const mesh = new THREE.Mesh(mergeGeometries(list), material);
     mesh.castShadow = cast;
