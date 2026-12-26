@@ -1,155 +1,247 @@
-/** Everything you hear is made here from oscillators and noise. There are no audio files. */
-const STEP = 60 / 128 / 4;
-const BASS = [36, 0, 36, 0, 0, 36, 0, 39, 34, 0, 34, 0, 0, 34, 0, 41];
-const TUNE = [60, 0, 63, 67, 0, 63, 0, 70, 58, 0, 62, 65, 0, 62, 0, 67];
-const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
+/** Plays the sound pack. `scripts/sounds.py` makes every file from maths, so nothing here is borrowed. */
+const STEMS = ['drums', 'bass', 'hats', 'lead', 'hype'] as const;
+const HITS = ['laugh', 'roar', 'huh', 'nooo', 'cheer', 'gasp', 'groan', 'punch', 'slam', 'slip', 'miss', 'clang', 'stab', 'coin', 'big-coin', 'heart', 'tick', 'horn', 'rip-1', 'rip-2', 'rip-3'] as const;
+type Hit = (typeof HITS)[number];
+/** Eight bars at 140 beats per minute, and a loop that starts inside the file, past any silence MP3 adds. */
+const BAR = (60 / 140) * 4, SONG = BAR * 8, IN = 0.2, MURMUR = 7;
+/** How much faster the music runs at the end of a run. */
+const RUSH = 0.16;
+/** Which multiplier brings in which instrument. */
+const JOINS: Record<(typeof STEMS)[number], number> = { drums: 1, bass: 1, hats: 2, lead: 3, hype: 4 };
+
+interface Loop { src: AudioBufferSourceNode; gain: GainNode }
 
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private music!: GainNode;
-  private noise!: AudioBuffer;
-  private step = 0;
-  private due = 0;
-  private playing = false;
-  /** 1 to 5. More instruments join as the multiplier climbs. */
-  layer = 1;
+  /** Slow motion closes this, as if the whole hall went under water. */
+  private ear!: BiquadFilterNode;
+  private files = new Map<string, ArrayBuffer>();
+  private buffers = new Map<string, AudioBuffer>();
+  private song: Loop[] = [];
+  private crowd: Loop | null = null;
+  private riser: GainNode | null = null;
+  private beats: ReturnType<typeof setTimeout>[] = [];
+  private under = false;
+  private wanted = false;
+  /** 0 to 1: how far through the run. The music speeds up with it. */
+  heat = 0;
+  #layer = 1;
   #on: boolean;
 
   constructor(on: boolean) {
     this.#on = on;
+    // Fetched at once, decoded on the first press, because browsers only allow sound after one.
+    for (const name of [...STEMS, ...HITS, 'murmur']) {
+      void fetch(`/sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+        .then((b) => { this.files.set(name, b); this.decode(name); })
+        .catch(() => { /* A missing sound must never stop the game. */ });
+    }
   }
 
-  get on() {
-    return this.#on;
-  }
-
+  get on() { return this.#on; }
   set on(value: boolean) {
     this.#on = value;
-    if (this.ctx) this.out.gain.setTargetAtTime(value ? 0.8 : 0, this.ctx.currentTime, 0.02);
+    if (this.ctx) this.out.gain.setTargetAtTime(value ? 0.85 : 0, this.ctx.currentTime, 0.02);
   }
 
-  /** Browsers only allow sound after a key press or a tap. */
+  /** 1 to 5. More instruments join as the multiplier climbs. */
+  get layer() { return this.#layer; }
+  set layer(value: number) {
+    this.#layer = value;
+    this.mix(0.05);
+  }
+
   wake(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') void this.ctx.resume();
       return;
     }
     try {
-      this.ctx = new AudioContext();
+      this.ctx = new AudioContext({ latencyHint: 'interactive' });
     } catch {
       return;
     }
     const c = this.ctx;
     const press = c.createDynamicsCompressor();
+    press.threshold.value = -14;
+    press.ratio.value = 5;
+    press.attack.value = 0.002;
+    press.release.value = 0.16;
     this.out = c.createGain();
-    this.out.gain.value = this.#on ? 0.8 : 0;
+    this.out.gain.value = this.#on ? 0.85 : 0;
     this.music = c.createGain();
-    this.music.gain.value = 0.42;
-    this.music.connect(this.out);
-    this.out.connect(press).connect(c.destination);
-    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    this.music.gain.value = 0.85;
+    this.ear = c.createBiquadFilter();
+    this.ear.type = 'lowpass';
+    this.ear.frequency.value = 18000;
+    this.ear.Q.value = 1.4;
+    this.music.connect(this.ear).connect(this.out);
+    // The browser's compressor adds loudness of its own, so take it off again, with a last hard stop just under full.
+    const trim = c.createGain(), stop = c.createDynamicsCompressor();
+    trim.gain.value = 0.5;
+    stop.threshold.value = -6;
+    stop.knee.value = 0;
+    stop.ratio.value = 20;
+    stop.attack.value = 0.001;
+    stop.release.value = 0.08;
+    const last = c.createGain();
+    last.gain.value = 0.72;
+    this.out.connect(press).connect(trim).connect(stop).connect(last).connect(c.destination);
+    for (const name of this.files.keys()) this.decode(name);
+  }
+
+  private decode(name: string): void {
+    const raw = this.files.get(name);
+    if (!this.ctx || !raw) return;
+    this.files.delete(name);
+    void this.ctx.decodeAudioData(raw).then((b) => {
+      this.buffers.set(name, b);
+      if (this.wanted && !this.song.length) this.begin();
+    }).catch(() => { /* Same: play on in silence. */ });
   }
 
   start(): void {
+    this.wanted = true;
+    this.#layer = 1;
+    this.heat = 0;
+    this.begin();
+  }
+
+  /** Every instrument starts on the same sample and only its volume changes, so they never drift apart. */
+  private begin(): void {
     if (!this.ctx) return;
-    this.playing = true;
-    this.layer = 1;
-    this.step = 0;
-    this.due = this.ctx.currentTime + 0.05;
+    this.halt(0.02);
+    if (!STEMS.every((n) => this.buffers.has(n)) || !this.buffers.has('murmur')) return;
+    const at = this.ctx.currentTime + 0.04;
+    this.song = STEMS.map((n) => this.loop(n, SONG, at, this.music));
+    this.crowd = this.loop('murmur', MURMUR, at, this.ear);
+    this.mix(0.01);
+  }
+
+  private loop(name: string, length: number, at: number, to: AudioNode): Loop {
+    const src = this.ctx!.createBufferSource(), gain = this.ctx!.createGain();
+    src.buffer = this.buffers.get(name)!;
+    src.loop = true;
+    src.loopStart = IN;
+    src.loopEnd = IN + length;
+    gain.gain.value = 0;
+    src.connect(gain).connect(to);
+    src.start(at, IN);
+    return { src, gain };
+  }
+
+  private mix(speed: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.song.forEach((l, i) => l.gain.gain.setTargetAtTime(this.#layer >= JOINS[STEMS[i]!] ? 1 : 0, t, speed));
+    this.crowd?.gain.gain.setTargetAtTime(0.1 + this.#layer * 0.035, t, 0.2);
+  }
+
+  private halt(fade: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const l of this.crowd ? [...this.song, this.crowd] : this.song) {
+      l.gain.gain.setTargetAtTime(0, t, fade);
+      l.src.stop(t + fade * 6 + 0.02);
+    }
+    this.song = [];
+    this.crowd = null;
   }
 
   stop(): void {
-    this.playing = false;
+    this.wanted = false;
+    this.surface();
+    this.halt(0.12);
   }
 
-  /** Call every frame. Schedules a little ahead, so a slow frame never leaves a gap. */
+  /** Call every frame. Time pressure is a slow climb in speed, not a switch. */
   tick(): void {
-    if (!this.ctx || !this.playing) return;
-    const now = this.ctx.currentTime;
-    if (this.due < now - 0.3) this.due = now;
-    while (this.due < now + 0.14) {
-      this.beat(this.step++ % 16, this.due);
-      this.due += STEP;
-    }
+    if (!this.ctx || this.under) return;
+    const rate = 1 + RUSH * this.heat;
+    for (const l of this.song) if (Math.abs(l.src.playbackRate.value - rate) > 0.002) l.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.1);
   }
 
-  choose(): void { this.sweep(500, 1500, 0.16, 0.12); }
-  open(): void { this.tone(880, 0.05, 0.06, 'square'); }
-  pass(): void {
-    [76, 83, 88].forEach((n, i) => this.tone(hz(n), 0.11, 0.14, 'triangle', i * 0.055));
-  }
-  rip(streak: number): void {
-    this.hiss(0.24, 0.42, 2400);
-    const n = [0, 3, 7, 10, 12][Math.min(4, Math.floor(streak / 3))]!;
-    this.tone(hz(67 + n), 0.12, 0.16, 'triangle');
-  }
-  coin(big: boolean): void {
-    (big ? [76, 81, 88, 93] : [83, 88]).forEach((n, i) => this.tone(hz(n), 0.2, 0.13, 'square', i * 0.06));
-  }
-  caught(): void {
-    this.hiss(0.3, 0.6, 500);
-    this.tone(150, 0.32, 0.5, 'sawtooth', 0, 45);
-  }
-  letter(): void { this.tone(620, 0.05, 0.1, 'square'); }
-  signed(): void { [67, 72, 76, 79].forEach((n, i) => this.tone(hz(n), 0.25, 0.16, 'triangle', i * 0.08)); }
-  finish(): void { [60, 64, 67, 72, 76].forEach((n, i) => this.tone(hz(n), 0.4, 0.15, 'square', i * 0.09)); }
-
-  private beat(step: number, at: number): void {
-    if (step % 4 === 0) this.tone(130, 0.14, 0.8, 'sine', at, 42, this.music);
-    if (step % 8 === 4) this.hiss(0.12, 0.35, 1800, at, this.music);
-    if (this.layer >= 2 && step % 2 === 0) this.hiss(0.03, 0.2, 7500, at, this.music);
-    if (BASS[step]) this.tone(hz(BASS[step]!), 0.13, 0.42, 'sawtooth', at, undefined, this.music, 520);
-    if (this.layer >= 3 && TUNE[step]) this.tone(hz(TUNE[step]!), 0.11, 0.17, 'square', at, undefined, this.music, 2600);
-    if (this.layer >= 4 && TUNE[(step + 4) % 16]) this.tone(hz(TUNE[(step + 4) % 16]! + 12), 0.08, 0.1, 'triangle', at, undefined, this.music);
-    if (this.layer >= 5 && step % 4 === 2) this.hiss(0.09, 0.22, 5200, at, this.music);
+  private hit(name: Hit, loud = 1, rate = 1, when = 0): void {
+    const buffer = this.buffers.get(name);
+    if (!this.ctx || !buffer) return;
+    const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    gain.gain.value = loud * 0.72;
+    src.connect(gain).connect(this.out);
+    src.start(this.ctx.currentTime + when);
   }
 
-  /** `when` below one second means "from now"; the music passes exact times. */
-  private at(when: number): number {
-    return when < 1 && when < this.ctx!.currentTime ? this.ctx!.currentTime + when : when;
-  }
-
-  private tone(freq: number, len: number, loud: number, type: OscillatorType, when = 0, slideTo?: number, to: AudioNode = this.out, cut?: number): void {
+  /** The hand is out. The music winds down like a stopped record, and all that is left is a heart and a climbing note. */
+  hand(seconds: number): void {
     if (!this.ctx) return;
-    const t = this.at(when);
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + len);
-    gain.gain.setValueAtTime(loud, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + len);
-    if (cut) {
-      const f = this.ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = cut;
-      osc.connect(f).connect(gain).connect(to);
-    } else osc.connect(gain).connect(to);
+    const c = this.ctx, t = c.currentTime;
+    this.under = true;
+    this.ear.frequency.cancelScheduledValues(t);
+    this.ear.frequency.setTargetAtTime(260, t, 0.025);
+    for (const l of this.song) { l.src.playbackRate.cancelScheduledValues(t); l.src.playbackRate.setTargetAtTime(0.42, t, 0.05); }
+    this.hit('punch', 1);
+    this.hit('roar', 0.8, 1 + Math.random() * 0.08, 0.02);
+    this.hit('gasp', 0.5, 1, 0.03);
+    for (let at = 0.16; at < seconds - 0.05; at += 0.3) this.beats.push(setTimeout(() => this.hit('heart', 0.9), at * 1000));
+    const osc = c.createOscillator(), low = c.createBiquadFilter(), gain = this.riser = c.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(130, t);
+    osc.frequency.exponentialRampToValueAtTime(780, t + seconds);
+    low.type = 'lowpass';
+    low.frequency.value = 1500;
+    gain.gain.setValueAtTime(0.02, t);
+    gain.gain.exponentialRampToValueAtTime(0.15, t + seconds);
+    osc.connect(low).connect(gain).connect(this.out);
     osc.start(t);
-    osc.stop(t + len + 0.02);
+    osc.stop(t + seconds + 0.1);
   }
 
-  private sweep(from: number, to: number, len: number, loud: number): void {
-    this.tone(from, len, loud, 'triangle', 0, to);
-  }
-
-  private hiss(len: number, loud: number, freq: number, when = 0, to: AudioNode = this.out): void {
+  private surface(): void {
+    this.beats.forEach(clearTimeout);
+    this.beats = [];
     if (!this.ctx) return;
-    const t = this.at(when);
-    const src = this.ctx.createBufferSource();
-    const f = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-    src.buffer = this.noise;
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    f.Q.value = 0.8;
-    gain.gain.setValueAtTime(loud, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(f).connect(gain).connect(to);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + len + 0.02);
+    const t = this.ctx.currentTime;
+    this.riser?.gain.cancelScheduledValues(t);
+    this.riser?.gain.setTargetAtTime(0, t, 0.01);
+    this.riser = null;
+    if (!this.under) return;
+    this.under = false;
+    this.ear.frequency.cancelScheduledValues(t);
+    this.ear.frequency.setTargetAtTime(18000, t, 0.03);
+    for (const l of this.song) { l.src.playbackRate.cancelScheduledValues(t); l.src.playbackRate.setTargetAtTime(1 + RUSH * this.heat, t, 0.03); }
   }
+
+  /** Dodged it. The hall comes back at once, and the chord climbs with the streak. */
+  dodge(streak: number, sure: number): void {
+    this.surface();
+    const step = [0, 2, 3, 5, 7, 8, 10, 12][Math.min(7, Math.floor(streak / 2))]!;
+    this.hit('slip', 0.95);
+    this.hit('stab', 0.7, 2 ** (step / 12), 0.02);
+    this.hit('cheer', 0.4 + sure * 0.4, 0.97 + Math.random() * 0.08, 0.03);
+    this.hit(sure > 0.45 ? 'nooo' : 'huh', 0.75, 0.96 + Math.random() * 0.1, 0.12);
+  }
+
+  grab(): void {
+    this.surface();
+    this.hit('slam', 1);
+    this.hit('groan', 0.55, 1, 0.08);
+    this.hit('laugh', 0.85, 0.95 + Math.random() * 0.1, 0.22);
+  }
+
+  /** Straight through. Each one in a streak tears a little higher. */
+  rip(streak: number): void {
+    this.hit((['rip-1', 'rip-2', 'rip-3'] as const)[streak % 3]!, 0.55, 1 + Math.min(12, streak) * 0.02);
+    this.hit('miss', 0.35, 1.1);
+  }
+  coin(big: boolean): void { this.hit(big ? 'big-coin' : 'coin', big ? 0.5 : 0.34); }
+  /** The last ten seconds, one for each. */
+  last(): void { this.hit('tick', 0.5); }
+  choose(): void { this.hit('miss', 0.22, 1.7); }
+  pass(): void { this.hit('stab', 0.5, 1.5); this.hit('cheer', 0.4); }
+  letter(): void { this.hit('tick', 0.35, 0.8); }
+  signed(): void { this.hit('stab', 0.6); }
+  finish(): void { this.hit('horn', 0.55); this.hit('cheer', 0.7, 1, 0.1); }
 }

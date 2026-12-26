@@ -12,7 +12,7 @@ export function watchingText(hint: Hint, last: Outcome | null): string {
     case 'coin': return 'you and the coin';
     case 'favourite': return 'your favourite gate';
     case 'after':
-      return last === 'escaped' ? 'what you do after an escape' : last === 'caught' ? 'what you do after a catch' : 'what you do after a miss';
+      return last === 'escaped' ? 'what you do after an escape' : last === 'dodged' ? 'what you do after a dodge' : last === 'caught' ? 'what you do after a catch' : 'what you do after a miss';
     case 'order': return 'how you switch gates';
   }
 }
@@ -21,7 +21,7 @@ export function watchingText(hint: Hint, last: Outcome | null): string {
 export function reasonText(read: Read, wall: Wall, last: Gate | null, lastOutcome: Outcome | null): string {
   if (read.sureness < HUNCH) return 'just a hunch';
   const name = GATE_NAMES[read.guess];
-  const after = lastOutcome === 'escaped' ? 'after an escape' : lastOutcome === 'caught' ? 'after a catch' : 'after a miss';
+  const after = lastOutcome === 'escaped' ? 'after an escape' : lastOutcome === 'dodged' ? 'after a dodge' : lastOutcome === 'caught' ? 'after a catch' : 'after a miss';
   switch (read.because) {
     case 'gate': return `you like ${name}`;
     case 'gateAfterOutcome': return `${after}, you go ${name}`;

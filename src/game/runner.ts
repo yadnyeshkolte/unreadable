@@ -24,11 +24,11 @@ export class Runner {
   /** The headband flies free of the body, so it lives beside it in the scene. */
   readonly tails = new THREE.Group();
   private body = new THREE.Group();
-  private middle = new THREE.Group();
+  private middlePart = new THREE.Group();
   private head = new THREE.Group();
   private legs: Limb[];
   private arms: Limb[];
-  private shirt: THREE.CanvasTexture;
+  private readonly shirt: THREE.CanvasTexture;
   private shown = '';
   private streak = 0;
   private length = 1;
@@ -37,44 +37,50 @@ export class Runner {
   private anchor = new THREE.Vector3();
 
   constructor() {
-    const white = paint(C.paper, 0xa99bff), blue = paint(C.cobalt, C.cobaltShade), skin = paint(0xb96a3c, 0x7a2f45);
-    const hair = paint(0x3a1fa0, C.ink), pink = paint(C.marker, 0xa80f5e), gold = paint(C.coin, C.coinShade);
-    const torso = part(new THREE.CapsuleGeometry(0.44, 0.52, 8, 24), white, 0, 1.62, 0);
-    torso.scale.set(1.08, 1, 0.86);
-    const shorts = part(new THREE.CylinderGeometry(0.46, 0.56, 0.5, 24), blue, 0, 1.12, 0);
+    const cloth = paint(0x3f4a9c, 0x1a1748), wrap = paint(0xf4ecff, 0x9a93d6), pink = paint(C.marker, C.markerShade), gold = paint(C.coin, C.coinShade), dark = paint(0x2a2a63, C.ink);
+    const torso = part(new THREE.CapsuleGeometry(0.44, 0.52, 8, 24), cloth, 0, 1.62, 0);
+    torso.scale.set(1.12, 1, 0.86);
+    // Belt, then the skirt of a short jacket.
+    const belt = part(new THREE.CylinderGeometry(0.5, 0.5, 0.2, 24), wrap, 0, 1.3, 0);
+    belt.scale.z = 0.88;
+    const shorts = part(new THREE.CylinderGeometry(0.48, 0.64, 0.42, 24), dark, 0, 1.04, 0);
     shorts.scale.z = 0.88;
-    const neck = part(new THREE.CylinderGeometry(0.16, 0.18, 0.3, 14), skin, 0, 2.2, 0, 0);
+    const neck = part(new THREE.CylinderGeometry(0.2, 0.26, 0.3, 14), cloth, 0, 2.2, 0, 0);
 
+    // The hood: a smooth cowl pulled to a soft point at the back.
     this.head.position.y = 2.72;
-    this.head.add(part(new THREE.SphereGeometry(0.5, 28, 20), skin, 0, 0, 0));
-    for (const s of [-1, 1]) this.head.add(part(new THREE.SphereGeometry(0.13, 12, 10), skin, s * 0.5, -0.06, 0));
-    const scalp = part(new THREE.SphereGeometry(0.545, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.6), hair, 0, 0.03, 0.05);
-    scalp.rotation.x = 0.5;
-    this.head.add(scalp);
-    // A crown of spikes, swept back by the wind.
-    const spike = new THREE.ConeGeometry(0.2, 0.62, 10);
-    for (const [x, y, z, rx, rz, s] of [[0, 0.62, 0.02, 0.35, 0, 1.15], [-0.25, 0.54, 0.05, 0.4, 0.5, 1], [0.25, 0.54, 0.05, 0.4, -0.5, 1], [0, 0.44, 0.4, 1.05, 0, 1.1], [-0.3, 0.34, 0.36, 1.05, 0.55, 0.95], [0.3, 0.34, 0.36, 1.05, -0.55, 0.95], [0, 0.62, -0.28, -0.25, 0, 0.9]] as const) {
-      const c = part(spike, hair, x, y, z);
-      c.rotation.set(rx, 0, rz);
-      c.scale.setScalar(s);
-      this.head.add(c);
-    }
-    const band = part(new THREE.TorusGeometry(0.535, 0.075, 10, 36).rotateX(Math.PI / 2), pink, 0, 0.08, 0.02);
+    const cowl = part(new THREE.SphereGeometry(0.55, 30, 22), cloth, 0, 0, 0);
+    cowl.scale.set(1, 1.04, 1.02);
+    const point = part(new THREE.ConeGeometry(0.3, 0.6, 18), cloth, 0, 0.4, 0.3);
+    point.rotation.x = 0.85;
+    const drape = part(new THREE.CylinderGeometry(0.4, 0.62, 0.34, 26), cloth, 0, -0.5, 0.02);
+    this.head.add(cowl, point, drape);
+    // A short sword worn flat across the small of the back.
+    const sword = new THREE.Group();
+    sword.add(
+      part(new THREE.CapsuleGeometry(0.075, 1.15, 6, 12), dark, 0, -0.18, 0, 3),
+      part(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 18), gold, 0, 0.5, 0, 2.4),
+      part(new THREE.CapsuleGeometry(0.07, 0.4, 6, 12), wrap, 0, 0.78, 0, 3),
+      part(new THREE.SphereGeometry(0.09, 10, 8), gold, 0, -0.84, 0, 2),
+    );
+    sword.position.set(0.04, 1.28, 0.5);
+    sword.rotation.z = -1.2;
+    const band = part(new THREE.TorusGeometry(0.56, 0.08, 10, 36).rotateX(Math.PI / 2), pink, 0, 0.08, 0.02);
     band.rotation.x = -0.12;
     const knot = part(new THREE.SphereGeometry(0.13, 14, 10), pink, 0, 0.04, 0.58);
     this.head.add(band, knot);
 
     const shoe = () => {
       const g = new THREE.Group();
-      const upper = part(new THREE.SphereGeometry(0.27, 18, 14), pink, 0, -0.06, -0.12);
-      upper.scale.set(0.82, 0.72, 1.4);
-      const sole = part(new THREE.CapsuleGeometry(0.2, 0.4, 5, 14).rotateX(Math.PI / 2).scale(1, 0.45, 1), white, 0, -0.2, -0.12, 2.6);
-      g.add(upper, sole);
+      const upper = part(new THREE.SphereGeometry(0.25, 18, 14), dark, 0, -0.08, -0.12);
+      upper.scale.set(0.82, 0.68, 1.35);
+      g.add(upper);
       return g;
     };
-    const fist = () => { const g = new THREE.Group(); g.add(part(new THREE.SphereGeometry(0.19, 16, 12), gold, 0, -0.04, 0)); return g; };
-    this.legs = [-1, 1].map((s) => limb(s * 0.24, 1.0, 0.17, 0.4, 0.36, skin, white, shoe()));
-    this.arms = [-1, 1].map((s) => limb(s * 0.56, 1.98, 0.14, 0.38, 0.34, white, skin, fist()));
+    const fist = () => { const g = new THREE.Group(); g.add(part(new THREE.SphereGeometry(0.18, 16, 12), dark, 0, -0.04, 0)); return g; };
+    // Pale wraps on shins and forearms flash as they swing, so the run reads from far away.
+    this.legs = [-1, 1].map((s) => limb(s * 0.24, 1.0, 0.19, 0.4, 0.36, cloth, wrap, shoe()));
+    this.arms = [-1, 1].map((s) => limb(s * 0.58, 1.98, 0.16, 0.38, 0.34, cloth, wrap, fist()));
 
     this.shirt = canvasTexture(256, 256, () => {});
     const back = new THREE.Mesh(
@@ -84,14 +90,14 @@ export class Runner {
     back.scale.set(1.09, 1, 0.9);
     back.position.set(0, 1.68, 0.015);
 
-    this.body.add(torso, shorts, neck, back, this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top));
+    this.body.add(torso, shorts, neck, belt, sword, back, this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top));
     // Turn about the middle of the body when flipping, not about the feet.
     this.body.position.y = -1.5;
-    this.middle.position.y = 1.5;
-    this.middle.add(this.body);
-    this.root.add(this.middle);
+    this.middlePart.position.y = 1.5;
+    this.middlePart.add(this.body);
+    this.root.add(this.middlePart);
 
-    const cloth = mixPaint(C.marker, 0xa80f5e, THREE.DoubleSide).material;
+    const silk = mixPaint(C.marker, C.markerShade, THREE.DoubleSide).material;
     const edge = new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.DoubleSide });
     for (const side of [-1, 1]) for (const line of [false, true]) {
       const geometry = new THREE.BufferGeometry();
@@ -99,7 +105,7 @@ export class Runner {
       const index: number[] = [];
       for (let i = 0; i < TAIL - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
       geometry.setIndex(index);
-      const mesh = new THREE.Mesh(geometry, line ? edge : cloth);
+      const mesh = new THREE.Mesh(geometry, line ? edge : silk);
       mesh.frustumCulled = false;
       mesh.castShadow = !line;
       this.ribbons.push({ geometry, side, grow: line ? 0.05 : 0 });
@@ -123,15 +129,23 @@ export class Runner {
     g.lineWidth = 26;
     g.strokeStyle = css(C.ink);
     g.strokeText(text, 128, 136);
-    g.fillStyle = css(streak >= 6 ? C.coin : streak >= 3 ? C.marker : C.cobalt);
+    g.fillStyle = css(streak >= 6 ? C.coin : C.paper);
     g.fillText(text, 128, 136);
     this.shirt.needsUpdate = true;
   }
 
-  /** `flip` is 0 to 1 through a somersault, `leap` 0 to 1 through a dive. */
-  pose(distance: number, flip: number, leap: number, lean: number): void {
-    const phase = distance * 0.92;
-    const air = Math.max(flip > 0 ? 1 : 0, leap);
+  /** Height of the middle of the body above the walkway, before the runner is scaled. */
+  get middle(): number {
+    return this.middlePart.position.y;
+  }
+
+  /**
+   * `flip` is 0 to 1 through a somersault, `leap` 0 to 1 through a dive, `roll` one sideways turn per unit, `lift` extra height.
+   * `kick` is time spent in the giant's fist, where the legs run on nothing.
+   */
+  pose(distance: number, flip: number, leap: number, lean: number, roll = 0, lift = 0, kick = 0): void {
+    const phase = distance * 0.92 + kick * 38;
+    const air = Math.max(flip > 0 ? 1 : 0, kick > 0 ? 0 : leap);
     for (const [i, l] of this.legs.entries()) {
       const a = phase + i * Math.PI;
       const hip = Math.sin(a) * 1.05 + 0.18, knee = -Math.max(0, Math.cos(a + 0.5)) * 1.75 - 0.15;
@@ -147,16 +161,16 @@ export class Runner {
       l.mid.rotation.x = 1.55 * (1 - air) + 0.25 * air;
     }
     const bob = Math.abs(Math.cos(phase));
-    this.middle.rotation.set(-0.2 - leap * 0.5 + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42);
-    this.middle.position.y = 1.5 + bob * 0.18 * (1 - air) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9;
+    this.middlePart.rotation.set(-0.2 - leap * 0.5 + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
+    this.middlePart.position.y = 1.5 + bob * 0.18 * (1 - air) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
     const squash = 1 + (bob - 0.5) * 0.09 * (1 - air) + leap * 0.12;
     this.body.scale.set(2 - squash, squash, 2 - squash);
     this.head.rotation.set(0.12, lean * 0.3, Math.sin(phase) * 0.05);
   }
 
-  /** The cloth remembers where the runner was a moment ago. */
-  fly(dt: number, clock: number, still: boolean): void {
-    const want = 0.75 + Math.min(12, this.streak) * 0.24;
+  /** The cloth remembers where the runner was a moment ago. `short` tucks it in, so it cannot hide the green gate. */
+  fly(dt: number, clock: number, still: boolean, short = false): void {
+    const want = short ? 0.6 : 0.75 + Math.min(12, this.streak) * 0.24;
     this.length += (want - this.length) * Math.min(1, dt * (want < this.length ? 14 : 4));
     this.head.updateWorldMatrix(true, false);
     this.anchor.set(0, 0.04, 0.6).applyMatrix4(this.head.matrixWorld);

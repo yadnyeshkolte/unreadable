@@ -2,15 +2,15 @@
 
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { user-select: none; -webkit-user-select: none; }
-#stage, #marks, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
+#stage, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
 #taps { touch-action: none; }
-#marks { pointer-events: none; }
-#ring { fill: none; stroke: var(--pink); stroke-width: 11; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
-#ring.on { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 0.2s ease-out; }
+/* One drawn frame of pure contrast on a hit. */
+#stage.impact { filter: grayscale(1) contrast(7) brightness(1.1); }
 
 main > section { position: fixed; inset: 0; pointer-events: none; display: none; }
 body[data-screen='title'] #title,
 body[data-screen='play'] #hud,
+body[data-screen='end'] #end,
 body[data-screen='sign'] #sign,
 body[data-screen='report'] #report { display: grid; }
 button, #report { pointer-events: auto; }
@@ -25,9 +25,9 @@ kbd {
   border-radius: 0.2em;
   box-shadow: 0 0.12em 0 var(--ink);
 }
-kbd:nth-child(1) { background: #19c8ff; }
+kbd:nth-child(1) { background: #35b6d6; }
 kbd:nth-child(2) { background: var(--coin); }
-kbd:nth-child(3) { background: #ff8a3c; }
+kbd:nth-child(3) { background: #ff7d3c; }
 .for-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .for-keys { display: none !important; }
@@ -37,9 +37,9 @@ kbd:nth-child(3) { background: #ff8a3c; }
 /* Title */
 #title { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px); grid-template: auto 1fr auto / minmax(0, 1fr) clamp(220px, 21vw, 400px); }
 .logo { font-size: min(12.4vw, 25vh); line-height: 0.8; justify-self: start; transform: rotate(-4deg); transform-origin: 0 60%; margin-top: 0.12em; }
-.logo > span { display: block; width: fit-content; color: var(--coin); -webkit-text-stroke: 0.15em var(--ink); paint-order: stroke fill; text-shadow: 0.02em 0.04em 0 var(--ink), 0.04em 0.08em 0 var(--ink), 0.055em 0.11em 0 var(--ink); position: relative; }
+.logo > span { display: block; width: fit-content; color: var(--paper); -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--ink), 0 0 0.5em rgb(8 5 26 / 0.65); position: relative; }
 .logo > span:nth-child(3) { margin-left: 0.34em; }
-.logo .read { color: var(--paper); z-index: 1; }
+.logo .read { color: var(--coin); z-index: 1; }
 .logo .read svg { position: absolute; left: -5%; top: 4%; width: 112%; height: 112%; overflow: visible; animation: draw 0.6s 0.5s ease-out backwards; }
 .logo .read path { fill: none; stroke: var(--pink); stroke-width: clamp(6px, 1.3vmin, 16px); vector-effect: non-scaling-stroke; stroke-linecap: round; -webkit-text-stroke: 0; }
 @keyframes draw { from { clip-path: inset(-20% 115% -20% -15%); } to { clip-path: inset(-20% -15% -20% -15%); } }
@@ -52,12 +52,14 @@ kbd:nth-child(3) { background: #ff8a3c; }
 .today { grid-column: 2; align-self: end; padding: 0.9em 1em; font-size: clamp(14px, 2vmin, 24px); }
 .today h2 { font-size: 1.15em; font-weight: 900; margin-bottom: 0.35em; }
 #title nav { grid-column: 1 / -1; display: flex; gap: 8px 22px; flex-wrap: wrap; font-size: clamp(13px, 1.7vmin, 18px); font-weight: 700; margin-top: 3.4vmin; }
-#title nav button { background: var(--ink); color: var(--paper); padding: 0.5em 0.9em; }
+#title nav button { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
 #title nav button:hover { background: var(--wall); }
 
 /* Play */
 #hud { grid-template: auto 1fr / minmax(0, 1fr) clamp(270px, 29vw, 560px); padding: clamp(12px, 3vmin, 40px); }
-#points { font-size: clamp(38px, 10.5vmin, 124px); font-stretch: 115%; padding-left: 0.06em; }
+#points { font-size: clamp(34px, 8.4vmin, 104px); font-stretch: 115%; padding-left: 0.06em; }
+/* A score in six figures gives way, so it never reaches the clock. */
+#points.long { font-size: clamp(28px, 7vmin, 88px); }
 .score-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 18px; }
 .challenge-status { max-width: min(100%, 22em); padding: 0.38em 0.65em; font-size: clamp(17px, 2.4vmin, 29px); font-weight: 900; line-height: 1.15; transform-origin: left center; }
 .challenge-status.won { background: var(--coin); }
@@ -66,37 +68,84 @@ kbd:nth-child(3) { background: #ff8a3c; }
 @keyframes challenge-pop { 45% { transform: scale(1.34) rotate(-2deg); } }
 #multiplier { font-size: clamp(16px, 3vmin, 36px); font-weight: 900; min-height: 1.75em; margin-top: 0.42em; }
 #multiplier span:not(:empty) { display: inline-block; background: var(--paper); border: var(--line) solid var(--ink); padding: 0.16em 0.6em; transform: rotate(-2deg); }
-#multiplier[data-times='2'] span { background: #19c8ff; }
+#multiplier[data-times='2'] span { background: #35b6d6; }
 #multiplier[data-times='3'] span { background: var(--coin); }
-#multiplier[data-times='4'] span { background: #ff8a3c; }
+#multiplier[data-times='4'] span { background: #ff7d3c; }
 #multiplier[data-times='5'] span { background: var(--pink); color: var(--paper); }
-#count { font-size: clamp(14px, 2.2vmin, 26px); font-weight: 800; background: var(--ink); color: var(--paper); width: fit-content; padding: 0.3em 0.7em; margin-top: 0.3em; }
+/* The clock stands beside the giant's face: `--face` is the left edge of the face, set from the picture. */
+#clock-block { position: absolute; top: clamp(8px, 2.2vmin, 28px); right: calc(100% - var(--face, 40vw) + 1.2vmin); display: grid; justify-items: end; transform-origin: right top; }
+#count { font-size: clamp(34px, 8.6vmin, 104px); font-stretch: 130%; font-weight: 900; line-height: 1; min-width: 2.1em; text-align: center; padding: 0.12em 0.25em 0.16em; border-radius: 3px; color: var(--coin); background: linear-gradient(#26204f, var(--ink)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px rgb(255 196 61 / 0.55), 0 6px 22px rgb(8 5 26 / 0.45); }
+#count.urgent { color: var(--paper); background: linear-gradient(#ff5148, #a8162c); animation: tick 1s infinite cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes tick { 0% { transform: scale(1.16) rotate(-3deg); } 30%, 100% { transform: none; } }
+#double-label { color: var(--paper); background: var(--marker); border: var(--line) solid var(--ink); padding: 0.2em 0.55em; font-weight: 900; font-size: clamp(10px, 1.75vmin, 20px); white-space: nowrap; transform: rotate(-2deg); }
+/* Under the clock, where it can reach neither the score nor the face. */
+#penalty { position: absolute; right: 0.1em; top: 100%; color: var(--marker); font-size: clamp(30px, 6.4vmin, 74px); font-weight: 900; line-height: 1; -webkit-text-stroke: 0.16em var(--paper); paint-order: stroke fill; text-shadow: 0.05em 0.08em 0 var(--ink); opacity: 0; white-space: nowrap; }
+#penalty.on { animation: sting 1s ease-out; }
+@keyframes sting-calm { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sting { 0% { opacity: 1; transform: scale(1.8) rotate(-12deg); } 18% { transform: scale(1) rotate(-6deg); } 70% { opacity: 1; transform: rotate(-6deg); } 100% { opacity: 0; transform: translateY(-40%) rotate(-6deg); } }
 .hint { align-self: start; padding: clamp(10px, 1.8vmin, 22px) clamp(16px, 2.8vmin, 34px) clamp(12px, 2vmin, 24px); font-size: clamp(15px, 2.4vmin, 28px); --tail: 62%; }
 .hint-line { font-weight: 600; }
 .hint-line b { display: block; font-size: 1.42em; font-weight: 900; line-height: 1.08; }
 .sure { display: grid; gap: 0.35em; font-size: 0.82em; font-weight: 800; margin-top: 0.5em; }
 #sure { display: flex; gap: 3px; height: clamp(12px, 1.9vmin, 22px); padding: 3px; background: var(--ink); }
-#sure i { flex: 1; background: #453a7d; }
-#sure i.on { background: var(--pink); }
+#sure i { flex: 1; background: #3b3568; }
+#sure i.on { background: linear-gradient(#ffd98a, #ff8a2e); }
+/* The first hints sit just above the keys, well below the gates. */
+#prompt { position: absolute; left: 50%; bottom: calc(4% + clamp(48px, 13vmin, 150px)); translate: -50% 0; rotate: -1.5deg; background: var(--coin); padding: 0.32em 0.7em; font-size: clamp(17px, 3.6vmin, 42px); font-weight: 900; white-space: nowrap; }
+#prompt:empty { display: none; }
+/* While the hand is out the numbers step back, so the eye goes to the green gate. */
+.score, .hint, #clock-block { transition: opacity 0.1s, scale 0.1s; }
+.score { transform-origin: left top; }
+.hint { transform-origin: right top; }
+#hud[data-hand-out] .score, #hud[data-hand-out] .hint, #hud[data-hand-out] #clock-block { opacity: 0.4; scale: 0.9; }
 #call { position: absolute; left: 50%; bottom: 4.5%; display: flex; align-items: stretch; opacity: 0; white-space: nowrap; border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); transform: translateX(-50%) rotate(-3deg); }
 #call.on ~ #lanes { opacity: 0; transition: none; }
 #call.on { opacity: 1; animation: slap 0.22s cubic-bezier(0.2, 1.6, 0.5, 1); }
 @keyframes slap { from { transform: translateX(-50%) rotate(5deg) scale(1.7); } }
 #verdict { font-size: clamp(22px, 6vmin, 74px); padding: 0.3em 0.45em 0.34em; color: var(--paper); background: var(--wall); }
 #call.caught #verdict { background: var(--pink); }
+#call.dodged #verdict { background: #3dff7c; color: var(--ink); }
+#call.dodged #scribble { color: var(--ink); font-family: inherit; font-weight: 900; font-size: clamp(20px, 5vmin, 62px); }
 #call.froze #verdict { background: var(--ink); }
 #scribble { font-size: clamp(28px, 7.8vmin, 96px); padding: 0.14em 0.4em 0; background: var(--paper); color: var(--marker); align-content: center; }
-#gain { position: absolute; left: 50%; top: 47%; font-size: clamp(40px, 11vmin, 132px); opacity: 0; transform: translateX(-50%); }
-#gain.big { color: var(--coin); font-size: clamp(48px, 14vmin, 170px); }
+#gain { position: absolute; left: 50%; top: 47%; font-size: calc(clamp(40px, 11vmin, 132px) * var(--size, 1)); opacity: 0; transform: translateX(-50%); }
+#gain.big { color: var(--coin); }
+#gain.dodged { color: #3dff7c; top: 35%; }
 #gain.on { animation: rise 0.75s ease-out; }
 @keyframes rise { 0% { opacity: 1; transform: translate(-50%, 40%) rotate(-9deg) scale(0.4); } 22% { transform: translate(-50%, 0) rotate(-6deg) scale(1.16); } 36% { transform: translate(-50%, 0) rotate(-6deg) scale(1); } 72% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -55%) rotate(-6deg) scale(0.95); } }
 .lanes { position: absolute; inset: auto 0 4% 0; display: flex; justify-content: center; gap: 11vw; font-size: clamp(30px, 8vmin, 92px); font-weight: 800; opacity: 0; transition: opacity 0.3s; }
 #lanes.on { opacity: 1; }
 
+/* The end of a run */
+#end { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px); grid-template: 1fr auto / minmax(0, 1.25fr) minmax(0, 1fr); gap: 3vmin; pointer-events: auto; }
+#end::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(13 12 44 / 0.86) 20%, rgb(13 12 44 / 0.4) 52%, transparent 72%); }
+.end-score { grid-area: 1 / 1; align-self: center; display: grid; justify-items: start; gap: 1.6vmin; }
+#end-points { font-size: min(19vmin, 8.6vw); color: var(--coin); }
+#end-points.long { font-size: min(17vmin, 7vw); }
+#end-best { font-size: clamp(18px, 4vmin, 48px); font-weight: 900; color: var(--paper); }
+#end-best.new { color: var(--ink); background: var(--coin); padding: 0.2em 0.6em; border-radius: 3px; transform: rotate(-1.5deg); animation: slap-in 0.35s 0.5s cubic-bezier(0.2, 1.7, 0.5, 1) backwards; }
+@keyframes slap-in { from { opacity: 0; transform: rotate(6deg) scale(1.8); } }
+#end-result { font-size: clamp(18px, 3.6vmin, 44px); font-weight: 900; padding: 0.35em 0.7em; }
+#end-result.win { --slip: var(--coin); background-color: var(--coin); }
+#end-result.loss { --slip: var(--pink); background-color: var(--pink); color: var(--paper); }
+#end-facts { padding: 0.75em 1.1em; font-size: clamp(16px, 2.9vmin, 34px); display: grid; gap: 0.28em; min-width: min(17em, 100%); }
+#end-facts div { display: flex; justify-content: space-between; gap: 1.6em; }
+#end-facts dt { font-weight: 600; }
+#end-facts dd { font-weight: 900; }
+#end-habit { grid-area: 1 / 2; justify-self: end; max-width: 17em; }
+.end-actions { grid-area: 2 / 1 / 3 / -1; display: flex; flex-wrap: wrap; gap: 2.4vmin; }
+.end-actions button { color: var(--ink); background-color: var(--paper); font-weight: 900; font-size: clamp(18px, 3.8vmin, 44px); padding: 0.5em 0.9em; display: flex; align-items: center; gap: 0.5em; }
+.end-actions #end-again { background-color: var(--coin); --slip: var(--coin); }
+.end-actions button:hover { filter: brightness(1.07); }
+.end-actions button:active { transform: translateY(3px); }
+.end-actions kbd { width: 1.4em; height: 1.4em; font-size: 0.85em; background: var(--paper); }
+#end-first { font-size: 0.62em; font-weight: 800; color: var(--paper); background: var(--marker); padding: 0.25em 0.6em; border-radius: 3px; }
+
 /* Sign */
 #sign { place-content: center; justify-items: center; gap: 2.6vmin; text-align: center; }
-#sign::before, #report::before { content: ''; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle, var(--wall) 32%, transparent 34%) 0 0 / 12px 12px, color-mix(in srgb, var(--violet) 78%, transparent); }
-#sign-points { font-size: clamp(60px, 19vmin, 230px); color: var(--coin); }
+#sign::before, #report::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgb(13 12 44 / 0.93), rgb(38 18 66 / 0.86)); }
+#sign-points { font-size: clamp(44px, min(19vmin, 15.5vw), 230px); color: var(--coin); }
+#sign-points.long { font-size: clamp(32px, min(19vmin, 10.5vw), 230px); }
 #sign-place { font-size: clamp(20px, 3.8vmin, 46px); font-weight: 900; color: var(--paper); }
 #letters { display: flex; gap: 2vmin; font-size: clamp(54px, 15vmin, 170px); }
 #letters div { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); width: 1.32em; display: grid; justify-items: center; font-stretch: 130%; font-weight: 900; line-height: 1.12; }
@@ -133,6 +182,17 @@ kbd:nth-child(3) { background: #ff8a3c; }
   #report:has(> #challenge-verdict:not([hidden])) .sheet figcaption { padding-top: 0; }
 }
 
+/* Signs are slips of paper with a double ink edge, like a shop sign. */
+.slab, .start p, .end-actions button, .hint, .says, #multiplier span:not(:empty), .report-actions button, .report-actions .report-link, #sign-done, #letters div {
+  --slip: var(--paper);
+  border: 0; border-radius: 3px; background-image: linear-gradient(rgb(160 110 60 / 0.10), transparent 30%, rgb(160 110 60 / 0.12));
+  box-shadow: inset 0 0 0 var(--line) var(--ink), inset 0 0 0 calc(var(--line) + 3px) var(--slip), inset 0 0 0 calc(var(--line) + 4.5px) rgb(18 15 38 / 0.55), 0 6px 22px rgb(8 5 26 / 0.45);
+}
+.start p, #prompt, #sign-done, .report-actions button, .report-actions .report-link, #letters div.now { --slip: var(--coin); }
+#call { border: 0; box-shadow: 0 0 0 var(--line) var(--ink), 0 8px 26px rgb(8 5 26 / 0.5); }
+.bubble::before { width: 1.9em; right: calc(100% - 2px); background: var(--paper); }
+.bubble::after { display: none; }
+
 /* Staff */
 #staff { border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); padding: 28px; width: min(420px, 92vw); color: var(--ink); }
 #staff::backdrop { background: color-mix(in srgb, var(--ink) 60%, transparent); }
@@ -146,28 +206,46 @@ kbd:nth-child(3) { background: #ff8a3c; }
   .logo { font-size: min(19vw, 12vh); }
   .says { justify-self: end; max-width: 66vw; padding: 0.5em 0.9em; font-size: clamp(14px, 3.9vw, 30px); }
   .bubble { --tail: 100%; }
-  .bubble::before { right: auto; left: 38%; top: 100%; width: 1.7em; height: 2em; clip-path: polygon(0 0, 30% 100%, 100% 0); }
-  .bubble::after { right: auto; left: calc(38% + 0.24em); top: calc(100% - 0.24em); width: 1.2em; height: 1.6em; margin: 0; clip-path: polygon(0 0, 32% 100%, 100% 0); }
+  .bubble::before { right: auto; left: 38%; top: calc(100% - 2px); width: 1.7em; height: 2em; clip-path: polygon(0 0, 30% 100%, 100% 0); }
   .start { grid-row: 4; justify-self: center; font-size: clamp(22px, 6.4vw, 52px); }
   #title .today { display: none; }
+  #end { grid-template: auto 1fr auto / minmax(0, 1fr); }
+  #end::before { background: linear-gradient(transparent 22%, rgb(13 12 44 / 0.82) 50%); }
+  #end-habit { grid-area: 1 / 1; justify-self: end; max-width: 72vw; }
+  .end-score { grid-area: 2 / 1; align-self: end; }
+  #end-points { font-size: min(21vmin, 15vw); }
+  #end-points.long { font-size: min(18vmin, 10.6vw); }
+  .end-actions { grid-area: 3 / 1; }
+  .end-actions button { flex: 1 1 auto; justify-content: center; }
   #title nav { grid-row: 5; justify-content: center; margin-top: 0; }
-  #hud { grid-template: auto auto 1fr / minmax(0, 1fr); gap: 10px; }
+  #hud { grid-template: auto auto 1fr / minmax(0, 1fr); gap: 8px; }
   .report-actions { width: 100%; gap: 10px 12px; }
   .report-actions button, .report-actions .report-link { font-size: clamp(14px, 3.8vw, 16px); padding: 0.45em 0.65em; white-space: nowrap; }
-  .score { display: grid; grid-template-columns: 1fr auto; align-items: start; }
-  .score-main { grid-column: 1 / -1; align-items: center; gap: 4px 10px; }
+  .score { display: grid; grid-template-columns: 1fr; align-items: start; max-width: 68vw; }
+  .score-main { align-items: center; gap: 4px 10px; }
+  #points.long { font-size: clamp(30px, 9vmin, 94px); }
+  #gain.dodged { top: 27%; }
   .challenge-status { max-width: min(52vw, 22em); font-size: clamp(12px, 3.2vw, 18px); }
-  #multiplier { grid-row: 2; grid-column: 1 / -1; margin-top: 0.2em; }
-  #count { margin-top: 0.5em; }
+  #multiplier { margin-top: 0.2em; }
+  /* On a tall screen the face is lower down, under the bubble, and the clock takes the top right corner. */
+  #clock-block { right: clamp(12px, 3vmin, 40px); }
+  #count { font-size: clamp(34px, 11vmin, 90px); }
+  /* The bubble is under the clock here, so the three seconds go beside it. */
+  #penalty { right: 100%; top: 0.1em; font-size: clamp(26px, 8vmin, 60px); }
   .hint { grid-row: 2; padding-block: 10px; }
   .hint-line b { min-height: 1.1em; }
   .hint-line, .sure { font-size: 0.94em; }
   .sure { grid-template-columns: 1fr auto; align-items: center; }
-  #call { flex-direction: column; text-align: center; bottom: 5%; }
+  #call { flex-direction: column; text-align: center; bottom: 5%; max-width: calc(100vw - 32px); white-space: normal; }
   #scribble { font-size: clamp(28px, 9.5vw, 80px); }
   #verdict { font-size: clamp(24px, 7.5vw, 60px); }
 }
 @media (max-height: 560px) {
+  #end { gap: 8px; padding-block: 10px; }
+  .end-score { gap: 5px; }
+  #end-facts { font-size: 13px; padding: 0.6em 1em; }
+  .end-actions button { font-size: 16px; }
+  #end-habit { font-size: 13px; }
   .logo { font-size: min(13vw, 22vh); }
   #title .today { display: none; }
   #title nav { margin-top: 8px; font-size: 12px; }
@@ -175,8 +253,11 @@ kbd:nth-child(3) { background: #ff8a3c; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .logo .read svg, .start p, #call.on { animation: none; }
+  .logo .read svg, .start p, #call.on, #end-best.new { animation: none; }
   #gain.on { animation: none; opacity: 1; }
   .challenge-status.pop { animation: none; background: var(--coin); }
-  #ring.on { transition: none; }
+  #count.urgent { animation: none; }
+  #penalty.on { animation: sting-calm 1s steps(1, end); }
+  .score, .hint, #clock-block { transition: none; }
+  #hud[data-hand-out] .score, #hud[data-hand-out] .hint, #hud[data-hand-out] #clock-block { scale: none; }
 }

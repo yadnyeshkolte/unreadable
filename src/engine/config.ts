@@ -1,9 +1,13 @@
 /** Every number that changes how the game plays or how the scout learns. Tune here, then run `npm run simulate`. */
 export const GAME = {
-  /** Walls in one run. */
-  rounds: 45,
-  /** The last few walls are worth double. */
-  finaleRounds: 5,
+  /** Walls laid out for one run; the clock usually ends it first. */
+  rounds: 110,
+  /** Length of a run. The screen owns this clock. */
+  seconds: 60,
+  /** Time lost after a grab or a missed choice. */
+  penaltySeconds: 3,
+  /** Points double with this much time left. */
+  doubleSeconds: 10,
   /** Points for getting past the scout. */
   escape: 100,
   /** Extra points for the gate with the coin. */
@@ -21,9 +25,64 @@ export const GAME = {
 
 /** Seconds a player has to choose, per wall. The first walls are slow, so nobody needs a tutorial. */
 export function chooseSeconds(round: number): number {
-  if (round < 3) return 3;
-  const t = (round - 3) / (GAME.rounds - 4);
-  return 2.1 - 0.8 * t;
+  if (round < 3) return 2.8;
+  const t = Math.min(1, (round - 3) / 39);
+  return 1.8 - 0.8 * t;
+}
+
+export const HAND = {
+  /** Sureness at blind luck. */
+  luck: 1 / 3,
+  /** Sureness range mapped onto the full 0..1 confidence scale. */
+  sureRange: 0.45,
+  /** Base time to dodge, before confidence and wall progress shorten it. */
+  seconds: 0.92,
+  /** Seconds removed at full confidence. */
+  sureSeconds: 0.36,
+  /** Seconds removed as the run approaches wall 45. */
+  wallSeconds: 0.2,
+  wallCap: 45,
+  /** A response faster than this is treated as a guess. */
+  tooSoonSeconds: 0.2,
+  /** Number of first hands with the longer minimum reaction time. */
+  protectedHands: 2,
+  /** Minimum dodge time for the first two hands. */
+  protectedSeconds: 1.25,
+  /** Base dodge prize, before streak and double-points multipliers. */
+  prize: 200,
+  /** Additional prize at full confidence. */
+  surePrize: 900,
+  /** Dodge prizes round to this step. */
+  prizeStep: 50,
+} as const;
+
+export const PICTURES = {
+  dash: 0.2,
+  dodge: 0.2,
+  pause: 0.09,
+  grab: 0.95,
+} as const;
+
+/** Simulated hand-response players, used by `npm run simulate` and engine tests. */
+export const SIMULATION = {
+  masher: { chooseMean: 0.08, chooseSpread: 0.03, pressEvery: 0.13, wrongPress: 0 },
+  slow: { chooseMean: 0.65, chooseSpread: 0.18, reactMean: 0.62, reactSpread: 0.12, wrongPress: 0.08 },
+  usual: { chooseMean: 0.55, chooseSpread: 0.15, reactMean: 0.50, reactSpread: 0.09, wrongPress: 0.06 },
+  quick: { chooseMean: 0.45, chooseSpread: 0.10, reactMean: 0.40, reactSpread: 0.06, wrongPress: 0.04 },
+} as const;
+
+export function howSure(sureness: number): number {
+  return Math.max(0, Math.min(1, (sureness - HAND.luck) / HAND.sureRange));
+}
+
+/** Time allowed to dodge, in seconds. Wall is one-based; handsSoFar excludes this hand. */
+export function dodgeSeconds(sure: number, wall: number, handsSoFar: number): number {
+  const seconds = HAND.seconds - HAND.sureSeconds * sure - HAND.wallSeconds * Math.min(1, wall / HAND.wallCap);
+  return handsSoFar < HAND.protectedHands ? Math.max(HAND.protectedSeconds, seconds) : seconds;
+}
+
+export function dodgePrize(sure: number): number {
+  return Math.round((HAND.prize + HAND.surePrize * sure) / HAND.prizeStep) * HAND.prizeStep;
 }
 
 export const SCOUT = {
@@ -45,6 +104,6 @@ export const REPORT = {
    * It is set so that about 95 in 100 purely random players get "no clear habit",
    * counting every habit the report looks for. `npm test` checks it.
    */
-  luck: 0.006,
+  luck: 0.004,
   maxHabits: 3,
 } as const;

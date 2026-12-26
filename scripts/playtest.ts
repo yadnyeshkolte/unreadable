@@ -12,13 +12,13 @@ if (!file) throw new Error('Give the path of a file with the copied runs: npm ru
 const runs = (JSON.parse(readFileSync(file, 'utf8')) as Entry[]).sort((a, b) => a.at - b.at);
 const all = { choices: 0, scout: 0, coin: 0, favourite: 0 };
 const pct = (n: number, of: number) => `${of ? ((100 * n) / of).toFixed(0) : 0}%`;
-console.log('| Player | Choices | Scout | Always the coin | Favourite gate so far | Clear habits |\n|---|---|---|---|---|---|');
+console.log('| Player | Choices | Read | Always the coin | Favourite gate so far | Clear habits |\n|---|---|---|---|---|---|');
 for (const r of runs) {
   const card = r.card && decodeCard(r.card);
   if (!card) continue;
   const s = summarise(card.rounds);
-  all.choices += s.choices; all.scout += s.caught; all.coin += s.coinRule; all.favourite += s.favouriteRule;
-  console.log(`| ${r.name} | ${s.choices} | ${pct(s.caught, s.choices)} | ${pct(s.coinRule, s.choices)} | ${pct(s.favouriteRule, s.choices)} | ${s.habits.map((h) => h.text).join('; ') || 'none'} |`);
+  all.choices += s.choices; all.scout += s.read; all.coin += s.coinRule; all.favourite += s.favouriteRule;
+  console.log(`| ${r.name} | ${s.choices} | ${pct(s.read, s.choices)} | ${pct(s.coinRule, s.choices)} | ${pct(s.favouriteRule, s.choices)} | ${s.habits.map((h) => h.text).join('; ') || 'none'} |`);
 }
 console.log(`| All | ${all.choices} | ${pct(all.scout, all.choices)} | ${pct(all.coin, all.choices)} | ${pct(all.favourite, all.choices)} | |`);
-console.log('\nBlind guessing is 33%. The scout should be at 42% or more, and ahead of both simple rules.');
+console.log('\nBlind guessing is 33%. The read rate should be at 42% or more, and ahead of both simple rules.');

@@ -1,10 +1,8 @@
 # Unreadable
 
-**A one-minute booth game that scouts you.** Run at a wall with three gates and pick one. A scout stands behind the gate it thinks you will choose. It starts knowing nothing about you, and it learns.
+**A one-minute booth game that scouts you.** You are a ninja running at a castle with three paper gates in every wall. A giant samurai guesses which gate you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have less than a second to dodge. It starts knowing nothing about you, and it learns.
 
 **[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
-
-![The runner bursts through the left gate while the scout waits behind the right one, and the giant scout goes dizzy](docs/images/escape.png)
 
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
@@ -15,23 +13,17 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | | |
 |---|---|
 | Pick a gate | Arrow keys, WASD, 1-2-3, a gamepad or arcade stick, or a tap |
-| Score | 100 for getting through, 100 more for a coin, 300 more for a star coin |
-| Streak | Every 3 escapes in a row raises the multiplier, up to 5 |
-| Finish | 45 walls. The last 5 are worth double |
+| Dodge | When the hand comes, one gate turns green. Press it before the hand closes: 1.25 seconds for the first two hands, then between 0.92 and 0.36 |
+| Score | 100 for getting past, 100 more for a coin, 300 more for a big coin. A dodge pays 200 to 1,100: the surer the scout was, the more it pays |
+| Streak | Every 3 walls in a row raises the multiplier, up to 5 |
+| Get grabbed | It costs 3 seconds and your streak |
+| Finish | 60 seconds. Points count double in the last 10 |
 
-The giant at the end of the court always tells you **what the scout is watching**: the coins, your favourite gate, what you do after a catch or an escape, or how you switch gates. Its lenses show it too, so nobody has to read. It leans in closer as it gets surer of you. Break that habit and you get through.
-
-![Choosing a gate in the floodlit finale while the giant scout watches how you switch gates](docs/images/choose.png)
-
-Go where it expects and it jumps out at you.
-
-![The scout leaps out of the gate it guarded and laughs](docs/images/catch.png)
+The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Its eyes show it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
 ## Challenge a friend
 
-Scan the QR code after a run and your report opens on your phone. **Send to a friend** shares it. Their button says "Beat KAI's 8,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
-
-![A won challenge: the banner says who won and by how much, above the scouting report](docs/images/challenge.png)
+Scan the QR code after a run and your report opens on your phone. **Send to a friend** shares it. Their button says "Beat KAI's 48,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
 
 The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account, no server and no score in the link to edit.
 
@@ -39,60 +31,67 @@ The link holds the run itself, not a score. The game replays the run to work out
 
 | Need | How it works | Check it |
 |---|---|---|
-| Start, play, clear ending | Title, 45 walls, three letters, scouting report | `npm run check:browser` plays a full run |
-| Under 3 minutes | A scripted run took 64 seconds using a third of the time to choose, and 107 using almost all of it | `npm test` checks the worst case |
+| Start, play, clear ending | Title, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
+| Under 3 minutes | The clock is 60 seconds, and a grab takes 3 of them away. It never adds time | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (7.7 MB after 10 runs, 8.1 MB after 120) | `npm run check:soak` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (8.7 MB after 10 runs, 9.0 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
 | A reason to come back | A friend's report link starts a challenge against that score | `npm run check:browser` plays one at phone and booth sizes |
 | Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |
 
-![The crowd screen: live run on the left, top scores on the right](docs/images/crowd.png)
-
-*Names and scores in these pictures are examples.*
-
 ## Is the scout fair?
 
 - **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
-- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every look in its lenses can go with any of the three gates.
+- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every look in its eyes can go with any of the three gates.
 - **It uses no hidden information.** It sees your finished choices and the coin you can see too.
 
 ## How the scout works
 
 It is a small prediction model that runs in the browser. It is not a language model, and it calls no service.
 
-1. Ten simple patterns each count what you did in the same situation before. Examples: "after getting caught", "after left then right", "when the last coin was taken".
+1. Ten simple patterns each count what you did in the same situation before. Examples: "after a grab", "after left then right", "when the last coin was taken".
 2. Each pattern turns its counts into odds for the three gates. Older choices fade.
 3. The scout blends the odds. Patterns that have been right about you get more trust.
 4. It guards the likeliest gate.
 
 The code is in [`src/engine/scout.ts`](src/engine/scout.ts), and every number that changes the feel is in [`src/engine/config.ts`](src/engine/config.ts).
 
-**Simulated players**, 2,000 runs each, from `npm run simulate`. These are bots, not people:
+**Simulated players**, 2,000 runs each, from `npm run simulate`. These are bots, not people.
 
-| Bot | Caught | Average points | Told it has a clear habit |
+How often the scout reads each kind of player, with no dodging, over 50 walls:
+
+| Bot | Read | Average points | Told it has a clear habit |
 |---|---|---|---|
-| Random | 33.3% | 6,340 | 4.2% |
-| Knows its habits, never slips | 26.0% | 9,233 | 2.0% |
-| Knows its habits, slips half the time | 29.3% | 7,577 | 1.7% |
-| Never repeats a gate | 48.8% | 4,042 | 100% |
-| Chases the coin 7 times in 10 | 65.7% | 2,284 | 99.3% |
-| Rotates left, middle, right | 74.4% | 1,802 | 100% |
+| Random | 33.4% | 6,327 | 3.3% |
+| Knows its habits, never slips | 26.1% | 9,221 | 1.1% |
+| Never repeats a gate | 49.0% | 4,034 | 100% |
+| Chases the coin 7 times in 10 | 66.0% | 2,287 | 99.3% |
+| Rotates left, middle, right | 75.0% | 1,798 | 100% |
 
-Blind guessing would catch anyone 33.3% of the time. So a habit costs you points, mashing keys is average, and knowing yourself wins. The report only names a habit that luck would rarely produce, so about 95 in 100 random players are told "no clear habit".
+Full 60-second runs, with dodging:
+
+| Player | Reaction | Dodged | Grabbed | Average points |
+|---|---|---|---|---|
+| Hammers random keys | none | 1.4 | 12.2 | 7,555 |
+| Slow hands, chases coins | 0.62 s | 10.5 | 7.0 | 14,064 |
+| Usual hands | 0.50 s | 16.8 | 1.5 | 50,966 |
+| Quick hands | 0.40 s | 20.9 | 0.9 | 68,682 |
+
+Blind guessing would read anyone 33.3% of the time. So hammering keys loses badly, and quick, calm hands win. The report only names a habit that luck would rarely produce, so more than 95 in 100 random players are told "no clear habit".
 
 ## How JetBrains tools were used
 
 | Tool | What it did |
 |---|---|
-| **Junie**, JetBrains' coding agent | Wrote Challenge a friend: the link reader, the live target, the result banner, the sound, the share button, and the unit and browser tests for them |
-| **JetBrains Air**, inside WebStorm | Where Junie was given the work. It took three rounds: one to build it, one for seven problems found in testing, one for two layout problems |
-| **WebStorm** | The feature was developed and committed there. Its `.idea` folder is in this repository |
+| **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
+| **Junie** again | Wrote **the dodge**: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
+| **JetBrains Air**, inside WebStorm | Where Junie was given the work, step by step, with each result played and tested before the next step |
+| **WebStorm** | Where the project is run, reviewed and committed. Its `.idea` folder is in this repository |
 
-The whole feature is one commit, [`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845). The first version of the game and its comic look came before that and were not made with JetBrains tools.
+Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds and the castle look were not made with Junie.
 
 ## Run it
 
@@ -110,7 +109,7 @@ Open http://localhost:4173, then press **Open crowd screen** and drag that windo
 |---|---|
 | `npm run dev` | Work on the game with live reload |
 | `npm test` | Rules, fairness (the giant's face included), scoring, report, challenge and storage tests |
-| `npm run simulate` | The bot table above |
+| `npm run simulate` | The bot tables above |
 | `npm run check:browser` | Plays the built game in Chrome |
 | `npm run check:soak` | 120 runs in a row, watching memory |
 | `npm run playtest -- runs.json` | Scores real runs copied from **Booth settings** against two simple rules |
@@ -119,8 +118,8 @@ The two browser checks need Google Chrome or Chromium installed.
 
 ## Credits
 
-The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
+The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds the dodge, time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
 
-All characters, art and sounds are original; the pictures and the sounds are both made in code, with no image, model or audio files to load. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+All characters, art and sounds are original. The pictures are drawn in code, with no image or model files to load. The 27 sounds are built from maths by [`scripts/sounds.py`](scripts/sounds.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
 
 [MIT licence](LICENSE)

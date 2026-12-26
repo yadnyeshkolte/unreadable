@@ -1,35 +1,65 @@
-import { chooseSeconds } from '../engine/config.ts';
+import { chooseSeconds, GAME, HAND, PICTURES } from '../engine/config.ts';
 import { Run, type Hint, type Reveal } from '../engine/run.ts';
 import type { Gate, Outcome } from '../engine/types.ts';
+import { reasonText } from '../engine/words.ts';
 import { GAP, LANES, type Stage } from './stage.ts';
 
 export interface PlayEvents {
   open(run: Run, hint: Hint, last: Outcome | null): void;
-  /** The choice is in. The scout's guess may be shown from here on. */
-  commit(run: Run, reveal: Reveal): void;
-  /** The runner reaches the wall. */
+  /** The scout was right and its hand is out. `way` is the green gate, or null when no gate was chosen in time. `seconds` is how long it takes to close. */
+  hand(run: Run, way: Gate | null, seconds: number): void;
+  /** The wall is decided. `detail` goes with the verdict: a reaction time, the scout's reason or a tip. */
+  settle(run: Run, reveal: Reveal, detail: string): void;
+  /** Contact: the runner tears through a gate, or the hand closes. */
   impact(run: Run, reveal: Reveal): void;
   done(run: Run): void;
   abandoned(): void;
 }
 
+/** The run-up before the first wall. The clock waits for it. */
+const READY = 1.1;
 /** How close to the wall the runner gets while time runs out. */
 const BRINK = 7.5;
-const READY = 1.3;
+/** How far from the wall the runner hangs in the air while the hand is out. */
+const HANG = 5.4;
+/** How high the runner hangs, on the scale of a full dive. */
+const HOVER = 0.55;
+/** The hand needs this long to come through the paper. */
+const BURST = 0.12;
+/** A grab: the hand holds the runner, then throws them over the wall. Together they are `PICTURES.grab`. */
+const HOLD = 0.55;
+/** How high the hand lifts the runner. */
+const HOIST = 1.5;
+const THROW = PICTURES.grab - HOLD;
+/** One held frame on contact makes a hit feel real. The clock stops with it. */
+const FREEZE = { escaped: 0.03, dodged: 0.06, caught: 0.09 } as const;
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Moves one run through time. All rules live in `Run`; all drawing lives in `Stage`. */
 export class Play {
   readonly run: Run;
-  private stage: Stage;
+  private readonly stage: Stage;
   private on: PlayEvents;
-  private phase: 'ready' | 'open' | 'dash' | 'after' | 'over' = 'ready';
+  private phase: 'ready' | 'open' | 'dash' | 'lunge' | 'roll' | 'hold' | 'toss' | 'pause' | 'over' = 'ready';
   private t = 0;
   private from = 0;
   private fromLane = 0;
-  private dash = 0.4;
+  private seconds: number = GAME.seconds;
+  private still = 0;
   private reveal: Reveal | null = null;
-  private hold = 0;
+  /** The wall being played out, the gate the hand came through, and the gates beside it. */
+  private wall = 0;
+  private gate: Gate = 1;
+  private open: Gate | null = null;
+  private shutGate: Gate | null = null;
+  /** Seconds the player has to dodge. */
+  private limit = 0;
+  /** Where the runner hangs while the hand is out. */
+  private hang = 0;
+  /** How long the hand holds the runner this time. */
+  private holdFor: number = HOLD;
+  /** A press that came just before the next wall opened. */
+  private early: Gate | null = null;
 
   constructor(seed: number, stage: Stage, on: PlayEvents) {
     this.run = new Run(seed);
@@ -44,62 +74,141 @@ export class Play {
     return this.phase === 'open';
   }
 
+  get secondsLeft(): number {
+    return this.seconds;
+  }
+
   /** 1 down to 0 while choosing. */
   get timeLeft(): number {
     return this.phase === 'open' ? 1 - this.t / chooseSeconds(this.run.index) : this.phase === 'ready' ? 1 : 0;
   }
 
-  choose(gate: Gate): void {
-    if (this.phase === 'open') this.commit(gate);
+  /** The green gate while a dodge is still possible, otherwise null. */
+  get way(): Gate | null {
+    return this.phase === 'lunge' ? this.open : null;
+  }
+
+  /** The gate that shut when the hand came out. */
+  get shut(): Gate | null {
+    return this.phase === 'lunge' ? this.shutGate : null;
+  }
+
+  /** Seconds since the hand came out. */
+  get handTime(): number {
+    return this.phase === 'lunge' ? Math.max(0, this.t) : 0;
+  }
+
+  /** 0 to 1 as the time to dodge runs out. */
+  get danger(): number {
+    return this.way === null ? 0 : Math.min(1, Math.max(0, this.t) / this.limit);
+  }
+
+  /** `lag` is the time from the last frame to the press, in seconds, so a reaction is timed from the key and not from the frame. */
+  choose(gate: Gate, lag = 0): void {
+    if (this.phase === 'open') this.commit(gate, lag);
+    else if (this.phase === 'lunge') this.react(gate, lag);
+    else if (this.phase === 'pause' || (this.phase === 'dash' && this.t >= PICTURES.dash - PICTURES.pause)) this.early = gate;
   }
 
   update(dt: number): void {
-    // One held beat on contact. It is what makes a hit feel like a hit.
-    if (this.hold > 0) {
-      this.hold -= dt;
+    const s = this.stage;
+    if (this.still > 0) {
+      this.still -= dt;
+      s.frozen = this.still > 0;
       return;
     }
-    this.t += dt;
-    const s = this.stage;
-    s.burn(this.run.index, this.phase === 'open' ? this.timeLeft : 0);
-    if (this.phase !== 'dash' && s.leap > 0) s.leap = Math.max(0, s.leap - dt * 5);
-    // Early in a somersault the next wall may already be open, so finish it on its own clock.
-    if (s.flip > 0) {
-      s.flip += dt / 0.62;
-      if (s.flip >= 1) s.flip = 0;
+    if (this.phase === 'over') {
+      s.distance += dt * 16;
+      s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      s.leap = Math.max(0, s.leap - dt * 5);
+      return;
     }
+    if (this.phase !== 'ready') {
+      this.seconds = Math.max(0, this.seconds - dt);
+      if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
+      // Out of time between walls ends the run. A wall that is under way is played out and counts.
+      if (this.seconds <= 0 && this.phase === 'open') {
+        this.finish();
+        return;
+      }
+    }
+    this.t += dt;
+    s.light(this.seconds);
+    s.burn(this.run.index, this.phase === 'open' ? this.timeLeft : 0);
+    const wallAt = (this.wall + 1) * GAP;
     switch (this.phase) {
       case 'ready':
         s.distance = this.from * (1 - Math.min(1, this.t / READY));
-        if (this.t >= READY) this.open();
+        if (this.t >= READY) this.next();
         break;
       case 'open': {
         const k = Math.min(1, this.t / chooseSeconds(this.run.index));
-        const goal = (this.run.index + 1) * GAP - BRINK;
-        s.distance = this.from + (goal - this.from) * k;
+        s.distance = this.from + ((this.run.index + 1) * GAP - BRINK - this.from) * k;
         s.lane += (0 - s.lane) * Math.min(1, dt * 6);
-        if (k >= 1) this.commit(null);
+        s.leap = Math.max(0, s.leap - dt * 5);
+        if (k >= 1) this.miss();
         break;
       }
       case 'dash': {
-        const k = Math.min(1, this.t / this.dash);
+        const k = Math.min(1, Math.max(0, this.t) / PICTURES.dash);
         s.leap = ease(k);
-        const goal = this.run.index * GAP - 0.6;
-        s.distance = this.from + (goal - this.from) * k ** 1.4;
-        const to = this.reveal!.round.choice === null ? this.fromLane : LANES[this.reveal!.round.choice];
-        s.lane = this.fromLane + (to - this.fromLane) * ease(Math.min(1, k * 1.5));
-        if (k >= 1) this.impact();
+        s.distance = this.from + (wallAt - 0.6 - this.from) * k ** 1.4;
+        s.lane = this.fromLane + (LANES[this.gate] - this.fromLane) * ease(Math.min(1, k * 1.5));
+        if (k >= 1) this.through();
         break;
       }
-      case 'after': {
-        const caught = this.reveal!.round.outcome !== 'escaped';
-        s.distance += dt * (caught ? 13 : 24);
-        if (this.t >= (caught ? 0.5 : 0.2)) this.next();
+      case 'lunge': {
+        // The runner has jumped at the gate and hangs there, in real time, while the hand comes.
+        const out = Math.min(1, Math.max(0, this.t) / BURST), jump = 1 - (1 - out) ** 3;
+        s.distance = this.from + (this.hang - this.from) * jump;
+        if (this.open !== null) s.lane = this.fromLane + (LANES[this.gate] - this.fromLane) * jump;
+        s.leap = HOVER;
+        s.lift = s.calm ? 0 : Math.sin(Math.max(0, this.t) * 7) * 0.07;
+        s.reach(out, Math.min(1, Math.max(0, this.t - BURST) / Math.max(0.01, this.limit - BURST)), this.open === null);
+        if (this.t < this.limit) break;
+        if (this.open === null) this.seize(this.reveal!);
+        else this.caught('');
         break;
       }
-      case 'over':
-        s.distance += dt * 16;
-        s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      case 'roll': {
+        const k = Math.min(1, this.t / PICTURES.dodge);
+        s.distance = this.from + (wallAt - 0.6 - this.from) * k ** 1.4;
+        s.lane = this.fromLane + (LANES[this.open!] - this.fromLane) * ease(Math.min(1, k * 1.25));
+        s.roll = s.calm ? 0 : Math.sign(LANES[this.open!] - this.fromLane) * ease(k);
+        s.leap = HOVER + (1 - HOVER) * k;
+        s.lift = 0;
+        s.slip(k);
+        if (k >= 1) {
+          s.roll = 0;
+          s.release();
+          this.through();
+        }
+        break;
+      }
+      case 'hold':
+        s.lift = s.calm ? 0 : HOIST * (1 - (1 - Math.min(1, this.t / 0.16)) ** 3) + Math.sin(this.t * 46) * 0.06 * (1 - this.t / this.holdFor);
+        s.lane = this.fromLane + (s.calm ? 0 : Math.sin(this.t * 38) * 0.09 * (1 - this.t / this.holdFor));
+        if (this.t >= this.holdFor) this.go('toss');
+        break;
+      case 'toss': {
+        const k = Math.min(1, this.t / THROW), arc = Math.sin(Math.PI * k ** 1.6);
+        // Up, over the top of the wall and down behind it.
+        s.distance = this.from + (wallAt + 2.4 - this.from) * k;
+        s.flip = s.calm ? 0 : k;
+        s.lift = arc * (s.calm ? 7.2 : 3.6) + (s.calm ? 0 : HOIST * (1 - k));
+        s.toss(k);
+        if (k >= 1) {
+          s.flip = s.lift = 0;
+          s.release();
+          this.next();
+        }
+        break;
+      }
+      case 'pause':
+        s.distance += dt * 24;
+        s.leap = Math.max(0, s.leap - dt * 5);
+        if (this.t >= PICTURES.pause) this.next();
+        break;
     }
   }
 
@@ -110,47 +219,141 @@ export class Play {
     this.fromLane = this.stage.lane;
   }
 
-  private open(): void {
-    const last = this.run.rounds.at(-1)?.outcome ?? null;
-    const hint = this.run.open();
-    this.stage.think(this.run.index, hint, last);
-    this.go('open');
-    this.on.open(this.run, hint, last);
-  }
-
-  private commit(choice: Gate | null): void {
-    const index = this.run.index;
-    this.reveal = this.run.commit(choice);
-    this.go('dash');
-    const left = (index + 1) * GAP - this.stage.distance;
-    this.dash = 0.24 + 0.2 * (left / GAP);
-    this.stage.revealScout(index, this.reveal.round.guess, this.reveal.round.outcome === 'caught');
-    this.on.commit(this.run, this.reveal);
-  }
-
-  private impact(): void {
-    const { round, streak } = this.reveal!;
-    const index = this.run.index - 1;
-    if (round.outcome === 'escaped') {
-      this.stage.burst(index, round.choice!, round.choice === round.coin ? (round.big ? 'big' : 'small') : 'none');
-    } else {
-      this.stage.crash(index, round.choice);
-      this.stage.flip = 0.001;
-      this.stage.leap = 0;
-    }
-    this.hold = this.stage.calm ? 0 : round.outcome === 'escaped' ? 0.035 : 0.1;
-    this.stage.wear(streak);
-    this.go('after');
-    this.on.impact(this.run, this.reveal!);
-  }
-
+  /** The scout locks its guess here. Nothing on screen may know it until a gate is chosen. */
   private next(): void {
     if (this.run.abandoned) {
       this.go('over');
       this.on.abandoned();
-    } else if (this.run.done) {
-      this.go('over');
-      this.on.done(this.run);
-    } else this.open();
+      return;
+    }
+    if (this.run.done || this.seconds <= 0) {
+      this.finish();
+      return;
+    }
+    const last = this.run.rounds.at(-1)?.outcome ?? null;
+    const hint = this.run.open();
+    this.wall = this.run.index;
+    this.open = this.shutGate = this.reveal = null;
+    this.stage.think(hint, last);
+    this.go('open');
+    this.on.open(this.run, hint, last);
+    const early = this.early;
+    this.early = null;
+    if (early !== null) this.commit(early, 0);
+  }
+
+  private commit(choice: Gate, lag: number): void {
+    const pick = this.run.pick(choice);
+    this.gate = choice;
+    if (pick.hand) {
+      this.limit = pick.ms! / 1000;
+      this.holdFor = HOLD;
+      this.strike(choice, pick.open, lag);
+      return;
+    }
+    this.reveal = this.run.settle(null);
+    this.stage.revealScout(this.wall, this.reveal.round.guess);
+    this.on.settle(this.run, this.reveal, '');
+    this.go('dash');
+    // The dash is timed from the press, like the hand.
+    this.t = -lag;
+  }
+
+  /** Nobody chose. The hand comes through the gate the scout guessed and takes the runner. */
+  private miss(): void {
+    this.run.pick(null);
+    this.reveal = this.run.settle(null);
+    this.penalty();
+    // The burst comes out of the hold, so a frozen wall takes as long as any other grab.
+    this.limit = BURST;
+    this.holdFor = HOLD - BURST;
+    this.strike(this.reveal.round.guess, null, 0);
+    this.on.settle(this.run, this.reveal, 'pick faster');
+  }
+
+  private strike(gate: Gate, way: Gate | null, lag: number): void {
+    this.gate = gate;
+    this.open = way;
+    this.shutGate = way === null ? null : ([0, 1, 2] as Gate[]).find((g) => g !== gate && g !== way)!;
+    this.go('lunge');
+    // The hand is on screen from the next frame. The time since the press already counts.
+    this.t = -lag;
+    this.hang = Math.max(this.from, (this.wall + 1) * GAP - HANG);
+    this.stage.slow = true;
+    this.stage.strike(this.wall, gate, way, this.shutGate);
+    this.on.hand(this.run, way, this.limit);
+  }
+
+  /** A press while the hand is out. The chosen gate does nothing. Only the green gate, and not too soon, gets away. */
+  private react(gate: Gate, lag: number): void {
+    if (this.open === null || gate === this.gate) return;
+    const seconds = Math.max(0, this.t + lag);
+    if (gate !== this.open) {
+      this.caught('');
+      return;
+    }
+    const reveal = this.run.settle(seconds * 1000);
+    if (reveal.round.outcome !== 'dodged') {
+      this.taken(reveal, seconds < HAND.tooSoonSeconds ? 'too early, wait for green' : '');
+      return;
+    }
+    this.reveal = reveal;
+    this.stage.slow = false;
+    this.stage.dodge(reveal.round.points);
+    this.stage.wear(reveal.streak);
+    this.on.settle(this.run, reveal, `${Math.round(seconds * 1000)} ms`);
+    this.freeze('dodged');
+    this.go('roll');
+  }
+
+  private caught(detail: string): void {
+    this.taken(this.run.settle(null), detail);
+  }
+
+  private taken(reveal: Reveal, detail: string): void {
+    this.reveal = reveal;
+    this.penalty();
+    const before = this.run.rounds.at(-2);
+    this.on.settle(this.run, reveal, detail || reasonText(reveal.read, reveal.round, before?.choice ?? null, before?.outcome ?? null));
+    this.seize(reveal);
+  }
+
+  private seize(reveal: Reveal): void {
+    this.stage.slow = false;
+    this.stage.lift = 0;
+    this.stage.seize();
+    this.stage.wear(reveal.streak);
+    this.on.impact(this.run, reveal);
+    this.freeze('caught');
+    this.go('hold');
+  }
+
+  /** The runner goes through the paper. */
+  private through(): void {
+    const { round, streak } = this.reveal!;
+    // A dodge pays its prize, not the coin.
+    const coin = round.outcome === 'escaped' && round.choice === round.coin ? (round.big ? 'big' : 'small') : 'none';
+    this.stage.burst(this.wall, round.outcome === 'dodged' ? this.open! : round.choice!, coin);
+    this.stage.wear(streak);
+    this.on.impact(this.run, this.reveal!);
+    if (round.outcome === 'escaped') this.freeze('escaped');
+    this.go('pause');
+  }
+
+  private freeze(hit: keyof typeof FREEZE): void {
+    if (this.stage.calm) return;
+    this.still = FREEZE[hit];
+    this.stage.frozen = true;
+  }
+
+  private penalty(): void {
+    this.seconds = Math.max(0, this.seconds - GAME.penaltySeconds);
+    if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
+  }
+
+  private finish(): void {
+    this.stage.finish();
+    this.go('over');
+    this.on.done(this.run);
   }
 }

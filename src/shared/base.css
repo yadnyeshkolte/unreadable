@@ -1,21 +1,22 @@
 @import '@fontsource-variable/anybody/standard.css';
 @import '@fontsource/covered-by-your-grace/latin-400.css';
 
-/* A printed comic: flat colour, print dots, and one ink line around everything that matters. */
+/* A woodblock print: flat colour, paper slips, and one ink line around everything that matters. */
 :root {
-  --sky: #14a9ff;
-  --sky-light: #d9f5ff;
-  --court: #ff7a2b;
-  --wall: #2f49ff;
-  --violet: #3b2bb8;
-  --paper: #ffffff;
-  --ink: #150b3d;
-  --ink-soft: #5a5180;
-  --marker: #e30f5c;
-  --pink: #ff2e74;
-  --coin: #ffd21f;
-  --line: clamp(3px, 0.5vmin, 6px);
-  --drop: clamp(4px, 0.9vmin, 10px);
+  --sky: #0d3a86;
+  --sky-light: #dbe9f2;
+  --court: #b98a72;
+  --wall: #3a3f8c;
+  --violet: #1d1a4a;
+  --paper: #fff7e6;
+  --ink: #120f26;
+  --ink-soft: #5b5470;
+  --marker: #c41f33;
+  --pink: #f0343f;
+  --coin: #ffc43d;
+  --safe: #1fb85a;
+  --line: clamp(2px, 0.32vmin, 4px);
+  --drop: 0px;
   --hand: 'Covered By Your Grace', cursive;
   font-family: 'Anybody Variable', system-ui, sans-serif;
   font-stretch: 100%;
@@ -34,7 +35,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hand { font-family: var(--hand); line-height: 0.95; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* Lettering with a thick ink edge and a solid drop, like a comic title */
+/* Lettering with a thick ink edge and a solid drop, like a painted shop sign */
 .inked {
   color: var(--paper);
   -webkit-text-stroke: 0.2em var(--ink);

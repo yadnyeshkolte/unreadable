@@ -1,3 +1,4 @@
+import { GAME, HAND, PICTURES, SIMULATION, chooseSeconds } from './config.ts';
 import type { Rng } from './rng.ts';
 import { escapeValue, Run, type Hint } from './run.ts';
 import { GATES, type Gate, type Round, type Wall } from './types.ts';
@@ -42,7 +43,7 @@ export const selfAware = (slips: number): Bot => (v) => {
   });
   const expected = tally.indexOf(Math.max(...tally));
   const rest = GATES.filter((g) => g !== expected);
-  const worth = (g: Gate) => escapeValue(v.wall, g, v.streak, v.past.length) * (1 + v.rng());
+  const worth = (g: Gate) => escapeValue(v.wall, g, v.streak) * (1 + v.rng());
   return worth(rest[0]!) > worth(rest[1]!) ? rest[0]! : rest[1]!;
 };
 
@@ -61,11 +62,83 @@ export const BOTS: Record<string, Bot> = {
   'Rotates left, middle, right': mostly(0.7, (v) => (((lastOf(v)?.choice ?? 2) + 1) % 3) as Gate),
 };
 
-export function playBot(bot: Bot, seed: number, rng: Rng): Run {
+export function playBot(bot: Bot, seed: number, rng: Rng, walls = 50): Run {
   const run = new Run(seed);
-  while (!run.done) {
+  while (!run.done && run.index < walls) {
     const hint = run.open();
-    run.commit(bot({ wall: run.wall, past: run.rounds, streak: run.streak, hint, rng }));
+    run.pick(bot({ wall: run.wall, past: run.rounds, streak: run.streak, hint, rng }));
+    run.settle(null);
+  }
+  return run;
+}
+
+type TimedHands = typeof SIMULATION.slow | typeof SIMULATION.usual | typeof SIMULATION.quick | typeof SIMULATION.masher;
+
+function normal(mean: number, spread: number, rng: Rng): number {
+  if (!spread) return Math.max(0, mean);
+  const u = Math.max(Number.EPSILON, rng());
+  return Math.max(0, mean + spread * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()));
+}
+
+/** A 60-second run with measured choice/reaction times, wrong presses and picture timing. */
+export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): Run {
+  const run = new Run(seed);
+  let secondsLeft = GAME.seconds;
+  const spend = (seconds: number) => {
+    const before = secondsLeft;
+    secondsLeft -= seconds;
+    if (before > GAME.doubleSeconds && secondsLeft <= GAME.doubleSeconds) run.doubleUp();
+  };
+
+  while (!run.done && secondsLeft > 0) {
+    const choiceLimit = chooseSeconds(run.index);
+    const choiceTime = normal(hands.chooseMean, hands.chooseSpread, rng);
+    if (choiceTime > choiceLimit) {
+      if (secondsLeft <= choiceLimit) break;
+      run.open();
+      run.pick(null);
+      run.settle(null);
+      spend(choiceLimit + GAME.penaltySeconds + PICTURES.grab);
+      continue;
+    }
+    if (choiceTime >= secondsLeft) break;
+    spend(choiceTime);
+    const hint = run.open();
+    const view: View = { wall: run.wall, past: run.rounds, streak: run.streak, hint, rng };
+    const choice = bot(view);
+    const picked = run.pick(choice);
+
+    if (picked.hand) {
+      let reaction: number;
+      let reactionMs: number;
+      if ('pressEvery' in hands) {
+        reaction = rng() * hands.pressEvery;
+        reactionMs = HAND.tooSoonSeconds * 1000 - 1;
+        while (reaction * 1000 < picked.ms!) {
+          const pressed = any(rng);
+          if (pressed === choice) {
+            reaction += hands.pressEvery;
+            continue;
+          }
+          if (pressed === picked.open) reactionMs = reaction * 1000;
+          else reactionMs = HAND.tooSoonSeconds * 1000 - 1;
+          break;
+        }
+        if (reaction * 1000 >= picked.ms!) reaction = picked.ms! / 1000;
+      } else {
+        reaction = normal(hands.reactMean, hands.reactSpread, rng);
+        reactionMs = reaction * 1000;
+        if (rng() < hands.wrongPress) reactionMs = HAND.tooSoonSeconds * 1000 - 1;
+        reaction = Math.min(reaction, picked.ms! / 1000);
+      }
+      spend(reaction);
+      const reveal = run.settle(reactionMs);
+      if (reveal.round.outcome === 'dodged') spend(PICTURES.dodge + PICTURES.pause);
+      else spend(GAME.penaltySeconds + PICTURES.grab);
+    } else {
+      run.settle(null);
+      spend(PICTURES.dash + PICTURES.pause);
+    }
   }
   return run;
 }

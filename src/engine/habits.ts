@@ -54,6 +54,7 @@ export function allHabits(rounds: readonly Round[]): Habit[] {
   });
   const afterCatch = steps.filter((s) => s.prev.outcome === 'caught');
   const afterEscape = steps.filter((s) => s.prev.outcome === 'escaped');
+  const afterDodge = steps.filter((s) => s.prev.outcome === 'dodged');
   const big = played.filter((r) => r.big);
   const stayed = (s: Step) => s.now.choice === s.prev.choice;
   const moved = (s: Step) => !stayed(s);
@@ -70,6 +71,8 @@ export function allHabits(rounds: readonly Round[]): Habit[] {
     add(`favourite-${g}`, n, third, `You went ${toGate(g)} ${of(n)}`, `Leave the ${GATE_NAMES[g]} gate alone for a while, then come back to it.`, g);
     const c = tally(afterCatch, (s) => s.now.choice === g);
     add(`after-catch-${g}`, c, third, `After getting caught, you went ${toGate(g)} ${of(c)}`, `After a catch, count to one and pick any gate but the ${GATE_NAMES[g]} one.`, g);
+    const d = tally(afterDodge, (s) => s.now.choice === g);
+    if (d.chances) add(`after-dodge-${g}`, d, third, `After a dodge, you went ${toGate(g)} ${of(d)}`, `After a dodge, count to one and pick any gate but the ${GATE_NAMES[g]} one.`, g);
   }
   let n = tally(played, (r) => r.choice === r.coin);
   add('coin', n, third, `You went for the coin ${of(n)}`, 'Skip a few small coins. The scout moves off the coin, and the next one is free.');
@@ -117,7 +120,9 @@ export function clearHabits(rounds: readonly Round[]): Habit[] {
 export interface Summary {
   /** Walls where the player chose in time. */
   choices: number;
+  read: number;
   caught: number;
+  dodged: number;
   frozen: number;
   coins: number;
   verdict: string;
@@ -131,7 +136,9 @@ export interface Summary {
 export function summarise(rounds: readonly Round[]): Summary {
   const played = rounds.filter((r): r is Played => r.choice !== null);
   const caught = played.filter((r) => r.outcome === 'caught').length;
-  const share = played.length ? caught / played.length : 0;
+  const read = played.filter((r) => r.choice === r.guess).length;
+  const dodged = played.filter((r) => r.outcome === 'dodged').length;
+  const share = played.length ? read / played.length : 0;
   const seen = [0, 0, 0];
   let favouriteRule = 0;
   for (const r of played) {
@@ -145,7 +152,9 @@ export function summarise(rounds: readonly Round[]): Summary {
     : ['Open book', 'The scout knew where you were going.'];
   return {
     choices: played.length,
+    read,
     caught,
+    dodged,
     frozen: rounds.length - played.length,
     coins: played.filter((r) => r.outcome === 'escaped' && r.choice === r.coin).length,
     verdict,

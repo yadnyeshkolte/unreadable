@@ -1,4 +1,4 @@
-import { GAME } from './config.ts';
+import { dodgePrize, dodgeSeconds, GAME, HAND, howSure } from './config.ts';
 import { makeRng, type Rng } from './rng.ts';
 import { Scout, type Read, type Watching } from './scout.ts';
 import type { Gate, Outcome, Round, Wall } from './types.ts';
@@ -7,14 +7,15 @@ export function multiplier(streak: number): number {
   return Math.min(GAME.maxMultiplier, 1 + Math.floor(streak / GAME.streakStep));
 }
 
-export function isFinale(round: number): boolean {
-  return round >= GAME.rounds - GAME.finaleRounds;
+/** What an escape through this gate would be worth right now. */
+export function escapeValue(wall: Wall, gate: Gate, streak: number, doubled = false, prize?: number): number {
+  const coin = gate === wall.coin ? (wall.big ? GAME.bigCoin : GAME.coin) : 0;
+  return (prize ?? GAME.escape + coin) * multiplier(streak) * (doubled ? 2 : 1);
 }
 
-/** What an escape through this gate would be worth right now. */
-export function escapeValue(wall: Wall, gate: Gate, streak: number, round: number): number {
-  const coin = gate === wall.coin ? (wall.big ? GAME.bigCoin : GAME.coin) : 0;
-  return (GAME.escape + coin) * multiplier(streak) * (isFinale(round) ? 2 : 1);
+/** Rebuild the score for an escape or dodge from its recorded wall details. */
+export function wallPoints(wall: Wall, gate: Gate, streak: number, doubled: boolean, prize = 0): number {
+  return escapeValue(wall, gate, streak, doubled, prize || undefined);
 }
 
 function buildWalls(rng: Rng): Wall[] {
@@ -36,9 +37,19 @@ export interface Reveal {
   streak: number;
 }
 
+export interface Pick {
+  hand: boolean;
+  open: Gate;
+  /** Dodge time limit in milliseconds, or null when no hand is coming. */
+  ms: number | null;
+  /** Dodge prize before multipliers, or 0 when no hand is coming. */
+  prize: number;
+  read: Read;
+}
+
 /**
  * One player's run. The order matters and is the fairness promise of the game:
- * `open()` fixes the scout's guess, and only then can `commit()` take the player's choice.
+ * `open()` fixes the scout's guess, `pick()` takes the player's choice, then `settle()` resolves it.
  */
 export class Run {
   readonly walls: readonly Wall[];
@@ -47,12 +58,17 @@ export class Run {
   streak = 0;
   bestStreak = 0;
   #scout: Scout;
+  #handRng: Rng;
   #locked: Read | null = null;
+  #picked: { choice: Gate | null; result: Pick } | null = null;
+  #doubled = false;
+  #hands = 0;
 
   constructor(seed: number) {
     // Separate streams, so coins never depend on what the scout did.
     this.walls = buildWalls(makeRng(seed));
     this.#scout = new Scout(makeRng(seed ^ 0x9e3779b9));
+    this.#handRng = makeRng(seed ^ 0x85ebca6b);
   }
 
   get index(): number {
@@ -67,28 +83,63 @@ export class Run {
     return this.walls[this.index]!;
   }
 
-  /** Lock the scout's guess for the next wall. The guess itself stays private until `commit()`. */
+  /** Lock the scout's guess for the next wall. The guess itself stays private until `pick()`. */
   open(): Hint {
     if (this.done) throw new Error('The run is over');
     this.#locked ??= Object.freeze(this.#scout.read(this.wall));
     return { sureness: this.#locked.sureness, watching: this.#locked.watching };
   }
 
-  commit(choice: Gate | null): Reveal {
+  pick(choice: Gate | null): Pick {
+    if (this.#picked) return this.#picked.result;
     const read = this.#locked;
     if (!read) throw new Error('The scout has not locked its guess yet');
-    const wall = this.wall;
-    const outcome: Outcome = choice === null ? 'froze' : choice === read.guess ? 'caught' : 'escaped';
-    const points = outcome === 'escaped' ? escapeValue(wall, choice!, this.streak, this.index) : 0;
+    const choices = ([0, 1, 2] as Gate[]).filter((gate) => gate !== read.guess);
+    const open = choices[Math.floor(this.#handRng() * choices.length)]!;
+    const hand = choice !== null && choice === read.guess;
+    const sure = howSure(read.sureness);
+    const result: Pick = {
+      hand,
+      open,
+      ms: hand ? dodgeSeconds(sure, this.index + 1, this.#hands) * 1000 : null,
+      prize: hand ? dodgePrize(sure) : 0,
+      read,
+    };
+    if (hand) this.#hands++;
+    this.#picked = { choice, result };
+    return result;
+  }
 
-    this.streak = outcome === 'escaped' ? this.streak + 1 : 0;
+  settle(ms: number | null): Reveal {
+    const read = this.#locked;
+    const picked = this.#picked;
+    if (!read || !picked) throw new Error('The player has not picked a gate yet');
+    const { choice, result } = picked;
+    const wall = this.wall;
+    const dodgeMs = result.hand && ms !== null && Number.isFinite(ms) && ms >= HAND.tooSoonSeconds * 1000 && ms <= result.ms! ? ms : null;
+    const outcome: Outcome = choice === null ? 'froze' : result.hand ? dodgeMs === null ? 'caught' : 'dodged' : 'escaped';
+    const prize = outcome === 'dodged' ? result.prize : 0;
+    const points = outcome === 'escaped' || outcome === 'dodged'
+      ? wallPoints(wall, choice!, this.streak, this.#doubled, prize)
+      : 0;
+
+    this.streak = outcome === 'escaped' || outcome === 'dodged' ? this.streak + 1 : 0;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     this.points += points;
-    const round: Round = { ...wall, choice, guess: read.guess, outcome, points };
+    const round: Round = {
+      ...wall, choice, guess: read.guess, outcome, points, doubled: this.#doubled, prize,
+      dodgeMs: outcome === 'dodged' ? dodgeMs : null,
+    };
     this.rounds.push(round);
     this.#scout.learn(wall, choice, outcome);
     this.#locked = null;
+    this.#picked = null;
     return { round, read, streak: this.streak };
+  }
+
+  /** Turn on double points; it never switches off during a run. */
+  doubleUp(): void {
+    this.#doubled = true;
   }
 
   /** True once a player has missed enough walls in a row to look like they walked away. */

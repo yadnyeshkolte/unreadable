@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import jsQR from 'jsqr';
+import { qrSvg } from '../src/shared/qr.ts';
 import { BOTS, playBot } from '../src/engine/bots.ts';
 import { makeRng } from '../src/engine/rng.ts';
 import { watchingText } from '../src/engine/words.ts';
 import { Board, dayOf, type Entry, type Shelf } from '../src/shared/board.ts';
-import { decodeCard, encodeCard } from '../src/shared/codec.ts';
+import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
 import { cleanName } from '../src/shared/names.ts';
 
 function shelf(full = false): Shelf & { map: Map<string, string> } {
@@ -25,16 +27,58 @@ describe('card', () => {
   it('survives the trip through a QR code', () => {
     for (let i = 0; i < 200; i++) {
       const run = playBot(Object.values(BOTS)[i % 7]!, i, makeRng(i));
-      const card = { name: 'KAI', day: '2027-01-05', rounds: run.rounds };
+      const card = {
+        name: 'KAI', day: '2027-01-05',
+        rounds: run.rounds.map(({ dodgeMs: _dodgeMs, ...round }) => round),
+      };
       const text = encodeCard(card);
-      expect(text).toMatch(/^[\w-]{102}$/);
+      expect(text).toMatch(/^[\w-]{112}$/);
       expect(decodeCard(text)).toEqual(card);
       expect(decodeCard(text)!.rounds.reduce((a, r) => a + r.points, 0)).toBe(run.points);
     }
   });
 
-  it('rejects damaged text', () => {
-    for (const bad of ['', '1', 'hello', '1KAI20270105', `1KAI20270105${'_'.repeat(90)}`, '<script>']) expect(decodeCard(bad)).toBeNull();
+  it('rebuilds every wall and score, and the full 110-wall link reads from the QR code', () => {
+    const raw = Array.from({ length: 110 }, (_, i) => {
+      const guess = (i % 3) as 0 | 1 | 2;
+      const doubled = i >= 90;
+      if (i % 7 === 0) return { choice: guess, guess, coin: ((i + 1) % 3) as 0 | 1 | 2, big: i % 2 === 0, doubled, prize: 200 + 50 * (i % 19) };
+      if (i % 11 === 0) return { choice: null, guess, coin: ((i + 1) % 3) as 0 | 1 | 2, big: false, doubled, prize: 0 };
+      return { choice: i % 3 === 0 ? guess : ((guess + 1) % 3) as 0 | 1 | 2, guess, coin: ((i + 1) % 3) as 0 | 1 | 2, big: i % 2 === 0, doubled, prize: 0 };
+    });
+    const rounds = replay(raw);
+    const card = { name: 'KAI', day: '2027-01-05', rounds };
+    const text = encodeCard(card);
+    const decoded = decodeCard(text)!;
+    expect(text).toHaveLength(232);
+    expect(decoded).toEqual(card);
+    expect(decoded.rounds.some((r) => r.outcome === 'escaped')).toBe(true);
+    expect(decoded.rounds.some((r) => r.outcome === 'dodged')).toBe(true);
+    expect(decoded.rounds.some((r) => r.outcome === 'caught')).toBe(true);
+    expect(decoded.rounds.some((r) => r.outcome === 'froze')).toBe(true);
+    expect(decoded.rounds.some((r) => r.doubled)).toBe(true);
+    expect('dodgeMs' in decoded.rounds[0]!).toBe(false);
+    expect(decoded.rounds.reduce((sum, r) => sum + r.points, 0)).toBe(rounds.reduce((sum, r) => sum + r.points, 0));
+    expect(readQr(qrSvg(text))).toBe(text);
+  });
+
+  it('rejects damaged, old, out-of-range and impossible links', () => {
+    for (const bad of ['', '2', 'hello', '2KAI20270105', `2KAI20270105${'_'.repeat(222)}`, '<script>', '1KAI20270105AA', '2KAI20270105tA'])
+      expect(decodeCard(bad)).toBeNull();
+
+    const impossibleDodge = encodeCard({
+      name: 'KAI', day: '2027-01-05',
+      rounds: replay([{ choice: 0, guess: 1, coin: 0, big: false, prize: 200 }]),
+    });
+    expect(decodeCard(impossibleDodge)).toBeNull();
+    const turnedOff = encodeCard({
+      name: 'KAI', day: '2027-01-05',
+      rounds: replay([
+        { choice: 0, guess: 1, coin: 0, big: false, doubled: true },
+        { choice: 1, guess: 2, coin: 0, big: false, doubled: false },
+      ]),
+    });
+    expect(decodeCard(turnedOff)).toBeNull();
   });
 });
 
@@ -56,9 +100,9 @@ describe('board', () => {
   });
 
   it('ignores damaged storage', () => {
-    s.map.set('unreadable.board.2027-01-05', '{oops');
+    s.map.set('unreadable.board2.2027-01-05', '{oops');
     expect(board.day('2027-01-05')).toEqual([]);
-    s.map.set('unreadable.board.2027-01-05', '[{"name":"<b>"},null,3]');
+    s.map.set('unreadable.board2.2027-01-05', '[{"name":"<b>"},null,3]');
     expect(board.day('2027-01-05')).toEqual([]);
   });
 
@@ -84,7 +128,26 @@ it('keeps rude names off the big screen', () => {
 });
 
 it('never names a gate before the choice', () => {
-  for (const watching of ['coin', 'favourite', 'after', 'order'] as const)
-    for (const last of ['escaped', 'caught', 'froze', null] as const)
+    for (const watching of ['coin', 'favourite', 'after', 'order'] as const)
+    for (const last of ['escaped', 'dodged', 'caught', 'froze', null] as const)
       expect(watchingText({ sureness: 0.9, watching }, last)).not.toMatch(/left|middle|right/);
 });
+
+function readQr(svg: string): string | null {
+  const moduleCount = Number(svg.match(/viewBox="-2 -2 (\d+) \d+"/)?.[1]) - 4;
+  const scale = 6;
+  const width = (moduleCount + 4) * scale;
+  const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
+  const path = svg.match(/<path fill="#141b41" d="([^"]*)"/)?.[1] ?? '';
+  const marks = /M(\d+) (\d+)h1v1h-1z/g;
+  for (const match of path.matchAll(marks)) {
+    const x = Number(match[1]) + 2, y = Number(match[2]) + 2;
+    for (let py = y * scale; py < (y + 1) * scale; py++) {
+      for (let px = x * scale; px < (x + 1) * scale; px++) {
+        const offset = (py * width + px) * 4;
+        pixels[offset] = 20; pixels[offset + 1] = 27; pixels[offset + 2] = 65; pixels[offset + 3] = 255;
+      }
+    }
+  }
+  return jsQR(pixels, width, width)?.data ?? null;
+}
