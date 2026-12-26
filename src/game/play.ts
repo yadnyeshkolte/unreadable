@@ -38,7 +38,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 /** Moves one run through time. All rules live in `Run`; all drawing lives in `Stage`. */
 export class Play {
   readonly run: Run;
-  private stage: Stage;
+  private readonly stage: Stage;
   private on: PlayEvents;
   private phase: 'ready' | 'open' | 'dash' | 'lunge' | 'roll' | 'hold' | 'toss' | 'pause' | 'over' = 'ready';
   private t = 0;

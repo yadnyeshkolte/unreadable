@@ -124,17 +124,17 @@ export class World {
   private sky = { uHigh: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uMoon: { value: new THREE.Color() }, uAt: { value: new THREE.Vector2() }, uTall: { value: 1 }, uDrift: { value: 0 } };
   private court = mixPaint(MOODS[0]!.court, MOODS[0]!.courtShade, THREE.FrontSide, true);
   private stand = new THREE.MeshBasicMaterial({ color: MOODS[0]!.stand, side: THREE.DoubleSide });
-  private tiles: THREE.MeshBasicMaterial;
+  private readonly tiles: THREE.MeshBasicMaterial;
   private guards = { uHop: { value: 0.2 }, uTime: press.uTime };
   private motes = { uFire: { value: 0 }, uTime: press.uTime, uAlong: { value: 0 }, uScale: { value: 1 } };
   private cloud: THREE.Points;
   private seats = new THREE.Group();
   private lanterns = new THREE.Group();
-  private planks: THREE.Texture;
+  private readonly planks: THREE.Texture;
   /** Textures that slide past with the walkway. */
   private passing: THREE.Texture[] = [];
-  private far: THREE.MeshBasicMaterial;
-  private mist: THREE.MeshBasicMaterial;
+  private readonly far: THREE.MeshBasicMaterial;
+  private readonly mist: THREE.MeshBasicMaterial;
   private from = MOODS[0]!;
   private to = MOODS[0]!;
   private blend = 1;

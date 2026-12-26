@@ -45,11 +45,17 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 stage.calm = calm.matches;
 calm.addEventListener('change', () => (stage.calm = calm.matches));
 
-type Screen = 'title' | 'play' | 'sign' | 'report';
+type Screen = 'title' | 'play' | 'end' | 'sign' | 'report';
+/** The end of a run waits this long for a press, then asks for the letters, so a booth never gets stuck. */
+const END_SECONDS = 15;
 const SIGN_SECONDS = 25;
 const REPORT_SECONDS = 35;
 /** Presses are ignored for a moment after a screen appears, so nobody skips it by accident. */
 const GRACE = 0.55;
+/** Longer after a run, because people are still hammering keys. */
+const END_GRACE = 0.9;
+const graceOver = () => since >= (screen === 'end' ? END_GRACE : GRACE);
+const touch = window.matchMedia('(hover: none) and (pointer: coarse)');
 
 let screen: Screen = 'title';
 let since = 0;
@@ -75,10 +81,11 @@ function localSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* the setting lasts until the page closes */ }
 }
 
-/** The giant steps up on the title, and wide screens move it over to leave the left side to the words. */
+/** The giant steps up on the title and at the end of a run, and wide screens move it over to leave the left side to the words. */
 function frameTitle(): void {
   const wide = innerWidth > 900 && innerWidth > innerHeight;
-  stage.pose(screen === 'title', screen === 'title' && wide ? 0.215 : 0);
+  const close = screen === 'title' || screen === 'end';
+  stage.pose(close, close && wide ? 0.215 : 0);
 }
 
 function show(next: Screen): void {
@@ -175,7 +182,10 @@ const live: PlayEvents = {
   open(run, hint: Hint, last: Outcome | null) {
     bankGain();
     const watching = watchingText(hint, last);
-    $('watching').textContent = watching;
+    // Nobody is told the one rule of the game anywhere else, so the first wall says it.
+    const first = run.rounds.every((r) => r.choice === null);
+    $('watch-intro').textContent = first ? 'Pick a gate.' : "I'm watching";
+    $('watching').textContent = first ? "Don't pick mine!" : watching;
     // A third is blind luck, so the bar starts empty there.
     sureness = hint.sureness;
     const lit = Math.round(howSure(sureness) * 10);
@@ -277,7 +287,8 @@ function startRun(): void {
   play = new Play(randomSeed(), stage, live);
   showPoints(play.run);
   $('count').textContent = String(GAME.seconds);
-  $('watching').textContent = 'nothing yet';
+  $('watch-intro').textContent = 'Pick a gate.';
+  $('watching').textContent = "Don't pick mine!";
   sureness = 1 / 3;
   showPrize(play.run);
   $('count').classList.remove('urgent');
@@ -289,6 +300,49 @@ function startRun(): void {
   show('play');
   $('lanes').classList.add('on');
   tell({ type: 'start' });
+}
+
+let counting = 0;
+/** The score, what it was made of, and the one habit that gave the player away. One press starts another run. */
+function toEnd(run: Run): void {
+  wipe();
+  runs++;
+  const s = summarise(run.rounds);
+  const key = `unreadable.best2.${space}`, best = Number(localGet(key)) || 0, gap = run.points - best;
+  if (gap > 0) localSet(key, String(run.points));
+  const place = board.placeFor(run.points, dayOf(Date.now()));
+  const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
+  const won = $('end-result');
+  won.hidden = !result;
+  won.className = `slab ${result?.result ?? ''}`;
+  won.textContent = result?.text ?? '';
+  $('end-best').textContent = gap > 0 ? (best ? `New best! ${fmt(gap)} better` : 'Your first score here') : gap === 0 ? 'Level with your best' : `${fmt(-gap)} short of your best`;
+  $('end-best').classList.toggle('new', gap > 0 && best > 0);
+  const fastest = Math.min(...run.rounds.map((r) => r.dodgeMs ?? Infinity));
+  const lines: [string, string][] = [
+    ['Hands dodged', s.dodged + s.caught + s.frozen ? `${s.dodged} of ${s.dodged + s.caught + s.frozen}` : 'none came'],
+    ['Fastest dodge', Number.isFinite(fastest) ? `${(fastest / 1000).toFixed(2)} s` : 'none yet'],
+    ['Longest streak', String(run.bestStreak)],
+  ];
+  $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
+  $('end-habit').textContent = s.habits[0] ? `I know you now. ${s.habits[0].text}.` : 'I could not find one clear habit in you.';
+  $('end-first').hidden = place !== 1 || run.points === 0;
+  $('end-points').classList.toggle('long', run.points >= 100_000);
+  countUp(run.points);
+  show('end');
+  tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught, choices: s.choices, habit: s.habits[0]?.text ?? null });
+}
+
+/** The score climbs to its number in half a second. */
+function countUp(points: number): void {
+  cancelAnimationFrame(counting);
+  const from = performance.now(), out = $('end-points');
+  const next = (now: number) => {
+    const k = stage.calm ? 1 : Math.max(0, Math.min(1, (now - from) / 550));
+    out.textContent = fmt(Math.round(points * (1 - (1 - k) ** 3)));
+    if (k < 1) counting = requestAnimationFrame(next);
+  };
+  next(from);
 }
 
 function toSign(run: Run): void {
@@ -329,13 +383,14 @@ function sign(): void {
   verdict.hidden = !result;
   verdict.className = `challenge-verdict slab ${result?.result ?? ''}`;
   verdict.textContent = result?.text ?? '';
-  const returnLink = $<HTMLAnchorElement>('challenge-return');
-  returnLink.hidden = !runChallenge;
-  returnLink.href = runChallenge ? reportLink(code) : '';
+  // The QR code is no use on the phone that shows it, so a touch screen gets a button too.
+  const returnLink = $<HTMLAnchorElement>('challenge-return'), offer = !!runChallenge || touch.matches;
+  returnLink.hidden = !offer;
+  returnLink.textContent = runChallenge ? 'Send your report back' : 'Open my report';
+  returnLink.href = offer ? reportLink(code) : '';
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
   const place = board.add(entry);
   newId = entry.id;
-  runs++;
   $('report-body').innerHTML = reportHtml({
     name,
     points: run.points,
@@ -346,7 +401,6 @@ function sign(): void {
   $('report').scrollTop = 0;
   sound.signed();
   show('report');
-  tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught, choices: s.choices, habit: s.habits[0]?.text ?? null });
   tell({ type: 'board' });
 }
 
@@ -358,8 +412,12 @@ function press(p: Press, at: number): void {
     if (p !== 'down') play?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2, Math.min(0.05, Math.max(0, (at - before) / 1000)));
     return;
   }
-  if (since < GRACE) return;
+  if (!graceOver()) return;
   if (screen === 'title') startRun();
+  else if (screen === 'end') {
+    if (p === 'up') startRun();
+    else if (p === 'left' && finished) toSign(finished);
+  }
   else if (screen === 'sign') {
     if (p === 'up') turn(spot, 1);
     else if (p === 'down') turn(spot, -1);
@@ -396,6 +454,8 @@ $('letters').addEventListener('click', (e) => {
   if (to) { const [i, by] = to.split(',').map(Number); turn(i!, by!); }
 });
 $('sign-done').addEventListener('click', sign);
+$('end-again').addEventListener('click', () => graceOver() && startRun());
+$('end-sign').addEventListener('click', () => { if (graceOver() && finished) toSign(finished); });
 $('again').addEventListener('click', () => since >= GRACE && startRun());
 $('next').addEventListener('click', () => since >= GRACE && toTitle());
 
@@ -501,7 +561,8 @@ function step(dt: number): void {
     $('hud').toggleAttribute('data-hand-out', play.way !== null);
   }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
-  if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toSign(finished); }
+  if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
+  if (screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) toSign(finished);
   if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();
   if (screen === 'report') {
     if (runChallenge) $('reset-in').textContent = '';
@@ -549,7 +610,7 @@ Object.assign(window, { unreadable: {
   get memory() { return stage.memory; },
   get screen() { return screen; },
   get choosing() { return !!play?.choosing; },
-  get ready() { return since >= GRACE; },
+  get ready() { return graceOver(); },
   get way() { return play?.way ?? null; },
   get clock() { return play?.secondsLeft ?? 0; },
   get points() { return play?.run.points ?? finished?.points ?? 0; },

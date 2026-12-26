@@ -157,14 +157,14 @@ export class Stage {
   private kit: THREE.BufferGeometry[] | undefined;
   private walls: readonly Wall[] = [];
   private bits: Bit[] = [];
-  private bitMesh: THREE.InstancedMesh;
+  private readonly bitMesh: THREE.InstancedMesh;
   private nextBit = 0;
   private puffs: Puff[] = [];
-  private puffMesh: THREE.InstancedMesh;
+  private readonly puffMesh: THREE.InstancedMesh;
   private nextPuff = 0;
   private puffWait = 0;
-  private rush: { uAmount: { value: number }; uInk: { value: THREE.Color }; uTime: { value: number }; uSize: { value: THREE.Vector2 } };
-  private rushMesh: THREE.Mesh;
+  private readonly rush: { uAmount: { value: number }; uInk: { value: THREE.Color }; uTime: { value: number }; uSize: { value: THREE.Vector2 } };
+  private readonly rushMesh: THREE.Mesh;
   private bang = new THREE.Group();
   private bangFor = 0;
   private shake = 0;
@@ -199,7 +199,7 @@ export class Stage {
   /** 0 to 1 as the hand closes in. */
   private near = 0;
   /** Cracks and a shock ring where the hand came through, and the streak a dodge leaves in the air. */
-  private cracks: THREE.Mesh;
+  private readonly cracks: THREE.Mesh;
   private ring = new THREE.Group();
   private slash = new THREE.Group();
   private slashFor = 0;
@@ -216,7 +216,7 @@ export class Stage {
   private tint = new THREE.Color();
   private frameShape: THREE.BufferGeometry | undefined;
   private shade = new THREE.MeshBasicMaterial({ color: 0x060412, transparent: true, opacity: 0, fog: false, depthWrite: false });
-  private shadeMesh: THREE.Mesh;
+  private readonly shadeMesh: THREE.Mesh;
   private loom = 0;
   private ended = false;
   private sunk = 0;

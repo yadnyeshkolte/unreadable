@@ -46,13 +46,27 @@
           <p id="penalty" class="num" aria-hidden="true">−3</p>
         </div>
         <div class="hint bubble">
-          <p class="hint-line">I'm watching <b id="watching"></b></p>
+          <p class="hint-line"><span id="watch-intro">I'm watching</span> <b id="watching"></b></p>
           <div class="sure"><div id="sure"></div><span id="sure-text"></span></div>
         </div>
         <p id="prompt" class="slab" aria-live="polite"></p>
         <div id="call" role="status"><b id="verdict" class="wide"></b><span id="scribble" class="hand"></span></div>
         <p id="gain" class="wide num inked"></p>
         <div class="lanes" id="lanes" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
+      </section>
+
+      <section id="end">
+        <p id="end-habit" class="says bubble"></p>
+        <div class="end-score">
+          <p id="end-result" class="slab" hidden></p>
+          <p class="wide num inked" id="end-points"></p>
+          <p id="end-best"></p>
+          <dl id="end-facts" class="slab"></dl>
+        </div>
+        <div class="end-actions">
+          <button id="end-again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Go again</button>
+          <button id="end-sign" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Sign the board <span id="end-first" hidden>you are first today</span></button>
+        </div>
       </section>
 
       <section id="sign">

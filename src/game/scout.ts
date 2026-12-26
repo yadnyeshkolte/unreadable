@@ -60,10 +60,10 @@ export class ScoutHead {
   reach = 0;
   private eyes: THREE.Group[] = [];
   private pupils: THREE.Mesh[] = [];
-  private iris: THREE.MeshBasicMaterial;
-  private flare: THREE.MeshBasicMaterial;
+  private readonly iris: THREE.MeshBasicMaterial;
+  private readonly flare: THREE.MeshBasicMaterial;
   private brows: THREE.Group[] = [];
-  private mouths: Record<Mouth, THREE.Group>;
+  private readonly mouths: Record<Mouth, THREE.Group>;
 
   constructor(line: number) {
     const iron = paint(C.iron, C.ironShade), plate = mixPaint(0x353260, 0x120e28, THREE.DoubleSide).material, gold = paint(C.coin, 0xa8501c), mask = paint(0x575489, 0x1d1840), tuft = paint(0xf3f0ff, 0x8f93cf);

@@ -178,6 +178,16 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
     const pilot = await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+    await until(page, 'screen === "end"');
+    const run = { points: await game<number>(page, 'points'), rounds: await game<number>(page, 'rounds') };
+    await settle(page);
+    await page.waitForFunction((n) => document.getElementById('end-points')!.textContent === n, run.points.toLocaleString('en'));
+    assert.equal(await page.textContent('#end-best'), 'Your first score here');
+    assert.ok(await page.locator('#end-first').isVisible(), 'the first score of the day is not announced');
+    const facts = await page.locator('#end-facts dd').allTextContents();
+    assert.match(facts[0]!, new RegExp(`^${pilot.dodged} of \\d+$`));
+    assert.match(facts[1]!, /^0\.\d\d s$/);
+    await page.keyboard.press('ArrowLeft');
     await until(page, 'screen === "sign"');
     await settle(page);
     await page.keyboard.type('KAI');
@@ -239,7 +249,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await settle(page);
     await push(up, 'screen === "play"');
     const pilot = await pilotRun(page, async (gate) => push([left, up, right][gate]!, 'choosing === false'));
-    await until(page, 'screen === "sign"');
+    await until(page, 'screen === "end"');
+    await settle(page);
+    await push(left, 'screen === "sign"');
     await settle(page);
     for (let i = 0; i < 6 && (await game(page, 'screen')) === 'sign'; i++) await push(right, 'ready');
     await until(page, 'screen === "report"', 5000);
@@ -325,6 +337,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
       assert.match((await phone.textContent('#challenge-status'))!, /^KAI is /, 'the active target changed with the fragment');
       await pilotRun(phone, (gate) => phone.keyboard.press(KEYS[gate]!));
+      await until(phone, 'screen === "end"');
+      assert.match((await phone.textContent('#end-result'))!, /^(You beat KAI by [\d,]+!|KAI wins by [\d,]+|A tie with KAI!)$/);
+      await settle(phone);
+      await phone.click('#end-sign');
       await until(phone, 'screen === "sign"');
       await phone.click('#sign-done');
       await until(phone, 'screen === "report"');
@@ -450,6 +466,29 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await until(page, 'screen === "title"', 60_000);
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board')).length), 0);
     return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
+  },
+
+  async 'the end of a run starts another with one press, and moves on by itself'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await open(ctx, url);
+    await settle(page);
+    await page.keyboard.press('ArrowUp');
+    await until(page, 'screen === "play"');
+    await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+    await until(page, 'screen === "end"');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await game(page, 'screen'), 'end', 'a late key press skipped the end screen');
+    await until(page, 'screen === "sign"', 20_000);
+    await settle(page);
+    await page.tap('#sign-done');
+    await until(page, 'screen === "report"');
+    assert.equal((await page.textContent('#challenge-return'))!.trim(), 'Open my report');
+    assert.ok(await page.locator('#challenge-return').isVisible(), 'a phone has no way to its own report');
+    await settle(page);
+    await page.tap('#again');
+    await until(page, 'screen === "play"');
+    assert.equal(await page.textContent('#points'), '0');
+    return 'waited 15 seconds for the letters; a phone can open its own report';
   },
 
   async 'a key held down chooses only once'(b, url) {
@@ -631,14 +670,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       // Small screens leave the board out, so the scout's face stays in view.
       const board = await page.locator('.today').isVisible();
       assert.equal(board, width > height && height > 560, `the board is wrong on the title at ${width}x${height}`);
-      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '.says', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
-      const boxes = await Promise.all(['.logo', '.says', '.start', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
+      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
+      const boxes = await Promise.all(['.logo', '#says', '.start', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
       for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) {
         const over = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 12 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 12;
         assert.ok(!over, `${a.id} and ${c.id} overlap on the title at ${width}x${height}`);
       }
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
+      assert.equal((await page.textContent('.hint-line'))!.replace(/\s+/g, ' ').trim(), "Pick a gate. Don't pick mine!", 'the first wall does not say the rule');
       await check('play', ['#points', '.score', '#clock-block', '.hint', '#prompt', '#lanes']);
       // The biggest scores at the end of a run. Measure the letters, not the box around them.
       const wide = await page.evaluate(() => {
@@ -653,6 +693,27 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           return { text, left, right };
         });
       });
+      // The end screen with everything on it at once: a challenge, a long score, the longest habit and "first today".
+      const end = await page.evaluate(() => {
+        const $ = (id: string) => document.getElementById(id)!;
+        document.body.dataset.screen = 'end';
+        $('end-result').hidden = $('end-first').hidden = false;
+        $('end-result').textContent = 'You beat KAI by 104,250!';
+        $('end-points').textContent = '1,144,500'; $('end-points').classList.add('long');
+        $('end-best').textContent = 'New best! 104,250 better'; $('end-best').classList.add('new'); $('end-best').style.animation = 'none';
+        $('end-habit').textContent = 'I know you now. You moved one gate along, left to middle to right, 14 of 28 times.';
+        $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest streak|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd>${row.split('|')[1]}</dd></div>`).join('');
+        return ['end-habit', 'end-result', 'end-points', 'end-best', 'end-facts', 'end-again', 'end-sign'].map((id) => {
+          const range = document.createRange();
+          range.selectNodeContents($(id));
+          const box = id === 'end-points' ? range.getBoundingClientRect() : $(id).getBoundingClientRect();
+          return { id, left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+        });
+      });
+      for (const [i, a] of end.entries()) {
+        assert.ok(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= height, `#${a.id} is cut off on the end screen at ${width}x${height}: ${JSON.stringify(a)}`);
+        for (const c of end.slice(i + 1)) assert.ok(Math.min(a.right, c.right) - Math.max(a.left, c.left) <= 2 || Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) <= 2, `#${a.id} and #${c.id} overlap on the end screen at ${width}x${height}: ${JSON.stringify([a, c])}`);
+      }
       for (const { text, left, right } of wide) assert.ok(left >= 4 && right <= width - 4, `${text} is cut off at the end of a run at ${width}x${height}: ${left} to ${right}`);
     }));
     return sizes.map((s) => s.join('x')).join(', ');
@@ -688,7 +749,7 @@ async function check(name: string): Promise<void> {
 // The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-const long = names.filter((n) => /^a (full run|player who|title demo)|^(early, shut|score, clock)/.test(n));
+const long = names.filter((n) => /^a (full run|player who|title demo)|^(early, shut|score, clock|the end of)/.test(n));
 await Promise.all([
   ...long.map(check),
   (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),

@@ -31,11 +31,11 @@ The link holds the run itself, not a score. The game replays the run to work out
 
 | Need | How it works | Check it |
 |---|---|---|
-| Start, play, clear ending | Title, 60 seconds of walls, three letters, scouting report | `npm run check:browser` plays a full run |
+| Start, play, clear ending | Title, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
 | Under 3 minutes | The clock is 60 seconds, and a grab takes 3 of them away. It never adds time | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (7.7 MB after 10 runs, 8.1 MB after 120) | `npm run check:soak` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (8.7 MB after 10 runs, 9.0 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |

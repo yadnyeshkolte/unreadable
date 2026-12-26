@@ -28,7 +28,7 @@ export class Runner {
   private head = new THREE.Group();
   private legs: Limb[];
   private arms: Limb[];
-  private shirt: THREE.CanvasTexture;
+  private readonly shirt: THREE.CanvasTexture;
   private shown = '';
   private streak = 0;
   private length = 1;
