@@ -617,5 +617,9 @@ Object.assign(window, { unreadable: {
   get rounds() { return play?.run.rounds.length ?? finished?.rounds.length ?? 0; },
   get hand() { return stage.handOnScreen; },
   get face() { return stage.faceOnScreen; },
+  get bigStrokes() { return stage.bigStrokes; },
   get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); },
 } });
+
+// Lets the photo script hold any moment still. Not in the built game.
+if (import.meta.env.DEV) Object.assign(window, { stage });

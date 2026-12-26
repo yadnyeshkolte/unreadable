@@ -80,6 +80,7 @@ interface HarnessApi {
   points: number;
   clock: number;
   screen: string;
+  bigStrokes: number;
   hand: { x: number; y: number; width: number; height: number } | null;
   gates: { x: number; y: number; size: number }[][];
 }
@@ -601,6 +602,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           else {
             opened ||= performance.now();
             if (api.hand) early.push('a hand');
+            if (api.bigStrokes) early.push(`${api.bigStrokes} big drawings`);
             const box = number.getBoundingClientRect();
             if (performance.now() - opened > 200 && Number(getComputedStyle(number).opacity) > 0.1) early.push(`the points number at ${Math.round(box.x)}, ${Math.round(box.y)}`);
           }

@@ -7,6 +7,7 @@ import { canvasTexture, css, outline, paint, part, press } from './ink.ts';
 import { C } from './palette.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
+import { Strokes } from './strokes.ts';
 import { END, World } from './world.ts';
 
 /** Distance between two walls. */
@@ -19,7 +20,6 @@ const WALL_H = 5;
 const VISIBLE = 4;
 const FUSE = 11.6;
 const BITS = 220;
-const PUFFS = 26;
 /** The way out while the hand is out. Nothing else in the game is green. */
 const GREEN = 0x3dff7c;
 const GREEN_LIGHT = 0xd2ffdf;
@@ -118,7 +118,6 @@ interface WallSet {
 interface GateParts { papers: THREE.Material[]; torn: THREE.Material; open: THREE.Material[]; frame: THREE.Material; strip: THREE.Material; shut: THREE.Material; dark: THREE.Material }
 
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; life: number; size: number; fall: number }
-interface Puff { p: THREE.Vector3; life: number; size: number }
 
 const outCubic = (t: number) => 1 - (1 - Math.min(1, t)) ** 3;
 const backOut = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
@@ -159,10 +158,9 @@ export class Stage {
   private bits: Bit[] = [];
   private readonly bitMesh: THREE.InstancedMesh;
   private nextBit = 0;
-  private puffs: Puff[] = [];
-  private readonly puffMesh: THREE.InstancedMesh;
-  private nextPuff = 0;
-  private puffWait = 0;
+  private strokes = new Strokes();
+  private step = 0;
+  private stepWait = 0;
   private readonly rush: { uAmount: { value: number }; uInk: { value: THREE.Color }; uTime: { value: number }; uSize: { value: THREE.Vector2 } };
   private readonly rushMesh: THREE.Mesh;
   private bang = new THREE.Group();
@@ -305,15 +303,6 @@ export class Stage {
       this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), spin: new THREE.Vector3(), turn: new THREE.Euler(), life: 0, size: 0, fall: 15 });
       this.bitMesh.setColorAt(i, new THREE.Color(C.paper));
     }
-    const puff = new THREE.SphereGeometry(0.5, 12, 9);
-    this.puffMesh = new THREE.InstancedMesh(puff, paint(0xf2ecff, 0xa9a0dc), PUFFS);
-    this.puffMesh.frustumCulled = false;
-    const puffLine = new THREE.InstancedMesh(puff, new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.BackSide }), PUFFS);
-    puffLine.frustumCulled = false;
-    puffLine.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 16), 16);
-    this.puffMesh.add(puffLine);
-    for (let i = 0; i < PUFFS; i++) this.puffs.push({ p: new THREE.Vector3(), life: 0, size: 0 });
-
     // Ink speed lines around the edge of the picture. The middle, where the gates are, stays clear.
     this.rush = { uAmount: { value: 0 }, uInk: { value: new THREE.Color(C.paper) }, uTime: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) } };
     this.rushMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -350,7 +339,7 @@ export class Stage {
       this.bang.add(m);
     });
     this.bang.visible = false;
-    this.scene.add(this.bang, this.bitMesh, this.puffMesh, this.rushMesh);
+    this.scene.add(this.bang, this.bitMesh, this.strokes.mesh, this.rushMesh);
     this.resize();
   }
 
@@ -365,7 +354,7 @@ export class Stage {
     this.shade.opacity = this.loom = this.sunk = this.impact = this.slashFor = 0;
     this.slow = this.frozen = this.ended = false;
     for (const b of this.bits) b.life = 0;
-    for (const p of this.puffs) p.life = 0;
+    this.strokes.clear(true);
     this.sets.forEach((s, i) => this.dress(s, i));
     this.world.mood(0, true);
     this.world.heat = 0.15;
@@ -377,6 +366,7 @@ export class Stage {
   warm(): void {
     const extras = (on: boolean) => {
       for (const o of [this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
+      if (on) this.strokes.add('smoke', 0, 2, -5, { main: C.paper, size: 1 });
       for (const set of this.sets) for (const o of [...set.torn, ...set.green, ...set.shutters, set.coin, set.bigCoin, set.fuse]) o.visible = on;
     };
     extras(true);
@@ -390,12 +380,14 @@ export class Stage {
     this.aimCamera(0, 0, 0);
     this.renderer.render(this.scene, this.camera);
     extras(false);
+    this.strokes.clear(true);
   }
 
   /** The giant hears what the player hears: how sure, and which habit. Never which gate. */
   think(hint: Hint, last: Outcome | null): void {
     // Nothing of the last wall's hand may be in sight while the next gates are open.
     this.release();
+    this.strokes.clear();
     this.giant.think(hint, last);
   }
 
@@ -450,6 +442,7 @@ export class Stage {
     if (!set) return;
     set.coin.visible = set.bigCoin.visible = false;
     this.tear(set, gate, 18, 12);
+    if (!this.calm) this.strokes.add('smoke', LANES[gate], PALM, this.zOf(index) + 0.35, { main: C.paper, second: 0xb9b0e6, size: 4.4, speed: 18, big: true });
     // Scraps from the last wall must not hang in front of the way out.
     for (const b of this.bits) if (b.p.z > this.zOf(index) + 1) b.life = Math.min(b.life, 0.02);
     if (way !== null) {
@@ -493,6 +486,11 @@ export class Stage {
       this.slash.scale.x = LANES[this.strikeWay] - this.lane;
     }
     this.spray(this.lane, 2.3, -0.4, Math.round(16 + big * 54), [0x5dff8f, C.coin, C.paper, C.marker], 12 + big * 9);
+    if (this.calm) return;
+    const side = Math.sign((this.strikeWay === null ? 0 : LANES[this.strikeWay]) - this.lane) || 1;
+    this.strokes.add('sweep', this.lane + side * 1.5, 1.9, -0.5, { main: GREEN, second: C.paper, size: 5.4 + big * 1.6, turn: side * -0.25, speed: 16, big: true });
+    this.strokes.add('burst', this.palm.x, PALM, this.distance - this.palm.z + 0.6, { main: C.coin, second: C.paper, size: 6.5 + big * 3, turn: this.clock * 7, big: true });
+    this.strokes.add('wings', this.lane, 2.2, -0.5, { main: C.paper, second: 0x9fd8ff, size: 4.6 + big * 1.4, speed: 11, big: true, follow: true });
   }
 
   /** 0 to 1 through the roll: the hand closes on nothing, then goes back the way it came. */
@@ -516,6 +514,8 @@ export class Stage {
     this.giant.react('caught');
     this.spray(this.lane, 2.2, -0.3, 30, [C.marker, C.coin, C.paper], 15);
     this.bangFor = 0.42;
+    if (this.calm) return;
+    for (const [x, turn] of [[-2.6, 0.7], [2.6, -0.7], [-1.7, 2.3], [1.8, -2.2]] as const) this.strokes.add('bolt', this.lane + x, 2.6 + Math.abs(x) * 0.2, -0.9, { main: C.coin, size: 2.7, turn, speed: 14, big: true });
   }
 
   /** 0 to 1 through the throw: a flick upwards, then the hand lets go and goes back through its gate. */
@@ -549,6 +549,7 @@ export class Stage {
     this.kick = Math.max(this.kick, coin === 'big' ? 1 : 0.7);
     if (!set) return;
     this.tear(set, gate, 34);
+    if (!this.calm) this.strokes.add('burst', LANES[gate], 2.1, -0.9, { main: GATE_COLORS[gate]!, second: C.coin, size: 5.6, turn: gate * 2 + index, speed: 15, big: true });
     if (coin !== 'none') {
       set.coin.visible = set.bigCoin.visible = false;
       this.spray(LANES[gate], 2.4, -1, coin === 'big' ? 60 : 20, [C.coin, C.coinShade, C.paper], 12);
@@ -697,6 +698,7 @@ export class Stage {
     this.world.update(slowed, this.distance, this.calm);
 
     const lean = this.calm ? 0 : Math.max(-1, Math.min(1, (this.lane - this.lastLane) / Math.max(real, 0.001) / 14));
+    const was = this.lastLane;
     this.lastLane = this.lane;
     this.runner.root.position.x = this.lane;
     this.runner.pose(this.distance, this.flip, this.leap, this.strikeAt < 0 ? lean : 0, this.roll, this.lift, this.held ? this.clock : 0);
@@ -712,7 +714,8 @@ export class Stage {
       this.bang.position.set(this.lane, 2.5 + this.lift, -1.7);
     }
     this.moveBits(slowed);
-    this.movePuffs(slowed);
+    this.kickUp(slowed);
+    this.strokes.update(real, this.lane - was, this.calm);
     this.aimCamera(real, slowed, lean);
     this.renderer.render(this.scene, this.camera);
   }
@@ -761,6 +764,11 @@ export class Stage {
     this.shade.opacity += ((this.dark ? 0.84 : 0) - this.shade.opacity) * Math.min(1, dt * (this.dark ? 26 : 12));
     this.shadeMesh.visible = this.shade.opacity > 0.02;
     this.shadeMesh.position.set(0, 0, this.zOf(this.darkAt) - 1.9);
+  }
+
+  /** Large drawings on screen. There must be none while a gate can be chosen. */
+  get bigStrokes(): number {
+    return this.strokes.big;
   }
 
   /** Numbers for the soak check. */
@@ -1011,34 +1019,17 @@ export class Stage {
     this.bitMesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Little clouds kicked up by the runner's heels. */
-  private movePuffs(dt: number): void {
-    const line = this.puffMesh.children[0] as THREE.InstancedMesh;
-    this.puffWait -= dt;
-    if (this.puffWait <= 0 && this.flip === 0 && this.leap < 0.2) {
-      const p = this.puffs[this.nextPuff]!;
-      this.puffWait = 0.085;
-      p.p.set(this.lane + (this.nextPuff % 2 ? 0.28 : -0.28), 0.18, 0.7);
-      p.life = 1;
-      p.size = 0.3 + Math.random() * 0.3;
-      this.nextPuff = (this.nextPuff + 1) % PUFFS;
-    }
-    this.puffs.forEach((p, i) => {
-      if (p.life > 0) {
-        p.life -= dt * 2.4;
-        p.p.z += dt * 7;
-        p.p.y += dt * 0.8;
-      }
-      const size = p.life > 0 ? p.size * Math.sin(Math.min(1, p.life * 1.15) * Math.PI * 0.9 + 0.25) : 0;
-      this.scratch.position.copy(p.p);
-      this.scratch.scale.setScalar(Math.max(0, size));
-      this.scratch.updateMatrix();
-      this.puffMesh.setMatrixAt(i, this.scratch.matrix);
-      this.scratch.scale.setScalar(size > 0.02 ? size + 0.09 : 0);
-      this.scratch.updateMatrix();
-      line.setMatrixAt(i, this.scratch.matrix);
+  /** Drawn smoke from the runner's heels, and quick marks behind a runner on a streak. */
+  private kickUp(dt: number): void {
+    this.stepWait -= dt;
+    if (this.stepWait > 0 || this.flip > 0 || this.leap > 0.2 || this.lift > 0.1 || this.held) return;
+    this.step++;
+    this.stepWait = this.calm ? 0.4 : 0.15;
+    const side = this.step % 2 ? 0.34 : -0.34, hot = this.streak >= 6;
+    this.strokes.add('smoke', this.lane + side, 0.34, 0.75, {
+      main: hot ? C.coin : 0xf6f0ff, second: hot ? 0xff7d3c : 0xa9a0dc, size: 0.95 + Math.random() * 0.4 + Math.min(8, this.streak) * 0.05,
+      turn: Math.random() * 6, speed: 15, v: this.calm ? [0, 0, 0] : [side * 1.2, 0.5, 6.5],
     });
-    this.scratch.scale.setScalar(1);
-    this.puffMesh.instanceMatrix.needsUpdate = line.instanceMatrix.needsUpdate = true;
+    if (hot && !this.calm && this.step % 3 === 0) this.strokes.add('dash', this.lane - side * 3.2, 0.9, 1, { main: C.paper, second: C.coin, size: 1.5, speed: 18, v: [0, 0, 5] });
   }
 }
