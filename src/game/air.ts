@@ -59,9 +59,9 @@ export const HOURS: readonly Hour[] = [
   // Golden hour: warm light, blue shade.
   { sun: 0xffc27a, sunPower: 7.4, high: 0x2f6fd0, highPower: 0.8, low: 0xffd0a0, lowPower: 0.78, glow: 0xffa040, glowPower: 1.25, sky: 0x6c88f0, skyPower: 1.0, bounce: 0xd08a5c, bouncePower: 0.2, thick: 0.0034, lamp: 0.25, tint: 0xfff4e6, rim: 0xffd48a, haze: 0xe8bfa0, fire: 0 },
   // The sun is going: pink light, violet shade.
-  { sun: 0xffa070, sunPower: 5.6, high: 0x3438a4, highPower: 0.55, low: 0xff9c98, lowPower: 0.7, glow: 0xff6a48, glowPower: 1.2, sky: 0x6072f0, skyPower: 1.0, bounce: 0xa8558e, bouncePower: 0.2, thick: 0.004, lamp: 0.6, tint: 0xffeaf0, rim: 0xffb08a, haze: 0xc87a9a, fire: 0.25 },
+  { sun: 0xffb088, sunPower: 5.2, high: 0x3438a4, highPower: 0.55, low: 0xff9c98, lowPower: 0.7, glow: 0xff6a48, glowPower: 1.2, sky: 0x6072f0, skyPower: 1.0, bounce: 0x8a60a8, bouncePower: 0.2, thick: 0.004, lamp: 0.6, tint: 0xffeaf0, rim: 0xffb08a, haze: 0xc87a9a, fire: 0.25 },
   // Blue hour, with the last fire along the horizon.
-  { sun: 0xff8f50, sunPower: 3.2, high: 0x0a1c5c, highPower: 0.5, low: 0x5c4aa8, lowPower: 0.42, glow: 0xff6224, glowPower: 0.85, sky: 0x3a62e0, skyPower: 0.85, bounce: 0xc05a30, bouncePower: 0.24, thick: 0.0044, lamp: 1, tint: 0xf0e6ff, rim: 0xff9a50, haze: 0x5a3a86, fire: 1 },
+  { sun: 0xffb078, sunPower: 2.3, high: 0x0a1f6a, highPower: 0.55, low: 0x4a52b8, lowPower: 0.46, glow: 0xff7a30, glowPower: 0.62, sky: 0x4a78f0, skyPower: 1.15, bounce: 0x7a5a9a, bouncePower: 0.2, thick: 0.0044, lamp: 1, tint: 0xf0e6ff, rim: 0xff9a50, haze: 0x5a3a86, fire: 1 },
 ];
 
 const a = new THREE.Color(), b = new THREE.Color();
