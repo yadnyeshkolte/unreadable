@@ -35,6 +35,7 @@ const HORNS = 2.05;
 /** Size and height of the giant during a run. */
 const GIANT = 7.9;
 const GIANT_AT = 18.1;
+const MOST_PIXELS = 3_700_000;
 /** Walls spring up out of the court this far away. */
 const RISE = 60;
 
@@ -477,11 +478,12 @@ export class Stage {
       this.slash.position.x = this.lane;
       this.slash.scale.x = LANES[this.strikeWay] - this.lane;
     }
-    this.spray(this.lane, 2.3, -0.4, Math.round(16 + big * 54), [0x5dff8f, C.coin, C.paper, C.marker], 12 + big * 9);
-    if (this.calm) return;
     const side = Math.sign((this.strikeWay === null ? 0 : LANES[this.strikeWay]) - this.lane) || 1;
+    // The mess stays with the hand, on the far side: this moment belongs to the ninja.
+    this.spray(this.palm.x - side * 0.9, 2.5, this.distance - this.palm.z - 0.6, Math.round(8 + big * 30), [0x5dff8f, C.coin, C.paper], 11 + big * 8);
+    if (this.calm) return;
     this.strokes.add('sweep', this.lane + side * 1.5, 1.9, -0.5, { main: GREEN, second: C.paper, size: 5.4 + big * 1.6, turn: side * -0.25, speed: 16, big: true });
-    this.strokes.add('burst', this.palm.x, PALM, this.distance - this.palm.z + 0.6, { main: C.coin, second: C.paper, size: 6.5 + big * 3, turn: this.clock * 7, big: true });
+    this.strokes.add('burst', this.palm.x - side * 0.5, PALM, this.distance - this.palm.z - 0.8, { main: C.coin, second: C.paper, size: 5.4 + big * 2.2, turn: this.clock * 7, big: true });
     this.strokes.add('wings', this.lane, 2.2, -0.5, { main: C.paper, second: 0x9fd8ff, size: 4.6 + big * 1.4, speed: 11, big: true, follow: true });
   }
 
@@ -613,7 +615,9 @@ export class Stage {
     const el = this.renderer.domElement;
     this.width = el.clientWidth || 1;
     this.height = el.clientHeight || 1;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.sharp));
+    // A dense screen can ask for four times the pixels. Start where a laptop's own graphics can follow.
+    const enough = Math.max(0.8, Math.sqrt(MOST_PIXELS / (this.width * this.height)));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.sharp, enough));
     this.renderer.setSize(this.width, this.height, false);
     const aspect = this.width / this.height;
     // Tall phones need a wider lens, or the outer gates fall off the sides.
@@ -809,7 +813,7 @@ export class Stage {
   private watchSpeed(dt: number): void {
     this.frames++;
     this.lag += (dt - this.lag) * 0.02;
-    if (this.frames > 240 && this.lag > 0.0185 && this.renderer.getPixelRatio() > 0.7) {
+    if (this.frames > 120 && this.lag > 0.0185 && this.renderer.getPixelRatio() > 0.7) {
       this.sharp = this.renderer.getPixelRatio() * 0.85;
       this.frames = 0;
       this.lag = 0.0166;

@@ -66,12 +66,12 @@ const DRAW: Record<Stroke, (g: G, t: number) => void> = {
   },
   // Strokes flying out from one point.
   burst: (g, t) => {
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 12; i++) {
       seed = 31 + i * 7; roll();
-      const a = (i / 15) * Math.PI * 2 + wide(0.13), far = 78 + roll() * 40, from = 20 + out(t * 1.25) * far * 0.92, to = 34 + out(t * 2.4) * far, fat = (i % 3 ? 7 : 12) * (1 - t * 0.55);
+      const a = (i / 12) * Math.PI * 2 + wide(0.13), far = 78 + roll() * 40, from = 20 + out(t * 1.25) * far * 0.92, to = 34 + out(t * 2.4) * far, fat = (i % 3 ? 4 : 7) * (1 - t * 0.55);
       if (to - from < 5) continue;
       seed = 500 + i + Math.floor(t * 8) * 17;
-      flick(g, [Math.cos(a) * from, Math.sin(a) * from], [Math.cos(a) * to, Math.sin(a) * to], fat, wide(5), i % 3 === 0 ? MAIN : i % 3 === 1 ? LIGHT : SECOND, 6);
+      flick(g, [Math.cos(a) * from, Math.sin(a) * from], [Math.cos(a) * to, Math.sin(a) * to], fat, wide(5), i % 3 === 0 ? MAIN : i % 3 === 1 ? LIGHT : SECOND, 2.5);
     }
     if (t < 0.3) { seed = 9; const n = 18, r = 44 + t * 90; blot(g, Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, k = r * (i % 2 ? 0.62 : 1.08 + roll() * 0.2); return [Math.cos(a) * k, Math.sin(a) * k] as Point; }), LIGHT, 7); }
   },

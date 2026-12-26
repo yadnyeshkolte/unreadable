@@ -33,6 +33,8 @@ Scan the QR code after a run and your report opens on your phone. **Send to a fr
 
 The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account, no server and no score in the link to edit.
 
+![The crowd screen on a second monitor: the giant's thoughts, the gates and today's best](docs/images/crowd.jpg)
+
 ## What a booth needs
 
 | Need | How it works | Check it |
@@ -95,13 +97,13 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 | **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
 | **Junie** again | Wrote **the dodge**: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
 | **JetBrains Air**, inside WebStorm | Where Junie was given the work, step by step, with each result played and tested before the next step |
-| **WebStorm** | Where the project is run, reviewed and committed. Its `.idea` folder is in this repository |
+| **WebStorm** | Where the project is run, reviewed and committed. Its code inspections were run on the new drawing files and led to two small fixes in `matter.ts`. Its `.idea` folder is in this repository |
 
 Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds, and the look of the castle and its characters were not made with Junie.
 
 ## How it is drawn
 
-Drawn characters run through a world with real light. There is not one image or model file: the browser makes everything in about two seconds while the game loads.
+Drawn characters run through a world with real light. There is not one image or model file: the browser makes everything while the game loads, in about two seconds on a laptop.
 
 | | |
 |---|---|
