@@ -139,7 +139,7 @@ export class Stage {
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(50, 1, 0.1, 220);
+  private camera = new THREE.PerspectiveCamera(50, 1, 0.3, 760);
   private world = new World();
   private runner = new Runner();
   private hand = new Hand();
@@ -728,7 +728,8 @@ export class Stage {
       // In the fist the runner sits against the palm.
       if (this.held) this.palm.set(this.lane, this.runner.middle * 0.88 + 0.1, this.distance + 0.75);
       h.position.set(this.palm.x, this.palm.y, this.distance - this.palm.z);
-      h.scale.setScalar(1 + (this.held ? 1 : this.near) * 0.4);
+      // It swells only a little on the way in: any bigger and it hides the arrow of the green gate.
+      h.scale.setScalar(this.held ? 1.4 : 1 + this.near * 0.2);
       // The sleeve always runs back through the gate the hand came out of.
       this.point.set(gate, PALM, Math.min(wall, h.position.z - 1.5));
       h.lookAt(this.point.sub(h.position).negate().add(h.position));

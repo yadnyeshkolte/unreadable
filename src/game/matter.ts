@@ -158,7 +158,9 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);`}
         ${o.gloss || o.metal ? `
         vec3 mirror = reflect(normalize(vAt - uEye), world); mirror.y = abs(mirror.y);
-        light += skyAt(mirror) * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);` : ''}
+        vec3 above = skyAt(mirror);
+        ${o.metal ? '// Blue sky in yellow brass would look green, and green only ever means the way out.\n        above = dot(above, vec3(0.3333)) * vec3(1.15, 0.95, 0.85);' : ''}
+        light += above * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);` : ''}
         outgoingLight = film(veil(light, vAt));
         #include <opaque_fragment>`);
   };

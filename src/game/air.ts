@@ -32,8 +32,8 @@ uniform vec3 uSun, uSunColor, uHigh, uLow, uGlow, uSkyLight, uBounce, uEye;
 uniform float uThick, uLamp, uTime, uAlong;
 vec3 skyAt(vec3 d) {
   float s = max(dot(d, uSun), 0.0), s4 = s * s * s * s, s16 = s4 * s4 * s4 * s4;
-  vec3 c = mix(uLow, uHigh, sqrt(clamp(d.y * 1.7, 0.0, 1.0)));
-  return c + uGlow * (s4 * 0.3 + s16 * 0.5 + s16 * s16 * s4 * 0.8);
+  vec3 c = mix(uLow, uHigh, sqrt(clamp(d.y * 2.4, 0.0, 1.0)));
+  return c + uGlow * (s4 * 0.2 + s16 * 0.5 + s16 * s16 * s4 * 0.8);
 }
 /** Aerial perspective: distance hides things in sky-coloured air, thickest near the ground and brightest towards the sun. */
 vec3 veil(vec3 c, vec3 at) {
@@ -57,7 +57,7 @@ export interface Hour {
 
 export const HOURS: readonly Hour[] = [
   // Golden hour: warm light, blue shade.
-  { sun: 0xffc27a, sunPower: 7.4, high: 0x3a72c8, highPower: 0.72, low: 0xffd0a0, lowPower: 0.78, glow: 0xffa040, glowPower: 1.25, sky: 0x6c88f0, skyPower: 1.0, bounce: 0xd08a5c, bouncePower: 0.2, thick: 0.0034, lamp: 0.25, tint: 0xfff4e6, rim: 0xffd48a, haze: 0xe8bfa0, fire: 0 },
+  { sun: 0xffc27a, sunPower: 7.4, high: 0x2f6fd0, highPower: 0.8, low: 0xffd0a0, lowPower: 0.78, glow: 0xffa040, glowPower: 1.25, sky: 0x6c88f0, skyPower: 1.0, bounce: 0xd08a5c, bouncePower: 0.2, thick: 0.0034, lamp: 0.25, tint: 0xfff4e6, rim: 0xffd48a, haze: 0xe8bfa0, fire: 0 },
   // The sun is going: pink light, violet shade.
   { sun: 0xffa070, sunPower: 5.6, high: 0x3438a4, highPower: 0.55, low: 0xff9c98, lowPower: 0.7, glow: 0xff6a48, glowPower: 1.2, sky: 0x6072f0, skyPower: 1.0, bounce: 0xa8558e, bouncePower: 0.2, thick: 0.004, lamp: 0.6, tint: 0xffeaf0, rim: 0xffb08a, haze: 0xc87a9a, fire: 0.25 },
   // Blue hour, with the last fire along the horizon.

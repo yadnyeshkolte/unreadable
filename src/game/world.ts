@@ -328,7 +328,7 @@ export class World {
     // Nearest first: what stands in front is already there, so the hidden parts cost nothing.
     land.renderOrder = 8;
     this.root.add(land);
-    const parts = [keep(-47, END - 74, 3.9, 5), keep(-76, END - 92, 2.5, 3), keep(50, END - 66, 3.2, 4), keep(78, END - 84, 2.7, 3), keep(-24, END - 104, 2.3, 3), keep(27, END - 104, 2.1, 2)], skins = getSkins();
+    const parts = [keep(-47, END - 74, 3.9, 5), keep(-76, END - 92, 2.5, 3), keep(69, END - 66, 3.3, 4), keep(100, END - 90, 2.7, 3), keep(-24, END - 104, 2.3, 3), keep(30, END - 104, 1.8, 2)], skins = getSkins();
     const stand = (key: keyof (typeof parts)[number], m: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(parts.map((p) => p[key])), m); mesh.position.y = 5; mesh.renderOrder = 7; mesh.frustumCulled = false; this.root.add(mesh); };
     stand('stone', matter(skins.stone, { tint: 0xc8bcc6, scale: [0.12, 0.12], far: true, baked: true }));
     stand('plaster', matter(skins.plaster, { tint: 0xfff2e6, scale: [0.1, 0.1], far: true, baked: true, side: THREE.DoubleSide }));
