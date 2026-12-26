@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { AIR, air } from './air.ts';
+
+/** A small seeded generator, so every load makes the same world. */
+export function dice(seed: number): () => number {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+/** Layered noise that repeats exactly after one tile, in the range 0 to 1. */
+export function noiseTile(size: number, cells: number, layers: number, seed: number): Float32Array {
+  const out = new Float32Array(size * size), roll = dice(seed);
+  let gain = 0.5, total = 0;
+  for (let l = 0; l < layers; l++, gain *= 0.5) {
+    const n = cells << l, grid = Float32Array.from({ length: n * n }, roll);
+    total += gain;
+    for (let y = 0; y < size; y++) {
+      const fy = (y / size) * n, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty), r0 = (y0 % n) * n, r1 = ((y0 + 1) % n) * n;
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * n, x0 = Math.floor(fx), tx = fx - x0, sx = tx * tx * (3 - 2 * tx), c0 = x0 % n, c1 = (x0 + 1) % n;
+        const top = grid[r0 + c0]! + (grid[r0 + c1]! - grid[r0 + c0]!) * sx, low = grid[r1 + c0]! + (grid[r1 + c1]! - grid[r1 + c0]!) * sx;
+        out[y * size + x]! += (top + (low - top) * sy) * gain;
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i]! /= total;
+  return out;
+}
+
+/** What one point of a surface is made of. Colour channels and the rest run 0 to 1. */
+export interface Grit { r: number; g: number; b: number; rough: number; /** Height, for bumps. */ high: number; /** How open to the sky: 0 in a crack. */ open: number }
+export interface Skin { color: THREE.DataTexture; form: THREE.DataTexture }
+
+function texture(data: Uint8Array, size: number, srgb: boolean): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Bakes a surface: colour with its own shading of cracks, and a second picture with slopes and roughness. */
+export function bake(size: number, bump: number, at: (x: number, y: number, into: Grit) => void): Skin {
+  const color = new Uint8Array(size * size * 4), form = new Uint8Array(size * size * 4), high = new Float32Array(size * size);
+  const g: Grit = { r: 0, g: 0, b: 0, rough: 1, high: 0, open: 1 };
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    g.open = 1;
+    at(x, y, g);
+    high[i] = g.high;
+    color[i * 4] = Math.max(0, Math.min(255, g.r * 255)); color[i * 4 + 1] = Math.max(0, Math.min(255, g.g * 255)); color[i * 4 + 2] = Math.max(0, Math.min(255, g.b * 255));
+    color[i * 4 + 3] = Math.max(0, Math.min(255, g.open * 255));
+    form[i * 4 + 2] = Math.max(10, Math.min(255, g.rough * 255));
+    form[i * 4 + 3] = 255;
+  }
+  const h = (x: number, y: number) => high[((y + size) % size) * size + ((x + size) % size)]!;
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    form[i * 4] = Math.max(0, Math.min(255, 127.5 - (h(x + 1, y) - h(x - 1, y)) * bump * 127.5));
+    form[i * 4 + 1] = Math.max(0, Math.min(255, 127.5 - (h(x, y + 1) - h(x, y - 1)) * bump * 127.5));
+  }
+  return { color: texture(color, size, true), form: texture(form, size, false) };
+}
+
+export interface MatterOptions {
+  tint?: number;
+  /** Tiles of the skin per unit of UV. */
+  scale?: [number, number];
+  bump?: number;
+  /** Multiplies roughness: below 1 is polished. */
+  rough?: number;
+  metal?: number;
+  /** The skin slides along V or U with the walkway: units of UV per world unit. */
+  slide?: [number, number];
+  /** Mirrors the sky at a flat angle. Only worth its cost on polished things. */
+  gloss?: boolean;
+  /** Too far away for its bumps or shine to be seen. */
+  far?: boolean;
+  /** Leaf shadows dance on it. */
+  dapple?: boolean;
+  /** The geometry carries its own baked light: how open each corner is to the sky. */
+  baked?: boolean;
+  side?: THREE.Side;
+}
+
+/** Leaf shadows, drawn once and moved by the wind. */
+let leafShade: THREE.DataTexture | undefined;
+function leaves(): THREE.DataTexture {
+  if (leafShade) return leafShade;
+  const n = noiseTile(128, 5, 3, 77), data = new Uint8Array(128 * 128 * 4);
+  for (let i = 0; i < n.length; i++) data.fill(Math.max(0, Math.min(255, (n[i]! - 0.4) * 5 * 255)), i * 4, i * 4 + 4);
+  return (leafShade = texture(data, 128, false));
+}
+
+/**
+ * A physically based surface: sunlight with real shadows, light from the sky above and the warm ground below,
+ * a sharp highlight and a sky reflection that both grow at a flat angle (Fresnel), and air in front of it all.
+ */
+export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: o.side ?? THREE.FrontSide, vertexColors: !!o.baked });
+  const own = {
+    uColor: { value: skin.color }, uForm: { value: skin.form }, uTint: { value: new THREE.Color(o.tint ?? 0xffffff) },
+    uScale: { value: new THREE.Vector4(...(o.scale ?? [1, 1]), ...(o.slide ?? [0, 0])) },
+    uGrain: { value: new THREE.Vector3(o.bump ?? 1, o.rough ?? 1, o.metal ?? 0) },
+    ...(o.dapple ? { uLeaves: { value: leaves() } } : {}),
+  };
+  m.userData.tint = own.uTint.value;
+  m.fog = false;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, air, own);
+    s.vertexShader = s.vertexShader
+      .replace('void main() {', 'uniform vec4 uScale; uniform float uAlong; varying vec2 vSkin; varying vec3 vAt;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 placed = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          placed = instanceMatrix * placed;
+        #endif
+        vAt = (modelMatrix * placed).xyz;
+        vSkin = uv * uScale.xy + uScale.zw * uAlong;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', `${AIR}
+        uniform sampler2D uColor, uForm; uniform vec3 uTint, uGrain; varying vec2 vSkin; varying vec3 vAt;
+        ${o.dapple ? 'uniform sampler2D uLeaves;' : ''}
+        void main() {`)
+      // Vertex colours carry baked openness, not colour.
+      .replace('#include <color_fragment>', '')
+      .replace('#include <normal_fragment_maps>', o.far ? 'vec4 skin = texture2D(uColor, vSkin);' : `
+        vec4 skin = texture2D(uColor, vSkin); vec3 form = texture2D(uForm, vSkin).rgb;
+        {
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vSkin), uy = dFdy(vSkin);
+          vec3 cy = cross(py, normal), cx = cross(normal, px);
+          vec3 t = cy * ux.x + cx * uy.x, b = cy * ux.y + cx * uy.y;
+          float k = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
+          vec2 slope = (form.rg * 2.0 - 1.0) * uGrain.x;
+          normal = normalize(normal + (t * slope.x + b * slope.y) * k);
+        }`)
+      .replace('#include <opaque_fragment>', `
+        vec3 sunV = directionalLights[0].direction;
+        float nl = max(dot(normal, sunV), 0.0), shade = nl > 0.002 ? clamp(reflectedLight.directDiffuse.g / nl, 0.0, 1.0) : 0.0;
+        ${o.dapple ? 'shade *= mix(1.0, texture2D(uLeaves, vec2(vAt.x + sin(uTime * 0.7) * 0.25, vAt.z - uAlong + sin(uTime * 0.9 + 1.0) * 0.2) * 0.06).r, 0.62);' : ''}
+        float open = skin.a;
+        #ifdef USE_COLOR
+          open *= vColor.r;
+        #endif
+        vec3 body = skin.rgb * uTint;
+        vec3 world = inverseTransformDirection(normal, viewMatrix);
+        // Light from everywhere: cool from the sky, warm from the ground, a wash of glow on the side of the sun.
+        vec3 around = mix(uBounce, uSkyLight, world.y * 0.5 + 0.5) + uGlow * 0.09 * max(dot(world, uSun) * 0.5 + 0.5, 0.0);
+        around += vec3(1.0, 0.45, 0.14) * uLamp * 0.34 * exp(-abs(vAt.y - 3.6) * 0.5);
+        vec3 light = body * (1.0 - uGrain.z) * (uSunColor * nl * shade / 3.14159 + around * open * open);
+        ${o.far ? '' : `
+        vec3 toEye = normalize(vViewPosition), h = normalize(sunV + toEye), f0 = mix(vec3(0.04), body, uGrain.z);
+        float rough = clamp(form.b * uGrain.y, 0.08, 1.0), a2 = rough * rough * rough * rough;
+        float nh = max(dot(normal, h), 0.0), nv = max(dot(normal, toEye), 0.02), d = nh * nh * (a2 - 1.0) + 1.0;
+        float glance = 1.0 - max(dot(h, toEye), 0.0), edge = 1.0 - nv; glance *= glance * glance * glance * glance; edge *= edge * edge * edge * edge;
+        light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);`}
+        ${o.gloss || o.metal ? `
+        vec3 mirror = reflect(normalize(vAt - uEye), world); mirror.y = abs(mirror.y);
+        light += skyAt(mirror) * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);` : ''}
+        outgoingLight = film(veil(light, vAt));
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!(o.gloss || o.metal)}`;
+  return m;
+}
+
+/** Lays skin over any shape by looking at it from its three sides, one unit of UV per world unit. */
+export function wrapped(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = g.index ? g.toNonIndexed() : g;
+  if (!flat.getAttribute('normal')) flat.computeVertexNormals();
+  const p = flat.getAttribute('position'), n = flat.getAttribute('normal'), uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i += 3) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 3; k++) { x += Math.abs(n.getX(i + k)); y += Math.abs(n.getY(i + k)); z += Math.abs(n.getZ(i + k)); }
+    for (let k = i; k < i + 3; k++) {
+      const [u, w] = x >= y && x >= z ? [p.getZ(k), p.getY(k)] : y >= z ? [p.getX(k), p.getZ(k)] : [p.getX(k), p.getY(k)];
+      uv[k * 2] = u; uv[k * 2 + 1] = w;
+    }
+  }
+  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return flat;
+}
+
+/** Bakes how open each corner is to the sky. */
+export function shaded(g: THREE.BufferGeometry, open: (x: number, y: number, z: number, ny: number) => number): THREE.BufferGeometry {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) c.fill(Math.max(0, Math.min(1, open(p.getX(i), p.getY(i), p.getZ(i), n.getY(i)))), i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const step = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let skins: ReturnType<typeof makeSkins> | undefined;
+export const getSkins = () => (skins ??= makeSkins());
+
+/** Every surface in the castle, with the wear and dirt of three hundred years. */
+function makeSkins() {
+  const S = 256, fine = noiseTile(S, 32, 3, 3), soft = noiseTile(S, 4, 4, 5), mid = noiseTile(S, 12, 3, 9);
+  const at = (n: Float32Array, x: number, y: number) => n[(y & 255) * S + (x & 255)]!;
+
+  // Cedar planks worn by feet, running along V. One tile is seven boards.
+  const planks = bake(512, 7, (x, y, g) => {
+    // The grain runs up and back again, so one tile flows into the next.
+    const flow = y < 256 ? y : 511 - y;
+    const wide = 512 / 7, board = Math.floor(x / wide), u = (x / wide) % 1, joint = (board * 397) % 512;
+    const grain = at(fine, Math.floor(x * 1.7 + at(soft, x >> 1, flow >> 2) * 26), Math.floor(flow / 7 + board * 61)), knot = at(mid, x + board * 40, (flow >> 1) + board * 90);
+    const gap = step(0, 0.035, Math.min(u, 1 - u)) * step(0, 5, Math.abs(((y - joint + 768) % 512) - 256) < 251 ? 5 : 256 - Math.abs(((y - joint + 768) % 512) - 256));
+    const tone = 0.62 + ((board * 37) % 10) * 0.025 + (grain - 0.5) * 0.42 - step(0.62, 0.8, knot) * 0.2, worn = at(soft, x >> 1, y >> 1);
+    const nail = Math.min(...[0.2, 0.8].map((k) => Math.hypot((u - k) * wide, ((y - joint - 16 + 1024) % 512)))) < 2.2 ? 0.35 : 1;
+    g.r = 0.66 * tone * nail; g.g = 0.5 * tone * nail; g.b = 0.41 * tone * nail;
+    g.high = gap * 0.8 + grain * 0.12 + (1 - Math.abs(u * 2 - 1) ** 6) * 0.1; g.open = 0.25 + gap * 0.75;
+    g.rough = 0.3 + worn * 0.42 + (1 - gap) * 0.4 - grain * 0.1;
+  });
+
+  // Fitted stones, each cut a little differently, with lichen on top.
+  const roll = dice(21), cells = 7, seeds = Array.from({ length: cells * cells }, () => [roll(), roll(), roll()] as const);
+  const stone = bake(S, 5, (x, y, g) => {
+    const px = (x / S) * cells, py = (y / S) * cells, cx = Math.floor(px), cy = Math.floor(py);
+    let d1 = 9, d2 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const k = ((cy + j + cells) % cells) * cells + ((cx + i + cells) % cells), s = seeds[k]!;
+      const d = Math.abs(cx + i + 0.15 + s[0] * 0.7 - px) ** 1.6 + (Math.abs(cy + j + 0.15 + s[1] * 0.7 - py) * 1.25) ** 1.6;
+      if (d < d1) { d2 = d1; d1 = d; id = k; } else if (d < d2) d2 = d;
+    }
+    const seam = step(0.02, 0.2, d2 - d1), n = at(fine, x, y), s = at(soft, x, y), tone = (0.42 + seeds[id]![2] * 0.24) * (0.7 + n * 0.6) * (0.35 + seam * 0.65), lichen = step(0.58, 0.72, s) * seam;
+    g.r = lerp(tone * 1.02, 0.62, lichen * 0.5); g.g = lerp(tone * 0.96, 0.52, lichen * 0.5); g.b = lerp(tone * 0.92, 0.34, lichen * 0.5);
+    g.high = seam * 0.8 + n * 0.2; g.open = 0.2 + seam * 0.8; g.rough = 0.8 + n * 0.2;
+  });
+
+  // Lime plaster with hair cracks and rain streaks.
+  const plaster = bake(S, 2.4, (x, y, g) => {
+    const n = at(fine, x, y), s = at(soft, x, y), streak = step(0.5, 0.75, at(mid, x * 2, y >> 3)) * 0.18, crack = 1 - step(0, 0.012, Math.abs(at(soft, x + 90, y + 40) - 0.5)) * 1;
+    const tone = 0.86 - s * 0.14 - streak + n * 0.06 - crack * 0.22;
+    g.r = tone; g.g = tone * 0.95; g.b = tone * 0.87; g.high = n * 0.3 + s * 0.4 - crack * 0.5; g.open = 1 - crack * 0.4; g.rough = 0.85 + n * 0.15;
+  });
+
+  // Rows of round clay tiles: U runs across the rows, V down the slope.
+  const tiles = bake(S, 7, (x, y, g) => {
+    const u = (x / S) * 4 % 1, v = (y / S) * 4 % 1, n = at(fine, x, y), s = at(soft, x, y), round = Math.sqrt(Math.max(0, 1 - ((u - 0.5) * 2.7) ** 2)), pan = 0.22 * Math.abs(u < 0.5 ? u : 1 - u);
+    const lip = step(0, 0.1, v), tone = (0.3 + ((Math.floor((x / S) * 4) * 5 + Math.floor((y / S) * 4) * 3) % 7) * 0.02) * (0.7 + n * 0.6), dust = step(0.55, 0.8, s) * 0.3;
+    g.r = lerp(tone * 0.9, 0.55, dust); g.g = lerp(tone * 0.96, 0.47, dust); g.b = lerp(tone * 1.16, 0.42, dust);
+    g.high = Math.max(round, pan) * 0.9 + lip * 0.35 - v * 0.25; g.open = (0.35 + 0.65 * Math.max(round, 0.25)) * (0.55 + 0.45 * lip); g.rough = 0.42 + n * 0.3 + dust * 0.5;
+  });
+
+  // Charred and oiled timber, grain along V.
+  const timber = bake(S, 4, (x, y, g) => {
+    const n = at(fine, x * 2 + Math.floor(at(soft, x, y >> 2) * 30), y >> 4), s = at(mid, x, y), crack = step(0.7, 0.8, at(fine, x, (y >> 5) + 60));
+    const tone = 0.5 + n * 0.55 - crack * 0.32;
+    g.r = tone; g.g = tone * 0.96; g.b = tone * 0.94; g.high = n * 0.6 - crack * 0.6; g.open = 1 - crack * 0.6; g.rough = 0.45 + n * 0.25 + s * 0.2;
+  });
+
+  // Hammered brass, tarnished in the hollows.
+  const brass = bake(128, 3, (x, y, g) => {
+    const s = at(mid, x * 2, y * 2), n = at(fine, x * 2, y * 2), tarnish = step(0.5, 0.75, s);
+    g.r = lerp(1, 0.5, tarnish); g.g = lerp(0.76, 0.38, tarnish); g.b = lerp(0.34, 0.22, tarnish); g.high = s * 0.6; g.rough = 0.26 + tarnish * 0.35 + n * 0.12;
+  });
+  return { planks, stone, plaster, tiles, timber, brass };
+}

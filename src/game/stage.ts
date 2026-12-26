@@ -3,8 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME } from '../engine/config.ts';
 import type { Hint } from '../engine/run.ts';
 import type { Gate, Outcome, Wall } from '../engine/types.ts';
-import { canvasTexture, css, outline, paint, part, press } from './ink.ts';
+import { canvasTexture, css, paint, part, press } from './ink.ts';
 import { C } from './palette.ts';
+import { shaded, wrapped } from './matter.ts';
+import { block, eaves } from './roofs.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
@@ -32,7 +34,7 @@ const LET_GO = 0.3;
 const HORNS = 2.05;
 /** Size and height of the giant during a run. */
 const GIANT = 7.9;
-const GIANT_AT = 17.6;
+const GIANT_AT = 18.1;
 /** Walls spring up out of the court this far away. */
 const RISE = 60;
 
@@ -93,15 +95,6 @@ function tornEdge(): THREE.CanvasTexture {
   });
 }
 
-/** A tiled roof seen from the front: rows of round tile ends and corners that turn up. */
-function roofShape(): THREE.Shape {
-  const w = WALL_W / 2 + 0.55, s = new THREE.Shape();
-  s.moveTo(-w - 0.55, 0.52); s.quadraticCurveTo(-w + 0.5, 0.02, -w + 2, 0); s.lineTo(w - 2, 0); s.quadraticCurveTo(w - 0.5, 0.02, w + 0.55, 0.52);
-  s.lineTo(w - 0.5, 0.74); s.quadraticCurveTo(w - 1.6, 0.86, w - 2.2, 1.02); s.lineTo(-w + 2.2, 1.02); s.quadraticCurveTo(-w + 1.6, 0.86, -w + 0.5, 0.74);
-  s.closePath();
-  return s;
-}
-
 interface WallSet {
   root: THREE.Group;
   sheets: THREE.Mesh[];
@@ -152,7 +145,6 @@ export class Stage {
   private hand = new Hand();
   private giant = new Giant();
   private sets: WallSet[] = [];
-  private roof: THREE.Shape | undefined;
   private kit: THREE.BufferGeometry[] | undefined;
   private walls: readonly Wall[] = [];
   private bits: Bit[] = [];
@@ -391,7 +383,7 @@ export class Stage {
     this.giant.think(hint, last);
   }
 
-  /** Moonrise for the first 20 seconds, the violet hour for the next 20, the castle on fire for the last. */
+  /** Golden hour for the first 20 seconds, the sun going down for the next 20, the castle on fire for the last. */
   light(seconds: number): void {
     this.world.mood(seconds > (GAME.seconds * 2) / 3 ? 0 : seconds > GAME.seconds / 3 ? 1 : 2);
   }
@@ -803,9 +795,7 @@ export class Stage {
     this.giant.root.position.y = GIANT_AT - h * 1.1;
     this.giant.pose(slowed, this.worldClock, this.lane, this.calm);
 
-    this.point.copy(this.giant.root.position).project(this.camera);
-    const r = this.renderer.getPixelRatio();
-    this.world.burstFrom((this.point.x * 0.5 + 0.5) * this.width * r, (this.point.y * 0.5 + 0.5) * this.height * r, this.height * r);
+    this.world.seenFrom(this.camera.position, this.height * this.renderer.getPixelRatio());
 
     const hot = Math.max(0, Math.min(1, (this.streak - 5) / 7)) * 0.42;
     const rush = this.calm ? 0 : Math.max(this.strikeAt >= 0 ? 0 : hot, this.kick * 0.95, dive * 0.6, this.flash * 1.1) * (1 - h);
@@ -862,24 +852,30 @@ export class Stage {
     shape.lineTo(WALL_W / 2, WALL_H);
     shape.lineTo(-WALL_W / 2, WALL_H);
     shape.closePath();
-    const body = part(new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }), this.world.wall.material, 0, 0, -1, 4.5);
-    body.receiveShadow = true;
-    // A beam for the burning cord, then a tiled roof with corners that turn up.
-    const beam = part(new THREE.BoxGeometry(WALL_W + 0.5, 0.55, 1.5), this.world.wall.material, 0, WALL_H + 0.2, -0.5, 4);
-    const roof = part(new THREE.ExtrudeGeometry(this.roof ??= roofShape(), { depth: 1.9, bevelEnabled: false, curveSegments: 10 }), this.world.trim.material, 0, WALL_H + 0.5, -1.45, 4);
-    root.add(body, beam, roof);
-    // Tile ends, posts beside every door and brass caps on their feet, each kind as one mesh.
-    const ribs: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [], posts: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 19; i++) ends.push(new THREE.CylinderGeometry(0.17, 0.17, 0.14, 12).rotateX(Math.PI / 2).translate((i - 9) * 0.56, WALL_H + 0.68, 0.5));
-    for (let i = 0; i < 19; i++) ribs.push(new THREE.CylinderGeometry(0.13, 0.17, 0.78, 10).rotateX(-0.1).translate((i - 9) * 0.56, WALL_H + 1.02, 0.44));
-    ribs.push(new THREE.CapsuleGeometry(0.17, WALL_W - 2.6, 5, 10).rotateZ(Math.PI / 2).translate(0, WALL_H + 1.5, 0.38));
-    for (const x of [-5.95, -4.98, -1.98, -1.52, 1.52, 1.98, 4.98, 5.95]) {
-      posts.push(new THREE.BoxGeometry(0.2, WALL_H - 0.1, 0.2).translate(x, WALL_H / 2, 0.06));
-      caps.push(new THREE.BoxGeometry(0.26, 0.4, 0.26).translate(x, 0.2, 0.07), new THREE.BoxGeometry(0.26, 0.16, 0.26).translate(x, GATE_H + 0.14, 0.07));
+    if (!this.kit) {
+      const wood = [shaded(wrapped(new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).translate(0, 0, -1)), (_x, y, _z, up) => (up < -0.5 ? 0.35 : y > WALL_H - 0.1 ? 0.55 : y < 0.1 ? 0.6 : 0.85))];
+      const posts: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [];
+      // A beam for the burning cord, the posts beside every door, and brass caps on their feet.
+      posts.push(block(WALL_W + 0.5, 0.55, 1.5, 0, WALL_H + 0.2, -0.5, 0.8, 0.5));
+      for (const x of [-5.95, -4.98, -1.98, -1.52, 1.52, 1.98, 4.98, 5.95]) {
+        posts.push(block(0.24, WALL_H - 0.1, 0.24, x, WALL_H / 2, 0.07, 0.7, 0.55));
+        caps.push(block(0.32, 0.42, 0.3, x, 0.21, 0.06, 0.7), block(0.32, 0.16, 0.3, x, GATE_H + 0.14, 0.06));
+      }
+      for (const x of LANES) posts.push(block(GATE_W + 0.3, 0.2, 0.28, x, GATE_H + 0.13, 0.06));
+      // Bracket arms carry the eave.
+      for (let i = 0; i < 9; i++) posts.push(block(0.22, 0.24, 0.9, (i - 4) * 1.5, WALL_H + 0.56, 0.35, 0.6, 0.4));
+      const roof = [eaves(WALL_W - 2.4, 0.2, WALL_W + 1.7, 3.5, WALL_H + 1.5, WALL_H + 0.66, 0.46, 1.12, 20).translate(0, 0, -0.5), block(WALL_W - 2, 0.3, 0.42, 0, WALL_H + 1.56, -0.5)];
+      for (let i = 0; i < 45; i++) { const x = (i - 22) * 0.28, k = Math.abs(x) / 7.15; ends.push(shaded(new THREE.CircleGeometry(0.125, 12).translate(x * 1.12, WALL_H + 0.67 + 0.46 * k ** 5, 1.27).toNonIndexed(), () => 1)); }
+      for (const s of [-1, 1]) caps.push(shaded(wrapped(new THREE.ConeGeometry(0.17, 0.75, 8).rotateZ(s * 0.5).translate(s * (WALL_W / 2 - 1.05), WALL_H + 1.94, -0.5)), () => 1));
+      this.kit = [wood, posts, caps, roof, ends].map((g) => mergeGeometries(g.map((k) => (k.index ? k.toNonIndexed() : k))));
     }
-    for (const x of LANES) posts.push(new THREE.BoxGeometry(GATE_W + 0.3, 0.2, 0.24).translate(x, GATE_H + 0.13, 0.05));
-    const kit = this.kit ??= [ends, posts, caps, ribs].map((g) => mergeGeometries(g));
-    root.add(outline(new THREE.Mesh(kit[0]!, paint(0xcfdcff, 0x5a62a8)), 2), new THREE.Mesh(kit[1]!, this.world.trim.material), new THREE.Mesh(kit[2]!, paint(C.coin, C.coinShade)), outline(new THREE.Mesh(kit[3]!, this.world.trim.material), 2));
+    const skins = [this.world.wood, this.world.beam, this.world.brass, this.world.tile, this.world.tile];
+    this.kit.forEach((g, i) => {
+      const m = new THREE.Mesh(g, skins[i]);
+      m.castShadow = i === 0 || i === 3;
+      m.receiveShadow = i < 2;
+      root.add(m);
+    });
 
     const sheet = new THREE.PlaneGeometry(GATE_W, GATE_H);
     const hang = (m: THREE.Material, x: number) => {

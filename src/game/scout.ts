@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Hint } from '../engine/run.ts';
 import type { Outcome } from '../engine/types.ts';
 import { lookFor, type Look } from '../shared/looks.ts';
-import { canvasTexture, css, mixPaint, paint, part } from './ink.ts';
+import { canvasTexture, css, fuse, mixPaint, paint, part } from './ink.ts';
 import { C } from './palette.ts';
 
 export type Mouth = 'smirk' | 'laugh' | 'gasp';
@@ -176,6 +176,10 @@ export class ScoutHead {
       laugh: group(flat(half(0.52), hot, 0, 0, 0.18), flat(half(0.43), inside, 0.01, 0, 0.13), ...[-0.33, -0.17, 0, 0.17, 0.33].map((x) => fang(x, 0.18, -0.2)), fang(-0.18, -0.24, 0.15), fang(0.18, -0.24, 0.15)),
       gasp: group(flat(new THREE.CircleGeometry(0.27, 28), hot, 0), flat(new THREE.CircleGeometry(0.2, 24), inside, 0.01)),
     };
+    const mouths = Object.values(this.mouths);
+    for (const m of mouths) fuse(m);
+    for (const b of this.brows) fuse(b);
+    fuse(this.root, [...this.eyes, ...this.brows, ...mouths]);
     this.say('smirk');
   }
 
@@ -242,6 +246,9 @@ export class Hand {
       this.fist.add(spoke);
       this.fingers.push({ base, tip });
     }
+    for (const { base, tip } of this.fingers) { fuse(tip); fuse(base, [tip]); }
+    fuse(this.fist, this.fist.children.filter((o) => o instanceof THREE.Group));
+    fuse(this.root, [this.fist]);
   }
 
   /** `curl` is 0 for a wide open hand and 1 for a fist. `nervous` makes the fingers tremble. */
@@ -313,10 +320,14 @@ export class Giant {
         finger.rotation.x = 0.7;
         hand.add(finger);
       }
-      hand.position.set(s * 1.72, -1.02, 1.1);
+      hand.position.set(s * 1.72, -0.94, 1.1);
+      fuse(hand);
       this.hands.push(hand);
       this.root.add(hand);
     }
+    fuse(this.shoulders);
+    // It stands outside the light that throws shadows.
+    this.root.traverse((o) => { o.castShadow = false; });
   }
 
   /** Where the middle of the head is in the world. */
@@ -380,7 +391,7 @@ export class Giant {
     h.rotation.set(0.14 + this.sure * 0.1 - back * 0.16 - (this.mood === 'laugh' ? 0.12 : 0), this.gaze * 0.16, Math.sin(clock * 0.9) * 0.035 * move - this.gaze * 0.05);
     this.shoulders.position.y = shake * 0.8 + Math.sin(clock * 1.3) * 0.02 * move;
     this.hands.forEach((g, i) => {
-      g.position.y = -1.02 + (this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0);
+      g.position.y = -0.94 + (this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0);
     });
     this.head.pose(this.gaze, -0.55, this.spin, this.mood === 'shock' ? -1.2 : 0.25 + this.sure * 0.85);
   }

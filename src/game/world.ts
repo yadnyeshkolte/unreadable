@@ -1,15 +1,27 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture, hull, lineMaterial, mixPaint, NOISE, press } from './ink.ts';
-import { C, MOODS, type Mood } from './palette.ts';
+import { AIR, air, HOURS, setHour } from './air.ts';
+import { canvasTexture, NOISE, press } from './ink.ts';
+import { buildLand } from './land.ts';
+import { buildLeaves, crown, type Leaf } from './leaves.ts';
+import { dice, getSkins, matter, shaded, wrapped } from './matter.ts';
+import { block, keep } from './roofs.ts';
 
 /** Where the walkway stops and the giant begins. */
 export const END = -76;
-const PERIOD = 27;
 const LONG = 104;
 const FRONT = 24;
+const MIDDLE = FRONT - LONG / 2;
 const SEAT = 1.95;
 const MOTES = 150;
+/** Galleries, lanterns and trees repeat after this many units, so sliding back by that much is invisible. */
+const BAY = 4.5;
+const GROVE = 27;
+/**
+ * Where the light that casts shadows comes from. It follows the sun around, but stands higher:
+ * a sun this low would put the whole walkway in the shadow of the next wall.
+ */
+const LIGHT = new THREE.Vector3(-0.46, 0.56, -0.66).normalize();
 
 /** Eight castle guards, seen as shadows against lit paper. */
 function drawGuards(g: CanvasRenderingContext2D): void {
@@ -41,6 +53,12 @@ function drawGuards(g: CanvasRenderingContext2D): void {
     } else if (i !== 2) { arm([[-46, 172], [-80, 122], [-70, 76]]); arm([[46, 172], [80, 126], [72, 80]]); }
     g.restore();
   }
+  // Evening light catches one side of each of them.
+  const edge = document.createElement('canvas'); edge.width = g.canvas.width; edge.height = g.canvas.height;
+  const e = edge.getContext('2d')!;
+  e.drawImage(g.canvas, 0, 0); e.globalCompositeOperation = 'destination-out'; e.drawImage(g.canvas, 5, 4);
+  e.globalCompositeOperation = 'source-in'; e.fillStyle = '#ffb867'; e.fillRect(0, 0, edge.width, edge.height);
+  g.drawImage(edge, 0, 0);
 }
 
 /** Lit paper screens between dark posts. */
@@ -62,238 +80,140 @@ function drawScreens(g: CanvasRenderingContext2D): void {
   g.fillRect(0, 0, w, 20);
 }
 
-/** Rows of round roof tiles, drawn in greys so the mood can colour them. */
-function drawTiles(g: CanvasRenderingContext2D): void {
-  g.fillStyle = '#8f8f9c'; g.fillRect(0, 0, 512, 256);
-  for (let x = 0; x < 16; x++) {
-    const f = g.createLinearGradient(x * 32, 0, x * 32 + 32, 0);
-    f.addColorStop(0, '#3a3a48'); f.addColorStop(0.3, '#b9bccb'); f.addColorStop(0.5, '#ffffff'); f.addColorStop(0.7, '#8c8e9e'); f.addColorStop(1, '#3a3a48');
-    g.fillStyle = f; g.fillRect(x * 32, 0, 32, 256);
-  }
-  g.fillStyle = 'rgba(20,16,40,0.6)';
-  for (let y = 0; y < 8; y++) g.fillRect(0, y * 32, 512, 6);
-  g.fillStyle = '#15112c'; g.fillRect(0, 236, 512, 20);
-  for (let x = 0; x < 16; x++) { g.fillStyle = '#e8ecf6'; g.beginPath(); g.arc(x * 32 + 16, 240, 11, 0, 7); g.fill(); g.fillStyle = '#4a4a5c'; g.beginPath(); g.arc(x * 32 + 16, 240, 5, 0, 7); g.fill(); }
-}
 
-/** Overlapping wave scales along the low walls. */
-function drawWaves(g: CanvasRenderingContext2D): void {
-  g.fillStyle = '#17204e'; g.fillRect(0, 0, 512, 128);
-  for (let r = 0; r < 6; r++) for (let i = -1; i < 9; i++) {
-    const x = i * 64 + (r % 2) * 32, y = r * 24 + 24;
-    for (const [rad, color] of [[32, '#17204e'], [29, '#d8e6ee'], [25, '#2c4a96'], [17, '#d8e6ee'], [14, '#2c4a96'], [6, '#d8e6ee']] as const) { g.fillStyle = color; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); }
-  }
-  g.fillStyle = '#17132e'; g.fillRect(0, 0, 512, 9); g.fillRect(0, 119, 512, 9);
-}
-
-/** One storey of a castle keep, with its curved roof, from the bottom up. */
-function drawKeep(g: CanvasRenderingContext2D, x: number, base: number, unit: number, storeys: number, seed: number, windows = false): void {
-  let y = base, w = unit * 5.4;
-  g.fillStyle = windows ? 'rgba(0,0,0,0)' : '#ffffff';
-  g.beginPath(); g.moveTo(x - w * 0.78, y + unit * 1.6); g.quadraticCurveTo(x - w * 0.56, y + unit * 0.6, x - w * 0.5, y); g.lineTo(x + w * 0.5, y); g.quadraticCurveTo(x + w * 0.56, y + unit * 0.6, x + w * 0.78, y + unit * 1.6); g.fill();
-  for (let s = 0; s < storeys; s++) {
-    const h = unit * (0.95 - s * 0.06);
-    g.fillStyle = windows ? 'rgba(0,0,0,0)' : '#e4e4f0'; g.fillRect(x - w * 0.42, y - h, w * 0.84, h + 1);
-    const n = Math.max(2, Math.round(5 - s));
-    for (let i = 0; i < n; i++) if (windows && (i * 7 + s * 3 + seed) % 4) { g.fillStyle = '#ffd76a'; g.shadowColor = '#ff9a2e'; g.shadowBlur = unit * 0.35; g.fillRect(x - w * 0.33 + (i / (n - 1)) * w * 0.66 - unit * 0.12, y - h * 0.72, unit * 0.24, h * 0.42); }
-    y -= h;
-    const o = w * 0.62, r = unit * 0.62;
-    g.shadowBlur = 0; g.fillStyle = windows ? 'rgba(0,0,0,0)' : '#ffffff'; g.beginPath(); g.moveTo(x - o, y - r * 0.12); g.quadraticCurveTo(x - w * 0.42, y + r * 0.1, x - w * 0.3, y - r); g.lineTo(x + w * 0.3, y - r); g.quadraticCurveTo(x + w * 0.42, y + r * 0.1, x + o, y - r * 0.12); g.lineTo(x + w * 0.46, y + r * 0.22); g.lineTo(x - w * 0.46, y + r * 0.22); g.fill();
-    y -= r * 0.8; w *= 0.8;
-  }
-  g.fillStyle = windows ? 'rgba(0,0,0,0)' : '#ffffff'; g.beginPath(); g.moveTo(x - w * 0.34, y); g.lineTo(x, y - unit * 0.7); g.lineTo(x + w * 0.34, y); g.fill();
-}
-
-const KEEPS: [number, number, number, number, number][] = [
-  [770, 500, 58, 5, 1],
-  [1310, 515, 50, 4, 2],
-  [480, 560, 40, 3, 3],
-  [1600, 560, 42, 3, 0],
-  [960, 585, 30, 2, 2],
-  [1130, 585, 30, 2, 1],
-];
-
-/** Everything that is not the run itself: sky, moon, castle, galleries, guards and lanterns. */
+/** Everything that is not the run itself: sky, mountains, castle, galleries, trees and lanterns. */
 export class World {
   readonly root = new THREE.Group();
   /** 0 to 1: how hard the guards are jumping. */
   heat = 0;
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
-  readonly wall = mixPaint(MOODS[0]!.wall, MOODS[0]!.wallShade);
-  readonly trim = mixPaint(MOODS[0]!.trim, C.ink);
-  private sky = { uHigh: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uMoon: { value: new THREE.Color() }, uAt: { value: new THREE.Vector2() }, uTall: { value: 1 }, uDrift: { value: 0 } };
-  private court = mixPaint(MOODS[0]!.court, MOODS[0]!.courtShade, THREE.FrontSide, true);
-  private stand = new THREE.MeshBasicMaterial({ color: MOODS[0]!.stand, side: THREE.DoubleSide });
-  private readonly tiles: THREE.MeshBasicMaterial;
+  /** Surfaces the walls are built from. */
+  readonly wood = matter(getSkins().timber, { tint: 0x5e5088, scale: [0.42, 0.24], bump: 1.1, baked: true });
+  readonly beam = matter(getSkins().timber, { tint: 0x8a6660, scale: [0.6, 0.3], bump: 0.9, rough: 0.8, baked: true });
+  readonly tile = matter(getSkins().tiles, { tint: 0xb8b4d8, bump: 1.15, gloss: true, baked: true });
+  readonly brass = matter(getSkins().brass, { metal: 1, baked: true });
   private guards = { uHop: { value: 0.2 }, uTime: press.uTime };
   private motes = { uFire: { value: 0 }, uTime: press.uTime, uAlong: { value: 0 }, uScale: { value: 1 } };
   private cloud: THREE.Points;
   private seats = new THREE.Group();
+  /** Posts, rafters and lanterns: they repeat every bay. */
+  private bays = new THREE.Group();
   private lanterns = new THREE.Group();
-  private readonly planks: THREE.Texture;
-  /** Textures that slide past with the walkway. */
-  private passing: THREE.Texture[] = [];
-  private readonly far: THREE.MeshBasicMaterial;
-  private readonly mist: THREE.MeshBasicMaterial;
-  private from = MOODS[0]!;
-  private to = MOODS[0]!;
+  private grove = new THREE.Group();
+  private readonly screens: THREE.Texture;
+  private readonly lit: THREE.MeshBasicMaterial;
+  private readonly glow: THREE.MeshBasicMaterial;
+  private readonly rooms = new THREE.MeshBasicMaterial({ color: 0xffb04a, fog: false });
+  private from = HOURS[0]!;
+  private to = HOURS[0]!;
   private blend = 1;
-  private a = new THREE.Color();
-  private b = new THREE.Color();
   private hop = 0;
 
   constructor() {
-    this.sun.position.set(-8, 16, 11);
-    this.sun.target.position.set(0, 0, -8);
+    this.sun.target.position.set(0, 0, -14);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(LIGHT, 46);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.normalBias = 0.05;
-    Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 22, bottom: -18, near: 1, far: 64 });
-    this.root.add(this.sun, this.sun.target);
+    this.sun.shadow.normalBias = 0.06;
+    this.sun.shadow.radius = 2.2;
+    Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -19, near: 4, far: 92 });
+    this.root.add(this.sun, this.sun.target, this.buildSky());
 
-    // Sky: one long fade of ink, a moon behind the giant's head, and flat bands of cloud.
+    const skins = getSkins();
+    // The walkway: long cedar boards, polished by feet, darker where they meet the wall.
+    const boards = new THREE.PlaneGeometry(12.6, LONG, 14, 1).rotateX(-Math.PI / 2).translate(0, 0, MIDDLE), uv = boards.getAttribute('uv'), at = boards.getAttribute('position');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, -at.getZ(i) / 13.5);
+    const deck = new THREE.Mesh(shaded(boards, (x) => (Math.abs(x) > 6.2 ? 0.55 : Math.abs(x) > 5.3 ? 0.85 : 1)), matter(skins.planks, { slide: [0, 1 / 13.5], bump: 1, rough: 0.92, gloss: true, dapple: true, baked: true }));
+    deck.receiveShadow = true;
+    deck.renderOrder = 3;
+    this.root.add(deck);
+    const stone = matter(skins.stone, { tint: 0xd8ccd4, slide: [-1 / 3, 0], bump: 1.2, baked: true, side: THREE.DoubleSide }), earth = matter(skins.stone, { tint: 0x8f6a4a, slide: [-1 / 5, 0], bump: 0.6, baked: true, side: THREE.DoubleSide });
+    const rail = matter(skins.timber, { tint: 0x7a5650, slide: [0, 1 / 4], bump: 0.8, rough: 0.75, baked: true, side: THREE.DoubleSide }), floor = matter(skins.timber, { tint: 0x7d6656, slide: [0, 1 / 4], baked: true, side: THREE.DoubleSide });
+    const tiles = matter(skins.tiles, { tint: 0xb4b2d6, slide: [-1 / 1.7, 0], bump: 1.2, gloss: true, baked: true, side: THREE.DoubleSide });
+
+    // Lit paper screens along the back of each gallery.
+    this.screens = canvasTexture(1024, 256, drawScreens);
+    this.screens.wrapS = THREE.RepeatWrapping;
+    this.screens.anisotropy = 8;
+    this.lit = new THREE.MeshBasicMaterial({ map: this.screens, side: THREE.DoubleSide });
+    for (const s of [-1, 1]) {
+      // From the edge of the walkway outwards, as one cross-section: [x, y, how open to the sky].
+      const run = (m: THREE.Material, period: number, line: [number, number, number][], turned = false) => this.root.add(this.band(s, line, m, period, turned));
+      run(earth, 5, [[6.3, -0.05, 0.6], [7.3, 0.02, 0.5]]);
+      run(stone, 3, [[7.2, 0, 0.45], [7.32, 0.75, 0.95], [7.4, 1.25, 1]]);
+      run(rail, 4, [[7.28, 1.25, 0.5], [7.28, 1.5, 1], [7.86, 1.5, 0.9], [7.86, 1.2, 0.4]], true);
+      run(floor, 4, [[7.8, 1.36, 0.75], [9.2, 1.36, 0.45], [11, 1.36, 0.25]], true);
+      run(this.lit, 13.5, [[11, 1.36, 1], [11, 5.5, 1]]);
+      run(floor, 4, [[8.35, 5.02, 0.4], [11, 5.5, 0.2]], true);
+      run(rail, 4, [[8.3, 4.95, 0.6], [8.3, 5.2, 0.9]], true);
+      // The roof sags a little, like cloth over a rope.
+      run(tiles, 1.7, [[8.05, 5.12, 1], [9, 5.42, 1], [10.2, 5.96, 0.95], [11.5, 6.78, 0.9], [12.6, 7.7, 0.75]]);
+      run(rail, 4, [[12.45, 7.62, 0.7], [12.45, 8.02, 1], [13, 8.02, 1]], true);
+    }
+    // One thin roof edge is enough to throw the shadow of the whole gallery.
+    const caster = new THREE.Mesh(new THREE.PlaneGeometry(3.4, LONG).rotateX(-Math.PI / 2).translate(-11.4, 6.9, MIDDLE), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+    caster.castShadow = true;
+    this.root.add(caster, this.seats, this.bays, this.lanterns, this.grove);
+    this.buildGuards();
+    this.buildBays();
+    this.glow = this.buildLanterns();
+    this.buildGrove();
+    this.buildCastle();
+    this.root.add(this.buildShafts());
+    this.cloud = this.buildMotes();
+    this.paint(1);
+  }
+
+  private buildSky(): THREE.Mesh {
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      depthWrite: false, uniforms: this.sky,
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.99999, 1.0); }',
-      fragmentShader: /* glsl */ `
-        uniform vec3 uHigh, uLow, uMoon; uniform vec2 uAt; uniform float uTall, uDrift;
-        ${NOISE}
+      depthWrite: false, uniforms: { ...air },
+      vertexShader: 'varying vec3 vDir; void main() { vec4 far = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0); vDir = (inverse(viewMatrix) * vec4(far.xyz / far.w, 0.0)).xyz; gl_Position = vec4(position.xy, 0.99999, 1.0); }',
+      fragmentShader: `${AIR}${NOISE} varying vec3 vDir;
         void main() {
-          vec2 p = (gl_FragCoord.xy - uAt) / uTall;
-          float h = clamp((p.y + 0.2) / 0.52, 0.0, 1.0);
-          vec3 c = mix(uLow, uHigh, pow(h, 0.72));
-          float d = length(p - vec2(0.0, 0.015));
-          c = mix(c, uMoon, 0.22 * smoothstep(0.55, 0.3, d));
-          float disc = smoothstep(0.302, 0.3, d);
-          float sea = smoothstep(0.52, 0.56, noise2(p * 9.0 + 3.0)) * 0.1;
-          c = mix(c, uMoon * (1.0 - sea), disc);
-          // Two layers of cloud, each cut out flat with an ink edge, like a second woodblock.
-          for (int i = 0; i < 2; i++) {
-            float k = float(i);
-            vec2 q = vec2(p.x * (1.5 + k) + uDrift * (0.4 + k * 0.5) + k * 7.3, p.y * (8.0 + k * 4.0));
-            float n = noise2(q) * 0.68 + noise2(q * vec2(2.1, 1.6) + 4.0) * 0.32;
-            float t = 0.6 + 0.16 * smoothstep(0.0, 0.34, abs(p.y + 0.1 - k * 0.24));
-            float in_ = smoothstep(t, t + 0.012, n);
-            float edge = in_ * (1.0 - smoothstep(t + 0.02, t + 0.045, n));
-            vec3 puff = mix(mix(uLow, uMoon, 0.2), uHigh, 0.08 + 0.34 * smoothstep(t + 0.02, t + 0.26, n) + h * 0.2);
-            c = mix(c, puff, in_ * 0.92);
-            c = mix(c, uHigh * 0.7, edge * 0.55);
-          }
-          // Grain of the paper.
-          c *= 0.965 + 0.07 * noise2(gl_FragCoord.xy * vec2(0.09, 0.5));
-          gl_FragColor = vec4(c, 1.0);
+          vec3 d = normalize(vDir); float s = dot(d, uSun);
+          vec3 c = skyAt(d);
+          // Long evening clouds: dark in the body, on fire along the side that faces the sun.
+          vec2 q = d.xz / (d.y + 0.16) * vec2(0.62, 1.15) + vec2(uTime * 0.006, 0.0);
+          float n = noise2(q * 1.3) * 0.55 + noise2(q * 3.1 + 7.0) * 0.28 + noise2(q * 7.3) * 0.17, m = noise2((q + uSun.xz * 0.22) * 1.3) * 0.55 + noise2((q + uSun.xz * 0.22) * 3.1 + 7.0) * 0.28 + 0.085;
+          float body = smoothstep(0.5, 0.74, n) * smoothstep(0.0, 0.12, d.y), rim = clamp((n - m) * 4.0 + 0.45, 0.0, 1.0);
+          c = mix(c, mix(uHigh * 0.7 + uLow * 0.3, uLow * 0.9 + uGlow * (0.35 + 0.5 * max(s, 0.0)), rim), body * 0.8);
+          c += uSunColor * (smoothstep(0.9994, 0.9997, s) * 3.0 + pow(max(s, 0.0), 900.0) * 0.35) * (1.0 - body * 0.75);
+          gl_FragColor = vec4(film(c), 1.0);
           #include <colorspace_fragment>
         }`,
     }));
     sky.frustumCulled = false;
     // Drawn after every solid thing, so only the sky you can see costs anything.
     sky.renderOrder = 10;
-    this.root.add(sky);
+    return sky;
+  }
 
-    // The walkway: long polished planks.
-    this.planks = canvasTexture(512, 1024, (g) => {
-      const wide = 512 / 7;
-      for (let i = 0; i < 7; i++) {
-        g.fillStyle = `rgba(${i % 2 ? '255,236,214' : '30,16,48'},${[0.1, 0.12, 0.05, 0.16, 0.12, 0.08, 0.14][i]})`;
-        g.fillRect(i * wide, 0, wide, 1024);
-        g.fillStyle = 'rgba(24,14,42,0.6)';
-        g.fillRect(i * wide - 2, 0, 4, 1024);
-        const cut = (i * 397) % 1024;
-        g.fillRect(i * wide, cut, wide, 6);
-        g.beginPath(); for (const x of [0.2, 0.8]) for (const y of [-16, 22]) { g.moveTo(i * wide + wide * x, cut + y); g.arc(i * wide + wide * x, cut + y, 4, 0, 7); } g.fill();
-        g.strokeStyle = 'rgba(24,14,42,0.2)'; g.lineWidth = 2;
-        for (let k = 0; k < 3; k++) { g.beginPath(); const x = i * wide + wide * (0.25 + k * 0.25); g.moveTo(x, 0); g.bezierCurveTo(x + 9, 300, x - 9, 700, x, 1024); g.stroke(); }
-      }
-      g.fillStyle = 'rgba(255,240,210,0.75)';
-      for (const x of [8, 498]) g.fillRect(x, 0, 6, 1024);
-    });
-    this.planks.wrapT = THREE.RepeatWrapping;
-    this.planks.repeat.y = LONG / PERIOD;
-    this.planks.anisotropy = 8;
-    const middle = FRONT - LONG / 2;
-    const deck = this.box(12.6, 1.4, LONG, this.court.material, 0, -0.7, middle, 5);
-    deck.receiveShadow = true;
-    const lines = new THREE.Mesh(new THREE.PlaneGeometry(12.4, LONG).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.planks, transparent: true, depthWrite: false }));
-    lines.position.set(0, 0.015, middle);
-    this.root.add(deck, lines);
-
-    // Lit galleries down each side.
-    const waves = this.slider(512, 128, drawWaves), screens = this.slider(1024, 256, drawScreens), roof = this.slider(512, 256, drawTiles);
-    this.tiles = new THREE.MeshBasicMaterial({ map: roof, side: THREE.DoubleSide });
-    const wave = new THREE.MeshBasicMaterial({ map: waves, side: THREE.DoubleSide });
-    const lit = new THREE.MeshBasicMaterial({ map: screens, side: THREE.DoubleSide });
-    for (const s of [-1, 1]) {
-      const strip = (x0: number, y0: number, x1: number, y1: number, m: THREE.Material, period: number) => this.root.add(this.strip(s * x0, y0, s * x1, y1, m, period));
-      strip(7.28, 0, 7.28, 1.5, wave, 6);
-      this.root.add(this.box(0.5, 0.26, LONG, this.trim.material, s * 7.5, 1.6, middle, 3.4), this.box(1.2, 1, LONG, this.stand, s * 6.9, -0.8, middle, 0));
-      strip(7.5, 1.35, 11, 1.35, this.stand, 27);
-      strip(11, 1.35, 11, 5.4, lit, 13.5);
-      strip(8.5, 5.05, 12.6, 6.9, this.tiles, 9);
-      this.root.add(this.box(0.6, 0.5, LONG, this.stand, s * 12.7, 7, middle, 4));
-      strip(8.5, 5.05, 12.8, 5.05, this.stand, 27);
+  /** A cross-section pulled along the whole walkway. Every period is a whole number of texture turns. */
+  private band(s: number, line: [number, number, number][], m: THREE.Material, period: number, turned: boolean): THREE.Mesh {
+    const at: number[] = [], uv: number[] = [], open: number[] = [], normal: number[] = [];
+    let far = 0;
+    for (let i = 0; i < line.length - 1; i++) {
+      const [x0, y0, o0] = line[i]!, [x1, y1, o1] = line[i + 1]!, long = Math.hypot(x1 - x0, y1 - y0), nx = -((y1 - y0) / long), ny = (x1 - x0) / long;
+      const up = ny < -0.01 ? -1 : 1, v0 = far / (m === this.lit ? long : period), v1 = (far + long) / (m === this.lit ? long : period);
+      const corner = (x: number, y: number, z: number, v: number, o: number) => { at.push(s * x, y, z); normal.push(s * nx * up, ny * up, 0); open.push(o, o, o); uv.push(...(turned ? [v, -z / period] : [z / period, v])); };
+      const a = FRONT, b = FRONT - LONG;
+      corner(x0, y0, a, v0, o0); corner(x0, y0, b, v0, o0); corner(x1, y1, a, v1, o1); corner(x0, y0, b, v0, o0); corner(x1, y1, b, v1, o1); corner(x1, y1, a, v1, o1);
+      if (s < 0) { for (const list of [at, normal, open]) { const t = list.splice(-18); for (const k of [0, 2, 1, 3, 5, 4]) list.push(...t.slice(k * 3, k * 3 + 3)); } const t = uv.splice(-12); for (const k of [0, 2, 1, 3, 5, 4]) uv.push(...t.slice(k * 2, k * 2 + 2)); }
+      far += long;
     }
-    this.root.add(this.seats, this.lanterns);
-    this.buildGuards();
-    this.buildLanterns();
-
-    // The castle itself, behind the giant, and a bank of mist at its feet.
-    this.far = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, map: canvasTexture(2048, 640, (g) => {
-      g.fillStyle = 'rgba(255,255,255,0.5)';
-      g.beginPath(); g.moveTo(0, 640); g.lineTo(0, 430); g.lineTo(180, 330); g.lineTo(330, 410); g.lineTo(560, 250); g.lineTo(760, 420); g.lineTo(1160, 440); g.lineTo(1430, 270); g.lineTo(1640, 400); g.lineTo(1850, 300); g.lineTo(2048, 430); g.lineTo(2048, 640); g.fill();
-      for (const keep of KEEPS) drawKeep(g, ...keep);
-      g.fillStyle = '#ffffff'; g.fillRect(0, 588, 2048, 52);
-    }) });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(250, 78), this.far);
-    back.position.set(0, 30, END - 34);
-    back.renderOrder = -5;
-    const windows = new THREE.Mesh(back.geometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, map: canvasTexture(2048, 640, (g) => { for (const keep of KEEPS) drawKeep(g, ...keep, true); }) }));
-    windows.position.copy(back.position);
-    windows.renderOrder = -4;
-    this.root.add(windows);
-    this.mist = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, opacity: 0.85, map: canvasTexture(4, 128, (g) => {
-      const f = g.createLinearGradient(0, 0, 0, 128);
-      f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(0.6, 'rgba(255,255,255,0.8)'); f.addColorStop(1, 'rgba(255,255,255,1)');
-      g.fillStyle = f; g.fillRect(0, 0, 4, 128);
-    }) });
-    const bank = new THREE.Mesh(new THREE.PlaneGeometry(260, 24), this.mist);
-    bank.position.set(0, 0, END - 0.5);
-    this.root.add(back, bank);
-    this.cloud = this.buildMotes();
-    this.paintMood(MOODS[0]!, MOODS[0]!, 1);
-  }
-
-  private slider(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.Texture {
-    const t = canvasTexture(w, h, draw);
-    t.wrapS = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    this.passing.push(t);
-    return t;
-  }
-
-  /** A band running the whole length of the walkway, from one edge line to another. Every period divides 27. */
-  private strip(x0: number, y0: number, x1: number, y1: number, m: THREE.Material, period: number): THREE.Mesh {
-    const g = new THREE.BufferGeometry(), a = FRONT, b = FRONT - LONG;
-    // The texture slides one whole turn per period, so all bands share one offset per 27 units.
-    const u = (z: number) => z / period;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, a, x0, y0, b, x1, y1, a, x1, y1, b], 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute([u(a), 0, u(b), 0, u(a), 1, u(b), 1], 2));
-    g.setIndex([0, 1, 2, 1, 3, 2]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(open, 3));
     const mesh = new THREE.Mesh(g, m);
-    mesh.userData.period = period;
-    const map = (m as THREE.MeshBasicMaterial).map;
-    if (map) map.userData.period = period;
-    return mesh;
-  }
-
-  private box(w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, line: number): THREE.Mesh {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y, z);
-    if (line) mesh.add(new THREE.Mesh(hull(mesh.geometry), lineMaterial(line)));
+    mesh.receiveShadow = m !== this.lit;
+    mesh.renderOrder = m === this.lit ? 5 : 4;
     return mesh;
   }
 
   private buildGuards(): void {
-    const rows = [[9.1, 2.45], [10.1, 2.7]] as const;
+    const rows = [[9.3, 2.45], [10.2, 2.72]] as const;
     const perRow = Math.floor((LONG - 14) / SEAT);
     const count = perRow * rows.length * 2;
     const g = new THREE.InstancedBufferGeometry();
@@ -342,30 +262,107 @@ export class World {
     this.seats.add(mesh);
   }
 
+  /** Posts, brackets and rafter ends. */
+  private buildBays(): void {
+    const wood: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < Math.floor(LONG / BAY); i++) for (const s of [-1, 1]) {
+      const z = FRONT - 8 - i * BAY;
+      wood.push(block(0.26, 3.6, 0.26, s * 8.42, 3.16, z, 0.6, 0.5), block(0.2, 0.2, 1.5, s * 8.42, 4.72, z, 0.6, 0.6));
+      for (let k = 0; k < 4; k++) wood.push(block(0.7, 0.12, 0.13, s * 8.2, 5, z + k * (BAY / 4), 0.7, 0.5));
+      // Round tile ends along the edge of the roof.
+      for (let k = 0; k < 10; k++) ends.push(shaded(new THREE.CircleGeometry(0.14, 7).rotateY(-s * Math.PI / 2).rotateZ(s * 0.3).translate(s * 8.02, 5.14, z + k * (BAY / 10)).toNonIndexed(), () => 1));
+    }
+    const posts = new THREE.Mesh(mergeGeometries(wood), matter(getSkins().timber, { tint: 0x7a5650, scale: [0.8, 0.4], rough: 0.8, baked: true })), rims = new THREE.Mesh(mergeGeometries(ends), matter(getSkins().tiles, { tint: 0xe0dcf0, scale: [0.12, 0.12], bump: 0.3, baked: true, side: THREE.DoubleSide }));
+    posts.receiveShadow = true;
+    posts.frustumCulled = rims.frustumCulled = false;
+    this.bays.add(posts, rims);
+  }
+
   /** Paper lanterns on posts along both edges, with a soft card of light around each. */
-  private buildLanterns(): void {
+  private buildLanterns(): THREE.MeshBasicMaterial {
     const posts: THREE.BufferGeometry[] = [], shades: THREE.BufferGeometry[] = [], glows: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 12; i++) for (const s of [-1, 1]) {
-      const x = s * 7.5, z = 12 - i * 9;
-      posts.push(new THREE.CylinderGeometry(0.09, 0.12, 3.2, 8).translate(x, 3.2, z), new THREE.BoxGeometry(1.1, 0.12, 0.14).translate(x - s * 0.4, 4.75, z));
-      shades.push(new THREE.SphereGeometry(0.42, 14, 10).scale(1, 1.25, 1).translate(x - s * 0.78, 4.05, z));
-      posts.push(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 12).translate(x - s * 0.78, 4.6, z), new THREE.CylinderGeometry(0.2, 0.2, 0.12, 12).translate(x - s * 0.78, 3.52, z));
-      glows.push(new THREE.PlaneGeometry(3.6, 3.6).translate(x - s * 0.78, 4.05, z + 0.5));
+      const x = s * 7.55, z = 12 - i * 9, hang = x - s * 0.78;
+      posts.push(block(0.17, 3.4, 0.17, x, 3.2, z, 0.7, 1), block(1.15, 0.13, 0.15, x - s * 0.4, 4.78, z), block(0.34, 0.1, 0.34, hang, 4.6, z), block(0.34, 0.1, 0.34, hang, 3.5, z));
+      shades.push(new THREE.SphereGeometry(0.42, 16, 12).scale(1, 1.25, 1).translate(hang, 4.05, z));
+      glows.push(new THREE.PlaneGeometry(3.6, 3.6).translate(hang, 4.05, z + 0.5));
     }
-    const wood = mergeGeometries(posts), paper = mergeGeometries(shades);
     const halo = canvasTexture(128, 128, (g) => {
       const f = g.createRadialGradient(64, 64, 4, 64, 64, 64);
       f.addColorStop(0, 'rgba(255,190,90,0.75)'); f.addColorStop(0.4, 'rgba(255,140,50,0.24)'); f.addColorStop(1, 'rgba(255,120,40,0)');
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     });
-    const glow = new THREE.Mesh(mergeGeometries(glows), new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
-    glow.renderOrder = 6;
-    const stripes = canvasTexture(8, 64, (g) => { g.fillStyle = '#ffe9a8'; g.fillRect(0, 0, 8, 64); g.fillStyle = '#ff9d3a'; for (let y = 0; y < 64; y += 9) g.fillRect(0, y, 8, 3); });
-    this.lanterns.add(new THREE.Mesh(wood, this.stand), new THREE.Mesh(paper, new THREE.MeshBasicMaterial({ map: stripes })), new THREE.Mesh(hull(paper), lineMaterial(3)), glow);
+    const glow = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), cards = new THREE.Mesh(mergeGeometries(glows), glow);
+    cards.renderOrder = 12;
+    const stripes = canvasTexture(8, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, '#ff9a3c'); f.addColorStop(0.55, '#fff0b8'); f.addColorStop(1, '#ffa544'); g.fillStyle = f; g.fillRect(0, 0, 8, 64); g.fillStyle = 'rgba(190,84,24,0.55)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 8, 1.6); });
+    this.lanterns.add(new THREE.Mesh(mergeGeometries(posts), this.beam), new THREE.Mesh(mergeGeometries(shades), new THREE.MeshBasicMaterial({ map: stripes })), cards);
     for (const m of this.lanterns.children) m.frustumCulled = false;
+    return glow;
   }
 
-  /** Petals at first, sparks by the end. The graphics card moves them. */
+  /** Autumn trees behind the galleries, and tall silver grass along the foot of the walls. */
+  private buildGrove(): void {
+    const gold: Leaf[] = [], grass: Leaf[] = [], trunks: THREE.BufferGeometry[] = [], roll = dice(88);
+    for (let turn = 0; turn < 4; turn++) for (const s of [-1, 1]) {
+      const z0 = 16 - turn * GROVE;
+      // One stretch of trees, repeated, so the grove can slide back without a jump.
+      for (const [k, dx, dz, high, wide] of [[0, 15.4, 0, 8.6, 3], [1, 15, -14.5, 7.9, 2.5]] as const) {
+        const x = s * (dx + (s > 0 ? 0.8 : 0)), z = z0 + dz + (s > 0 ? -4 : 0), tall = high + (s > 0 ? 0.8 : 0);
+        crown(x, tall, z, wide, 115, k + (s > 0 ? 5 : 0), gold);
+        const trunk = new THREE.CylinderGeometry(0.16, 0.36, tall, 7, 4), p = trunk.getAttribute('position');
+        for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 0.5 + k) * 0.35);
+        trunks.push(shaded(wrapped(trunk.translate(x, tall / 2 - 0.4, z)), () => 0.5));
+      }
+    }
+    for (let i = 0; i < 46; i++) { const s = i % 2 ? 1 : -1, x = s * (6.62 + roll() * 0.5), z = roll() * GROVE, size = 0.95 + roll() * 0.75, tone = roll(); for (let turn = 0; turn < 4; turn++) grass.push({ x, y: -0.05, z: 12 - z - turn * GROVE, size, tone, nx: 0, ny: 1, nz: 0, deep: 0 }); }
+    const trunk = new THREE.Mesh(mergeGeometries(trunks), matter(getSkins().timber, { tint: 0x5a4038, scale: [0.5, 0.2], baked: true }));
+    trunk.frustumCulled = false;
+    this.grove.add(trunk, buildLeaves(gold, 0xb8420e, 0xffb52e), buildLeaves(grass, 0xb8803c, 0xffe3a0, true));
+    for (const m of this.grove.children) m.renderOrder = 6;
+  }
+
+  /** The castle and the mountains behind it. They are too far away to move. */
+  private buildCastle(): void {
+    const land = buildLand();
+    land.position.set(-30, -16, END - 270);
+    // Nearest first: what stands in front is already there, so the hidden parts cost nothing.
+    land.renderOrder = 8;
+    this.root.add(land);
+    const parts = [keep(-47, END - 74, 3.9, 5), keep(-76, END - 92, 2.5, 3), keep(50, END - 66, 3.2, 4), keep(78, END - 84, 2.7, 3), keep(-24, END - 104, 2.3, 3), keep(27, END - 104, 2.1, 2)], skins = getSkins();
+    const stand = (key: keyof (typeof parts)[number], m: THREE.Material) => { const mesh = new THREE.Mesh(mergeGeometries(parts.map((p) => p[key])), m); mesh.position.y = 5; mesh.renderOrder = 7; mesh.frustumCulled = false; this.root.add(mesh); };
+    stand('stone', matter(skins.stone, { tint: 0xc8bcc6, scale: [0.12, 0.12], far: true, baked: true }));
+    stand('plaster', matter(skins.plaster, { tint: 0xfff2e6, scale: [0.1, 0.1], far: true, baked: true, side: THREE.DoubleSide }));
+    stand('tiles', matter(skins.tiles, { tint: 0x9a9cc8, far: true, baked: true, side: THREE.DoubleSide }));
+    stand('timber', matter(skins.timber, { tint: 0x4a3844, scale: [0.2, 0.2], far: true, baked: true, side: THREE.DoubleSide }));
+    stand('brass', matter(skins.brass, { metal: 1, baked: true }));
+    stand('windows', this.rooms);
+    // Valley mist: soft cards in the colour of the air behind them.
+    const mist = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...air },
+      vertexShader: 'varying vec3 vAt; varying vec2 vUv; void main() { vUv = uv; vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }',
+      fragmentShader: `${AIR}${NOISE} varying vec3 vAt; varying vec2 vUv; void main() { float n = noise2(vec2(vAt.x * 0.05 + uTime * 0.04, vUv.y * 2.0)) * 0.35; gl_FragColor = vec4(film(skyAt(normalize(vec3(vAt.x - uEye.x, 3.0, vAt.z - uEye.z)))), smoothstep(1.0, 0.3, vUv.y + n) * 0.92); \n#include <colorspace_fragment>\n }` });
+    for (const [z, w, h, y] of [[END - 0.5, 200, 15, 1], [END - 56, 360, 26, 4], [END - 118, 460, 36, 6]] as const) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, y, z), mist); m.renderOrder = 10.5; m.frustumCulled = false; this.root.add(m); }
+  }
+
+  /** Slanted light between the trees, always parallel, always from the side of the sun. */
+  private buildShafts(): THREE.Mesh {
+    const at: number[] = [], uv: number[] = [], seed: number[] = [], roll = dice(5), way = LIGHT.clone().negate(), side = new THREE.Vector3().crossVectors(way, new THREE.Vector3(0, 0.25, 1)).normalize(), p = new THREE.Vector3();
+    for (let i = 0; i < 9; i++) {
+      const x = -14 + roll() * 7, y = 12 + roll() * 3, z = -6 - i * 7, wide = 0.8 + roll() * 1.6, long = 17 + roll() * 5, k = roll();
+      for (const [a, b] of [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]] as const) { p.set(x, y, z).addScaledVector(way, a * long).addScaledVector(side, (b - 0.5) * wide * (1 + a * 0.6)); at.push(p.x, p.y, p.z); uv.push(b, a); seed.push(k); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 1));
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...air },
+      vertexShader: 'attribute float aSeed; varying vec2 vUv; varying float vSeed; void main() { vUv = uv; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uGlow; uniform float uTime; varying vec2 vUv; varying float vSeed; void main() { float a = sin(vUv.x * 3.1416); a *= a * smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.35, vUv.y) * (0.62 + 0.38 * sin(uTime * 0.35 + vSeed * 30.0)); gl_FragColor = vec4(uGlow * a * 0.17, 1.0); }',
+    }));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 11;
+    return mesh;
+  }
+
+  /** Falling leaves at first, sparks by the end. The graphics card moves them. */
   private buildMotes(): THREE.Points {
     const g = new THREE.BufferGeometry(), at = new Float32Array(MOTES * 3), seed = new Float32Array(MOTES);
     for (let i = 0; i < MOTES; i++) { at.set([(Math.random() - 0.5) * 34, Math.random() * 16, -Math.random() * 60], i * 3); seed[i] = Math.random(); }
@@ -392,8 +389,8 @@ export class World {
           vec2 q = gl_PointCoord - 0.5; float c = cos(vTurn), s = sin(vTurn); q = mat2(c, -s, s, c) * q;
           float petal = length(q * vec2(1.0, 2.1 + sin(vTurn))) - 0.42, spark = length(q) - 0.36;
           if (mix(petal, spark, step(0.5, uFire)) > 0.0) discard;
-          vec3 pink = mix(vec3(1.0, 0.78, 0.86), vec3(1.0, 0.94, 0.95), vSeed), hot = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.85, 0.4), vSeed);
-          gl_FragColor = vec4(mix(pink, hot, uFire), 0.92);
+          vec3 pink = mix(vec3(0.95, 0.42, 0.06), vec3(1.0, 0.8, 0.34), vSeed), hot = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.85, 0.4), vSeed);
+          gl_FragColor = vec4(mix(pink, hot, uFire), 0.95);
           #include <colorspace_fragment>
         }`,
     }));
@@ -402,47 +399,51 @@ export class World {
     return points;
   }
 
-  /** 0 moonrise, 1 the violet hour, 2 the castle on fire. */
+  /** 0 golden hour, 1 the sun going down, 2 the castle on fire. */
   mood(index: number, now = false): void {
-    const next = MOODS[index]!;
+    const next = HOURS[index]!;
     if (next === this.to && !now) return;
     this.from = this.to;
     this.to = next;
     this.blend = now ? 1 : 0;
-    this.paintMood(this.from, next, this.blend);
+    this.paint(this.blend);
   }
 
-  private paintMood(from: Mood, to: Mood, k: number): void {
-    const mix = (into: THREE.Color, key: Exclude<keyof Mood, 'fire'>) => into.copy(this.a.set(from[key]).lerp(this.b.set(to[key]), k));
-    mix(this.sky.uHigh.value, 'high'); mix(this.sky.uLow.value, 'low'); mix(this.sky.uMoon.value, 'moon');
-    mix(this.court.base, 'court'); mix(this.court.shade, 'courtShade');
-    mix(this.wall.base, 'wall'); mix(this.wall.shade, 'wallShade');
-    mix(this.trim.base, 'trim'); mix(this.stand.color, 'stand'); mix(this.tiles.color, 'trim');
-    mix(press.uTint.value, 'tint'); mix(press.uHaze.value, 'low'); mix(press.uRim.value, 'rim');
-    mix(this.far.color, 'far'); mix(this.mist.color, 'low');
-    this.motes.uFire.value = from.fire + (to.fire - from.fire) * k;
+  private paint(k: number): void {
+    setHour(this.from, this.to, k);
+    const mix = (a: number, b: number) => a + (b - a) * k, lamp = air.uLamp.value;
+    this.motes.uFire.value = mix(this.from.fire, this.to.fire);
+    press.uTint.value.set(this.from.tint).lerp(this.shade.set(this.to.tint), k);
+    press.uRim.value.set(this.from.rim).lerp(this.shade.set(this.to.rim), k);
+    press.uHaze.value.set(this.from.haze).lerp(this.shade.set(this.to.haze), k);
+    this.lit.color.setScalar(0.62 + lamp * 0.38);
+    this.glow.opacity = 0.3 + lamp * 0.7;
+    this.rooms.color.setRGB(1, 0.52, 0.16).multiplyScalar(0.35 + lamp * 0.75);
   }
+  private readonly shade = new THREE.Color();
 
   update(dt: number, distance: number, still: boolean): void {
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt * 2.4);
-      this.paintMood(this.from, this.to, this.blend);
+      this.paint(this.blend);
     }
     this.hop += (this.heat - this.hop) * Math.min(1, dt * 4);
     this.guards.uHop.value = still ? 0 : this.hop;
     this.cloud.visible = !still;
+    if (!still) air.uTime.value += dt;
+    // Every sliding pattern repeats within this distance, so the number can stay small and exact.
+    air.uAlong.value = distance % 27540;
     this.motes.uAlong.value = distance * 0.6;
     this.seats.position.z = distance % (SEAT * 8);
+    this.bays.position.z = distance % BAY;
     this.lanterns.position.z = distance % 9;
-    this.planks.offset.y = distance / PERIOD;
-    for (const t of this.passing) t.offset.x = -((distance / (t.userData.period as number)) % 1);
-    if (!still) this.sky.uDrift.value += dt * 0.05;
+    this.grove.position.z = distance % GROVE;
+    this.screens.offset.x = -((distance / 13.5) % 1);
   }
 
-  /** The moon hangs behind the giant's head, wherever that is on screen. */
-  burstFrom(x: number, y: number, tall: number): void {
-    this.sky.uAt.value.set(x, y);
-    this.sky.uTall.value = tall;
+  /** Where the picture is taken from, and how tall it is in pixels. */
+  seenFrom(eye: THREE.Vector3, tall: number): void {
+    air.uEye.value.copy(eye);
     this.motes.uScale.value = tall;
   }
 }

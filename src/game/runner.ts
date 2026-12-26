@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvasTexture, css, mixPaint, paint, part } from './ink.ts';
+import { canvasTexture, css, fuse, mixPaint, paint, part } from './ink.ts';
 import { C } from './palette.ts';
 
 const TAIL = 16;
@@ -16,6 +16,8 @@ function limb(x: number, y: number, r: number, upper: number, lower: number, a: 
   mid.add(part(new THREE.CapsuleGeometry(r * 0.86, lower, 6, 14), b, 0, -lower / 2, 0));
   end.position.y -= lower;
   mid.add(end);
+  fuse(mid);
+  fuse(top, [mid]);
   return { top, mid };
 }
 
@@ -91,6 +93,8 @@ export class Runner {
     back.position.set(0, 1.68, 0.015);
 
     this.body.add(torso, shorts, neck, belt, sword, back, this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top));
+    fuse(this.head);
+    fuse(this.body, [this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top)]);
     // Turn about the middle of the body when flipping, not about the feet.
     this.body.position.y = -1.5;
     this.middlePart.position.y = 1.5;
