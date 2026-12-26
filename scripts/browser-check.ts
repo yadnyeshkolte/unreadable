@@ -378,6 +378,32 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'the next wall stayed open';
   },
 
+  async 'the verdict on the report is never covered by the points card'(b, url) {
+    const sizes = [[1024, 768], [1280, 720], [1366, 768], [1440, 900], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]] as const;
+    const page = await open(await b.newContext(), `${url}/report.html#${challengeCard}`);
+    const sheet = await page.innerHTML('#card');
+    await page.goto(url);
+    await settle(page);
+    // The game's own report has the QR code in the points card, which makes the card wider.
+    await page.evaluate((html) => {
+      document.getElementById('report-body')!.innerHTML = html;
+      document.querySelector('#report .sheet aside')!.insertAdjacentHTML('beforeend', '<svg class="qr" viewBox="0 0 1 1"></svg><p>Scan to keep this report on your phone.</p>');
+      document.body.dataset.screen = 'report';
+    }, sheet);
+    const covered: string[] = [];
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      covered.push(...await page.evaluate((size) => ['Unreadable', 'Hard to read', 'Easy to read', 'Open book'].filter((word) => {
+        const verdict = document.querySelector('#report .verdict')!;
+        verdict.textContent = word;
+        const range = document.createRange();
+        range.selectNodeContents(verdict);
+        return range.getBoundingClientRect().right > document.querySelector('#report .sheet aside')!.getBoundingClientRect().left;
+      }).map((word) => `${word} at ${size}`), `${width}x${height}`));
+    }
+    assert.deepEqual(covered, [], 'the points card covers the verdict');
+    return sizes.map((s) => s.join('x')).join(', ');
+  },
   async 'nothing is cut off at common sizes'(b, url) {
     const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [844, 390], [640, 360]] as const;
     await Promise.all(sizes.map(async ([width, height]) => {
