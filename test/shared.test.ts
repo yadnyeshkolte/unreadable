@@ -100,9 +100,9 @@ describe('board', () => {
   });
 
   it('ignores damaged storage', () => {
-    s.map.set('unreadable.board.2027-01-05', '{oops');
+    s.map.set('unreadable.board2.2027-01-05', '{oops');
     expect(board.day('2027-01-05')).toEqual([]);
-    s.map.set('unreadable.board.2027-01-05', '[{"name":"<b>"},null,3]');
+    s.map.set('unreadable.board2.2027-01-05', '[{"name":"<b>"},null,3]');
     expect(board.day('2027-01-05')).toEqual([]);
   });
 

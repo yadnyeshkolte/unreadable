@@ -1,5 +1,5 @@
 @import '../shared/base.css';
-@import '../shared/burst.css';
+@import '../shared/town.css';
 body { min-height: 100%; padding: 3vh 0 6vh; }
 #card { display: grid; justify-items: center; }
 .missing { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); padding: 28px; width: min(520px, 92vw); font-size: 19px; font-weight: 600; line-height: 1.45; }

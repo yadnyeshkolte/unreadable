@@ -30,9 +30,14 @@ function drawGates(m: CrowdMessage): void {
     const coin = open?.coin === g ? `<span class="disc${open.big ? ' big' : ''}"></span>` : '';
     if (m.type !== 'reveal') return `<div class="gate">${ARROW[g]}${coin}</div>`;
     const scout = m.guess === g;
-    const you = m.choice === g ? `<span class="you">${m.outcome === 'caught' ? 'Caught' : 'Through'}</span>` : '';
+    const you = m.choice === g ? `<span class="you ${m.outcome}">${m.outcome === 'caught' ? 'Caught' : m.outcome === 'dodged' ? 'Dodged' : 'Through'}</span>` : '';
     return `<div class="gate${scout ? ' torn' : ''}">${scout ? scoutFace(m.outcome === 'caught' ? 'happy' : 'eye') : ARROW[g]}${coin}${you}</div>`;
   }).join('');
+}
+
+function headline(text: string): void {
+  $('headline').textContent = text;
+  $('headline').style.setProperty('--n', String(text.length));
 }
 
 let shown: Look | null = null;
@@ -49,7 +54,7 @@ function idle(): void {
   document.body.classList.add('idle');
   face('eye');
   $('scrawl').textContent = '';
-  $('headline').textContent = 'Unreadable';
+  headline('Unreadable');
   $('line').textContent = 'I learn how you think. Step up and try to get past me.';
 }
 
@@ -65,7 +70,7 @@ function hear(m: CrowdMessage): void {
       open = null;
       document.body.classList.remove('idle', 'finished');
       $('trail').innerHTML = '';
-      $('headline').textContent = '0';
+      headline('0');
       face('eye');
       $('line').textContent = 'A new player. I know nothing about them yet.';
       $('scrawl').textContent = '';
@@ -74,14 +79,14 @@ function hear(m: CrowdMessage): void {
     case 'open':
       open = m;
       document.body.classList.remove('idle');
-      $('headline').textContent = fmt(m.points);
+      headline(fmt(m.points));
       $('line').textContent = m.round === 0 ? 'I have nothing to go on yet.' : `I'm watching ${m.watching}, and I'm ${Math.round(m.sureness * 100)}% sure.`.replace('watching you and', 'watching them and').replace('your favourite', 'their favourite').replace(/you (do|switch)/, 'they $1');
       $('scrawl').textContent = '';
       face(m.look);
       drawGates(m);
       break;
     case 'reveal':
-      $('headline').textContent = fmt(m.points);
+      headline(fmt(m.points));
       face(m.outcome === 'escaped' || m.outcome === 'dodged' ? 'dizzy' : 'happy', m.outcome === 'escaped' || m.outcome === 'dodged' ? 'escaped' : 'caught');
       $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'dodged' ? 'They dodged me. I thought:' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
       $('scrawl').textContent = m.reason;
@@ -91,7 +96,7 @@ function hear(m: CrowdMessage): void {
     case 'finish':
       document.body.classList.add('finished');
       face(m.choices && m.read / m.choices >= 0.45 ? 'happy' : 'dizzy');
-      $('headline').textContent = m.verdict;
+      headline(m.verdict);
       $('line').textContent = `${fmt(m.points)} points. I read them ${m.read} of ${m.choices} times, and grabbed them ${m.caught}.`;
       $('scrawl').textContent = m.habit ? m.habit.replace('After getting caught, you', 'after a catch, they').replace('After a dodge, you', 'after a dodge, they').replace('After an escape, you', 'after an escape, they').replace(/^You /, 'they ') : 'no clear habit found';
   }

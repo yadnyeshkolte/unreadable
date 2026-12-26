@@ -14,7 +14,8 @@ export interface Entry {
 
 export type Shelf = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
-const PREFIX = 'unreadable.board.';
+/** The number goes up when the scoring changes, so old scores never sit beside new ones. */
+const PREFIX = 'unreadable.board2.';
 const KEEP_PER_DAY = 500;
 const KEEP_DAYS = 14;
 

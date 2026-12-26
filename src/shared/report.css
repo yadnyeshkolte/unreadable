@@ -1,6 +1,6 @@
 .sheet { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: calc(var(--drop) * 1.4) calc(var(--drop) * 1.4) 0 var(--ink); width: min(1240px, 94vw); }
-.sheet > header { --band: #2f49ff; --dot: rgb(255 255 255 / 0.16); display: grid; grid-template-columns: clamp(110px, 20vmin, 215px) minmax(0, 1fr) auto; gap: clamp(14px, 3vmin, 36px); align-items: center; padding: clamp(14px, 2.4vmin, 28px) clamp(18px, 3vmin, 38px); color: var(--paper); background: radial-gradient(circle, var(--dot) 32%, transparent 34%) 0 0 / 13px 13px, var(--band); border-bottom: var(--line) solid var(--ink); }
-.sheet.happy > header { --band: #d90f58; }
+.sheet > header { --band: linear-gradient(100deg, #1d1a4a, #34469c); display: grid; grid-template-columns: clamp(110px, 20vmin, 215px) minmax(0, 1fr) auto; gap: clamp(14px, 3vmin, 36px); align-items: center; padding: clamp(14px, 2.4vmin, 28px) clamp(18px, 3vmin, 38px); color: var(--paper); background: var(--band); border-bottom: var(--line) solid var(--ink); }
+.sheet.happy > header { --band: linear-gradient(100deg, #5c0f2c, #c41f33); }
 .scout-face { display: block; width: 100%; height: auto; overflow: visible; }
 .dizzy .lens-a, .dizzy .lens-b { animation: spin 1.6s linear infinite; }
 .dizzy .lens-b { animation-direction: reverse; }

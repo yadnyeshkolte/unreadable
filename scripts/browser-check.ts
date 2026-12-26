@@ -198,7 +198,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.ok(pilot.dodged > pilot.hands / 2, `the pilot dodged ${pilot.dodged} of ${pilot.hands} hands`);
 
     const card = await page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith('unreadable.board.'))!;
+      const key = Object.keys(localStorage).find((k) => k.startsWith('unreadable.board2.'))!;
       return JSON.parse(localStorage.getItem(key)!)[0].card as string;
     });
     const total = decodeCard(card)!.rounds.reduce((sum, r) => sum + r.points, 0);
