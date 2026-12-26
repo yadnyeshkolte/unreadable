@@ -108,7 +108,7 @@ Drawn characters run through a world with real light. There is not one image or 
 | Hills | 20,000 simulated raindrops wash soil down a rough mountain and carve its valleys (`land.ts`) |
 | Wood, stone, plaster, tiles, brass | Physically based, with grain, cracks, wear and lichen made by code. Polished surfaces mirror the sky more at flat angles (`matter.ts`) |
 | Light | A low sun with soft shadows, light bounced from the sky and the ground, corners that darken, and haze that takes over with distance (`air.ts`) |
-| Trees and grass | Thousands of leaves in one draw call each, moving in gusts, with the sun glowing through them (`leaves.ts`) |
+| Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
 | Characters and effects | Two flat tones and an ink line. Smoke, wings and bursts are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`ink.ts`, `strokes.ts`) |
 
 The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. At 1080p on a laptop's built-in graphics it holds 60 pictures a second, and it lowers its own sharpness if a slower machine needs it.
