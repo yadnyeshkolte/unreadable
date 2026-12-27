@@ -29,6 +29,8 @@ const mostly = (chance: number, rule: Bot): Bot => (v) => (v.rng() < chance ? ru
 export const selfAware = (slips: number): Bot => (v) => {
   const last = lastOf(v);
   if (!last || last.choice === null || v.rng() < slips) return any(v.rng);
+  // One choice is not a habit yet, so believe the scout when it says it is watching the coin.
+  if (v.past.length === 1 && v.hint.watching === 'coin') return other(v.wall.coin, v.rng);
   const tally = [0, 0, 0];
   const recent = v.past.slice(-10);
   recent.forEach((r, i) => {

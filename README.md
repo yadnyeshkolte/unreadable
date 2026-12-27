@@ -83,7 +83,7 @@ How often the scout reads each kind of player, with no dodging, over 50 walls:
 | Bot | Read | Average points | Told it has a clear habit |
 |---|---|---|---|
 | Random | 33.4% | 6,327 | 3.3% |
-| Knows its habits, never slips | 26.1% | 9,221 | 1.1% |
+| Knows its habits, never slips | 25.1% | 9,323 | 1.4% |
 | Never repeats a gate | 49.0% | 4,034 | 100% |
 | Chases the coin 7 times in 10 | 66.0% | 2,287 | 99.3% |
 | Rotates left, middle, right | 75.0% | 1,798 | 100% |

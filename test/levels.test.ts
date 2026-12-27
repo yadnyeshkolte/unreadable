@@ -120,3 +120,8 @@ describe('scores stay apart', () => {
 it('leaves the castle exactly as it was', () => {
   expect(LEVELS.castle).toEqual({ choose: [2.8, 1.8, 1], dodge: 1, protectedSeconds: 1.25, penaltySeconds: 3, oneCatch: false });
 });
+
+it.each(LEVEL_IDS)('rewards knowing your own habits in the %s, even for a player who never dodges', (level) => {
+  const mean = (bot: Parameters<typeof playBot>[0]) => Array.from({ length: 1000 }, (_, i) => playBot(bot, i * 7919 + 1, makeRng(i * 104729 + 13), 50, level).points).reduce((a, b) => a + b) / 1000;
+  expect(mean(selfAware(0))).toBeGreaterThan(mean(random) * 1.35);
+});

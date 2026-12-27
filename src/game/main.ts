@@ -307,25 +307,30 @@ function pickGame(next: Level): void {
 }
 
 /** Puts the chosen game on the stage. The first time that takes a moment, behind a curtain. */
+let dressing = 0;
 async function dressStage(): Promise<void> {
-  const wanted = level, slow = !stage.has(wanted);
+  const wanted = level, slow = !stage.has(wanted), turn = ++dressing;
   sound.play(wanted);
   if (slow) document.body.dataset.loading = '';
   try {
     if (slow) await new Promise((r) => setTimeout(r, 180));
+    if (turn !== dressing) return;
     await stage.change(wanted);
-    if (wanted !== level) return;
+    if (turn !== dressing) return;
     fit();
     if (screen === 'title') demo();
   } catch {
     // Without its pictures a game cannot start, so go back to the one that is there.
-    if (wanted !== level) return;
+    if (turn !== dressing) return;
+    // A challenge belongs to the game that is missing, so it goes too. Opening the link again brings it back.
+    if (challenge) history.replaceState(null, '', location.pathname + location.search);
     level = 'castle';
-    drawGames();
+    refreshChallenge();
+    sound.play(level);
     await stage.change(level);
     if (screen === 'title') demo();
   } finally {
-    if (wanted === level || level === 'castle') delete document.body.dataset.loading;
+    if (turn === dressing) delete document.body.dataset.loading;
   }
 }
 
@@ -338,8 +343,7 @@ function toTitle(): void {
   // The next player starts from the easy one again. The soak check goes round all three.
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   refreshChallenge();
-  if (stage.has(level)) void stage.change(level);
-  else void dressStage();
+  void dressStage();
   demo();
   show('title');
   tell({ type: 'idle' });
@@ -347,6 +351,8 @@ function toTitle(): void {
 
 function startRun(): void {
   refreshChallenge();
+  // The address can bring a challenge for a game that is not on the stage yet.
+  if (!stage.shows(level)) { toTitle(); return; }
   runChallenge = challenge;
   wipe();
   newId = undefined;
@@ -354,6 +360,7 @@ function startRun(): void {
   overFor = -1;
   challengePassed = false;
   $('challenge-status').classList.remove('pop', 'won');
+  sound.play(level);
   sound.wake();
   sound.start();
   document.body.dataset.level = level;
@@ -409,7 +416,7 @@ function toEnd(run: Run): void {
   $('end-points').classList.toggle('long', run.points >= 100_000);
   countUp(run.points);
   show('end');
-  tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught, choices: s.choices, habit: s.habits[0]?.text ?? null });
+  tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught + s.frozen, choices: s.choices, habit: s.habits[0]?.text ?? null });
 }
 
 /** The score climbs to its number in half a second. */
@@ -485,7 +492,7 @@ function sign(): void {
 }
 
 function press(p: Press, at: number, tapped: boolean): void {
-  if (staff.open) return;
+  if (staff.open || stage.blind) return;
   sound.wake();
   if (screen === 'play') {
     // The game moves once a frame, so a press is timed from the frame before it.
@@ -674,7 +681,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
   before = now;
   input.poll();
-  if (!staff.open) for (let i = 0; i < speed; i++) step(dt);
+  if (!staff.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);
   canvas.classList.toggle('impact', stage.impact > 0 && !stage.calm);
@@ -709,6 +716,8 @@ Object.assign(window, { unreadable: {
   get memory() { return stage.memory; },
   get screen() { return screen; },
   get level() { return level; },
+  /** The game that is really on the stage. */
+  get world() { return LEVEL_IDS.find((l) => stage.shows(l)); },
   get choosing() { return !!play?.choosing; },
   get ready() { return graceOver(); },
   get way() { return play?.way ?? null; },

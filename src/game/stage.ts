@@ -89,6 +89,7 @@ export class Stage {
   private camera = new THREE.PerspectiveCamera(50, 1, 0.3, 760);
   private readonly troupes = new Map<Level, Troupe>();
   private playing: Level = 'castle';
+  private wish: Level = 'castle';
   private world!: Place;
   private runner!: Runner;
   private hand!: Hand;
@@ -285,6 +286,16 @@ export class Stage {
     this.resize();
   }
 
+  /** Whether this game is the one on show. */
+  shows(level: Level): boolean {
+    return this.playing === level;
+  }
+
+  /** The graphics chip was taken away, so nothing can be seen until it comes back. */
+  get blind(): boolean {
+    return this.renderer.getContext().isContextLost();
+  }
+
   /** Whether a game can start at once. */
   has(level: Level): boolean {
     return this.troupes.has(level);
@@ -292,9 +303,10 @@ export class Stage {
 
   /** Changes to another game. The first time it is built and drawn once, which takes a moment. */
   async change(level: Level): Promise<void> {
+    this.wish = level;
     if (!this.troupes.has(level)) await loadCast(level);
-    // Somebody may have moved on to a third game while this one was loading.
-    if (this.playing === level) return;
+    // Somebody may have moved on, or gone back, while this one was loading. Only the last wish counts.
+    if (this.wish !== level || this.playing === level) return;
     const fresh = !this.troupes.has(level);
     this.enter(level);
     if (fresh) this.warm();
@@ -674,7 +686,7 @@ export class Stage {
     this.watchSpeed(dt);
     // Counted in real time, or the held frame would keep the picture black and white.
     this.impact = Math.max(0, this.impact - dt);
-    const ease = Math.min(1, dt * 3.2);
+    const ease = this.calm ? 1 : Math.min(1, dt * 3.2);
     this.hero += (this.wantHero - this.hero) * ease;
     this.slide += (this.wantSlide - this.slide) * ease;
     if (this.ended) this.sunk = Math.min(1, this.sunk + real * 3.5);

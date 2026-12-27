@@ -51,19 +51,25 @@ export class Sound {
     this.asked.add(name);
     void fetch(`/sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
       .then((b) => { this.files.set(name, b); this.decode(name); })
-      .catch(() => { this.asked.delete(name); /* A missing sound must never stop the game. */ });
+      .catch(() => this.missing(name));
+  }
+
+  /** A missing sound must never stop the game. It is asked for again before the next run. */
+  private missing(name: string): void {
+    this.asked.delete(name);
+    if (this.wanted && !this.song.length) this.begin();
   }
 
   /** Every game has its own music and its own hunter. */
   play(level: Level): void {
     this.level = level;
+    for (const name of [...STEMS, ...HITS, 'murmur']) this.fetch(name);
     for (const name of OWN[level]) this.fetch(`${level}/${name}`);
   }
 
-  /** This game's own version of a sound, or the shared one while that is missing. Music is never mixed from two games. */
+  /** This game's own version of a sound, or the shared one while that is missing. */
   private find(name: string): AudioBuffer | undefined {
-    const own = OWN[this.level].includes(name) && (!(STEMS as readonly string[]).includes(name) || STEMS.every((n) => this.buffers.has(`${this.level}/${n}`)));
-    return (own ? this.buffers.get(`${this.level}/${name}`) : undefined) ?? this.buffers.get(name);
+    return (OWN[this.level].includes(name) ? this.buffers.get(`${this.level}/${name}`) : undefined) ?? this.buffers.get(name);
   }
 
   get on() { return this.#on; }
@@ -125,7 +131,7 @@ export class Sound {
     void this.ctx.decodeAudioData(raw).then((b) => {
       this.buffers.set(name, b);
       if (this.wanted && !this.song.length) this.begin();
-    }).catch(() => { /* Same: play on in silence. */ });
+    }).catch(() => this.missing(name));
   }
 
   start(): void {
@@ -135,20 +141,31 @@ export class Sound {
     this.begin();
   }
 
+  /** The folder to play a whole song from, or null while it is still on its way. The shared song steps in only when this game's own cannot be had, and the two are never mixed. */
+  private record(): string | null {
+    for (const from of OWN[this.level].includes('murmur') ? [`${this.level}/`, ''] : ['']) {
+      const parts = [...STEMS, 'murmur'].map((n) => from + n);
+      if (parts.every((n) => this.buffers.has(n))) return from;
+      if (parts.every((n) => this.asked.has(n))) return null;
+    }
+    return null;
+  }
+
   /** Every instrument starts on the same sample and only its volume changes, so they never drift apart. */
   private begin(): void {
     if (!this.ctx) return;
     this.halt(0.02);
-    if (!STEMS.every((n) => this.buffers.has(n)) || !this.buffers.has('murmur')) return;
+    const from = this.record();
+    if (from === null) return;
     const at = this.ctx.currentTime + 0.04;
-    this.song = STEMS.map((n) => this.loop(n, SONG, at, this.music));
-    this.crowd = this.loop('murmur', MURMUR, at, this.ear);
+    this.song = STEMS.map((n) => this.loop(from + n, SONG, at, this.music));
+    this.crowd = this.loop(`${from}murmur`, MURMUR, at, this.ear);
     this.mix(0.01);
   }
 
   private loop(name: string, length: number, at: number, to: AudioNode): Loop {
     const src = this.ctx!.createBufferSource(), gain = this.ctx!.createGain();
-    src.buffer = this.find(name)!;
+    src.buffer = this.buffers.get(name)!;
     src.loop = true;
     src.loopStart = IN;
     src.loopEnd = IN + length;

@@ -518,6 +518,52 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'waited 15 seconds for the letters; a phone can open its own report';
   },
 
+  async 'changing your mind while a game loads'(b, url) {
+    const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), url);
+    // A slow network, so the second choice always comes before the first has arrived.
+    const late: Promise<unknown>[] = [];
+    await page.route('**/heist*.bin', async (route) => {
+      const sent = new Promise((r) => setTimeout(r, 1500)).then(() => route.continue());
+      late.push(sent);
+      await sent;
+    });
+    await settle(page);
+    const before = await page.evaluate<string>('unreadable.world');
+    await page.click('#games [data-level="heist"]');
+    await page.waitForTimeout(400);
+    await page.click('#games [data-level="castle"]');
+    await page.waitForTimeout(700);
+    await page.keyboard.press('ArrowUp');
+    await until(page, 'screen === "play"');
+    assert.ok(late.length, 'the second game was never asked for');
+    await Promise.all(late);
+    await page.waitForTimeout(1500);
+    assert.equal(await game(page, 'level'), 'castle');
+    assert.equal(await page.evaluate('unreadable.world'), before, 'the late game took over the stage in the middle of a run');
+
+    // The hunter leaning over a sign is part of that sign.
+    await page.reload();
+    await settle(page);
+    const face = (await page.locator('#games [data-level="storm"] .hunter').boundingBox())!;
+    await page.mouse.click(face.x + face.width / 2, face.y + face.height * 0.35);
+    assert.equal(await game(page, 'level'), 'storm', 'a click on the ice giant did not choose The Storm');
+    assert.equal(await game(page, 'screen'), 'title');
+
+    // Without its characters a challenge cannot be played, so its rules must not stay behind either.
+    const gone = await open(await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), url);
+    // The browser complains about the download that is broken on purpose here.
+    gone.removeAllListeners('console');
+    await gone.route('**/storm*.bin', (route) => route.abort());
+    await gone.evaluate(() => { location.hash = '#3sKAI20270105AA'; });
+    await until(gone, 'level === "storm"');
+    await until(gone, 'level === "castle"', 15_000);
+    await until(gone, 'ready', 15_000);
+    await gone.keyboard.press('ArrowUp');
+    await until(gone, 'screen === "play"');
+    assert.equal(await game(gone, 'level'), 'castle', 'a castle run was played by the rules of the storm');
+    return 'a late game stays off the stage, a face chooses its game, a missing game leaves nothing behind';
+  },
+
   async 'three games keep three scores, and one catch ends the storm'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
     const crowd = await open(ctx, `${url}/crowd.html`);

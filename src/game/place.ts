@@ -29,7 +29,7 @@ export abstract class Place {
   heat = 0;
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   protected readonly look: Look;
-  private readonly motes = { uFire: { value: 0 }, uTime: press.uTime, uAlong: { value: 0 }, uScale: { value: 1 } };
+  private readonly motes = { uFire: { value: 0 }, uTime: press.uTime, uDrop: { value: 0 }, uAlong: { value: 0 }, uScale: { value: 1 } };
   private readonly cloud: THREE.Points;
   private from: Hour;
   private to: Hour;
@@ -98,11 +98,10 @@ export abstract class Place {
     const points = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.motes,
       vertexShader: /* glsl */ `
-        attribute float aSeed; uniform float uTime, uFire, uAlong, uScale; varying float vTurn, vSeed;
+        attribute float aSeed; uniform float uTime, uFire, uDrop, uAlong, uScale; varying float vTurn, vSeed;
         void main() {
           vec3 p = position;
-          float rise = mix(${this.look.motes.fall[0].toFixed(2)}, ${this.look.motes.fall[1].toFixed(2)}, uFire) * (0.6 + aSeed);
-          p.y = mod(p.y + uTime * rise, 16.0);
+          p.y = mod(p.y + uDrop * (0.6 + aSeed), 16.0);
           p.z = mod(p.z + uAlong + uTime * 1.5, 60.0) - 54.0;
           p.x += sin(uTime * (0.7 + aSeed) + aSeed * 40.0) * 1.4;
           vTurn = uTime * (1.0 + aSeed * 2.0) + aSeed * 20.0; vSeed = aSeed;
@@ -166,6 +165,9 @@ export abstract class Place {
     this.excited += (want - this.excited) * Math.min(1, real * (this.excited > want ? 1.6 : 9));
     this.cloud.visible = !still;
     if (!still) air.uTime.value += dt;
+    // Added up bit by bit. Time multiplied by a changing speed would make every leaf jump when the hour changes.
+    const [early, late] = this.look.motes.fall;
+    if (!still) this.motes.uDrop.value = (this.motes.uDrop.value + dt * (early + (late - early) * this.motes.uFire.value)) % 9600;
     // Every sliding pattern repeats within this distance, so the number can stay small and exact.
     air.uAlong.value = distance % 27540;
     this.motes.uAlong.value = distance * 0.6;

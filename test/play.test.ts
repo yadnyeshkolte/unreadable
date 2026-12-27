@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chooseSeconds, GAME } from '../src/engine/config.ts';
 import type { Gate } from '../src/engine/types.ts';
 import { Play, type PlayEvents } from '../src/game/play.ts';
 import type { Stage } from '../src/game/stage.ts';
@@ -72,5 +73,54 @@ describe('presses', () => {
     play.choose(shut!);
     expect(play.run.rounds.at(-1)!.outcome).toBe('caught');
     expect(secondsLeft - play.secondsLeft).toBeCloseTo(3, 5);
+  });
+});
+
+describe('two clocks in one frame', () => {
+  /** Reaches into the clocks, which only ever happens in a test. */
+  const wind = (play: Play, at: { t?: number; seconds?: number }) => Object.assign(play as unknown as { t: number; seconds: number }, at);
+  const opened = (level: 'castle' | 'storm', stage = blank(), on = quiet) => {
+    const play = new Play(4, stage, on, level);
+    while (!play.choosing) play.update(FRAME);
+    return play;
+  };
+
+  it('does not take a press that came after the time to choose', () => {
+    const play = opened('storm');
+    wind(play, { t: chooseSeconds(0, 'storm') - 0.005 });
+    play.choose(0, 0.01);
+    expect(play.run.rounds).toHaveLength(0);
+    play.update(FRAME);
+    expect(play.run.rounds.at(-1)!.outcome).toBe('froze');
+    expect(play.run.lost).toBe(true);
+  });
+
+  it('still takes a press that came just in time', () => {
+    const play = opened('storm');
+    wind(play, { t: chooseSeconds(0, 'storm') - 0.012 });
+    play.choose(0, 0.01);
+    expect(play.choosing).toBe(false);
+  });
+
+  it('lets the clock that ran out first decide', () => {
+    const missed = opened('storm');
+    wind(missed, { t: chooseSeconds(0, 'storm') - 0.008, seconds: 0.014 });
+    missed.update(FRAME);
+    expect(missed.run.rounds.at(-1)?.outcome).toBe('froze');
+
+    let done = 0;
+    const ended = opened('storm', blank(), { ...quiet, done: () => { done++; } });
+    wind(ended, { t: chooseSeconds(0, 'storm') - 0.014, seconds: 0.008 });
+    ended.update(FRAME);
+    expect(ended.run.rounds).toHaveLength(0);
+    expect(done).toBe(1);
+  });
+
+  it('pays double from the moment of the press', () => {
+    const play = opened('castle');
+    wind(play, { seconds: GAME.doubleSeconds + 0.005 });
+    play.choose(0, 0.01);
+    while (!play.run.rounds.length) play.update(FRAME);
+    expect(play.run.rounds[0]!.doubled).toBe(true);
   });
 });

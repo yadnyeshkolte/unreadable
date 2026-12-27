@@ -1,4 +1,4 @@
-import type { Gate, Level, Outcome } from '../engine/types.ts';
+import { LEVEL_IDS, type Gate, type Level, type Outcome } from '../engine/types.ts';
 import type { Look } from './looks.ts';
 
 /**
@@ -24,7 +24,8 @@ export function crowdSender(space = ''): (m: Told) => void {
   return (m) => channel.postMessage(m);
 }
 
+/** A game window left open since before there were three games says nothing about which one it is. That was the castle. */
 export function onCrowdMessage(listen: (m: Told) => void, space = ''): void {
   if (!('BroadcastChannel' in globalThis)) return;
-  new BroadcastChannel(NAME + space).onmessage = (e: MessageEvent<Told>) => listen(e.data);
+  new BroadcastChannel(NAME + space).onmessage = (e: MessageEvent<Told>) => listen(LEVEL_IDS.includes(e.data.level) ? e.data : { ...e.data, level: 'castle' });
 }

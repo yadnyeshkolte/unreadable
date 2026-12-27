@@ -27,7 +27,7 @@ A new player always starts on The Castle. Colours keep their meaning in all thre
 
 ## Two design changes that mattered
 
-**Showing what the scout is watching.** The first version hid everything the scout was thinking. Bots showed the flaw. A random player scored about 6,300 points, and a bot that tried to outthink the scout by weighing coins against risk scored less, about 4,200. Mashing keys was the best plan, so the game taught nothing. The fix was to show **what kind of habit the scout is watching**, without showing the gate. A player who knows their own habits can break the right one. In simulation, with no dodging, that player scores 9,221 on average against 6,327 for random.
+**Showing what the scout is watching.** The first version hid everything the scout was thinking. Bots showed the flaw. A random player scored about 6,300 points, and a bot that tried to outthink the scout by weighing coins against risk scored less, about 4,200. Mashing keys was the best plan, so the game taught nothing. The fix was to show **what kind of habit the scout is watching**, without showing the gate. A player who knows their own habits can break the right one. In simulation, with no dodging, that player scores 9,323 on average against 6,327 for random.
 
 **Adding the dodge.** Being caught used to mean waiting for the next wall, which felt flat. Now a correct guess starts the best second of the game. It also changed what wins: with the dodge, reaction decides most of the score (see the second table below), and habits decide how often the hand comes and what it pays.
 
@@ -60,7 +60,7 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Question | Method | Result |
 |---|---|---|
 | Does the scout read habits? | 2,000 simulated runs per bot | Habit bots were read 49% to 85% of the time; random 33% |
-| Does knowing yourself help? | Same, with no dodging | 9,221 points against 6,327 for random |
+| Does knowing yourself help? | Same, with no dodging | 9,323 points against 6,327 for random, and it helps in all three games |
 | Does hammering keys win? | 2,000 simulated 60-second runs per player | No: 7,555 points, against 50,966 for a 0.50 second reaction |
 | Do the three games really get harder? | Same four players in each | Usual hands get past 53, 47 and 26 walls in a middling run |
 | Does the report invent habits? | 2,000 random runs | 3.3% were told they have one |

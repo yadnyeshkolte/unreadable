@@ -79,6 +79,11 @@ export class Play {
     return this.seconds;
   }
 
+  /** Seconds left to choose at this wall. */
+  private get choiceLeft(): number {
+    return chooseSeconds(this.run.index, this.run.level) - this.t;
+  }
+
   /** 1 down to 0 while choosing. */
   get timeLeft(): number {
     return this.phase === 'open' ? 1 - this.t / chooseSeconds(this.run.index, this.run.level) : this.phase === 'ready' ? 1 : 0;
@@ -106,7 +111,11 @@ export class Play {
 
   /** `lag` is the time from the last frame to the press, in seconds, so a reaction is timed from the key and not from the frame. */
   choose(gate: Gate, lag = 0): void {
-    if (this.phase === 'open') this.commit(gate, lag);
+    const open = this.phase === 'open';
+    // Time ran out before this press, inside the same frame. The next update plays that out.
+    if (open && lag >= Math.min(this.choiceLeft, this.seconds)) return;
+    if ((open || this.phase === 'lunge') && this.seconds - lag <= GAME.doubleSeconds) this.run.doubleUp();
+    if (open) this.commit(gate, lag);
     else if (this.phase === 'lunge') this.react(gate, lag);
     else if (this.phase === 'pause' || (this.phase === 'dash' && this.t >= PICTURES.dash - PICTURES.pause)) this.early = gate;
   }
@@ -125,10 +134,12 @@ export class Play {
       return;
     }
     if (this.phase !== 'ready' && this.phase !== 'kept') {
+      // When both clocks run out in one frame, the one that ran out first decides.
+      const missed = this.phase === 'open' && this.choiceLeft < this.seconds;
       this.seconds = Math.max(0, this.seconds - dt);
       if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
       // Out of time between walls ends the run. A wall that is under way is played out and counts.
-      if (this.seconds <= 0 && this.phase === 'open') {
+      if (this.seconds <= 0 && this.phase === 'open' && !missed) {
         this.finish();
         return;
       }

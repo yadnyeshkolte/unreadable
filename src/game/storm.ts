@@ -408,12 +408,11 @@ function rain(points: THREE.Points, motes: Look['motes']): void {
   }
   material.uniforms.uRun = air.uAlong;
   material.vertexShader = /* glsl */ `
-    attribute float aSeed; uniform float uTime, uFire, uAlong, uRun, uScale;
+    attribute float aSeed; uniform float uTime, uFire, uDrop, uAlong, uRun, uScale;
     varying float vSeed, vSpark, vAlpha;
     void main() {
       float side = sign(position.x), speed = (0.8 + aSeed * 0.5);
-      float fall = mix(${motes.fall[0].toFixed(1)}, ${motes.fall[1].toFixed(1)}, uFire) * speed;
-      float t = uTime * fall;
+      float t = uDrop * speed;
       vec3 p = vec3(side * (6.75 + mod(abs(position.x) - side * t * 0.31, 18.0)),
                     mod(position.y + t, 18.0), mod(position.z + uAlong, 81.0) - 76.0);
       vSeed = aSeed;
