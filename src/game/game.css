@@ -49,12 +49,15 @@ kbd:nth-child(3) { background: #ff7d3c; }
 @keyframes draw { from { clip-path: inset(-20% 115% -20% -15%); } to { clip-path: inset(-20% -15% -20% -15%); } }
 .says { align-self: start; padding: 0.7em 1em; font-size: clamp(16px, 2.7vmin, 32px); font-weight: 800; line-height: 1.2; --tail: 46%; }
 /* Three signs side by side. The chosen one steps forward in its own colour. */
-#games { grid-column: 1; align-self: end; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.2vmin, 16px); align-items: end; width: min(100%, 55vw); font-size: clamp(12px, min(1.7vmin, 0.98vw), 22px); }
-#games button { --own: var(--coin); --slip: #e9dfcb; display: grid; grid-template-columns: 1fr auto; gap: 0.35em 0.6em; align-items: center; text-align: left; padding: 0.95em 1.05em 1em; border-radius: 3px; background: var(--slip); box-shadow: inset 0 0 0 var(--line) var(--ink), inset 0 0.5em 0 var(--line) var(--own), 0 6px 22px rgb(8 5 26 / 0.45); transition: translate 0.16s cubic-bezier(0.2, 1.6, 0.4, 1), background 0.16s; }
+#games { grid-column: 1; align-self: end; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.2vmin, 16px); align-items: end; width: min(100%, 57vw); font-size: clamp(12px, min(1.95vmin, 1.08vw), 25px); }
+#games button { position: relative; --own: var(--coin); --slip: #e9dfcb; display: grid; grid-template-columns: 1fr auto; gap: 0.35em 0.6em; align-items: center; text-align: left; padding: 0.95em 1.05em 1em; border-radius: 3px; background: var(--slip); box-shadow: inset 0 0 0 var(--line) var(--ink), inset 0 0.5em 0 var(--line) var(--own), 0 6px 22px rgb(8 5 26 / 0.45); transition: translate 0.16s cubic-bezier(0.2, 1.6, 0.4, 1), background 0.16s; }
 #games [data-level='heist'] { --own: #35b6d6; }
 #games [data-level='storm'] { --own: #b9a2ff; }
 #games button:hover { translate: 0 -0.3em; }
 #games [aria-pressed='true'] { --slip: var(--own); translate: 0 -0.7em; }
+/* The hunter behind the sign, with both hands on its edge. The ones not chosen stand in the shade. */
+#games .hunter { position: absolute; left: 50%; bottom: calc(100% - 0.75em); width: min(9.6em, 78%); translate: -50% 0; pointer-events: none; filter: brightness(0.62) saturate(0.7); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.2s; }
+#games button:hover .hunter, #games [aria-pressed='true'] .hunter { filter: none; transform: scale(1.14); }
 #games .game-name { grid-column: 1 / -1; font-size: 1.5em; padding-top: 0.25em; }
 #games .game-hard { font-weight: 900; }
 #games .pips { width: 3.3em; height: 0.85em; background: radial-gradient(circle, var(--ink) 0.34em, transparent 0.38em) 0 0 / 1.1em 100%; clip-path: inset(0 calc(100% - 1.1em * var(--pips)) 0 0); --pips: 1; }

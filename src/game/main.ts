@@ -276,6 +276,10 @@ function refreshChallenge(): void {
 const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')];
 
 /** The three games side by side: how hard, what a grab costs, and the score to beat today. */
+/** The three hunters, photographed for the crowd screen. Here each one leans over its own sign. */
+const HUNTERS = import.meta.glob<string>('../crowd/pictures/*/giant-eye.webp', { eager: true, query: '?url', import: 'default' });
+for (const l of LEVEL_IDS) document.querySelector<HTMLImageElement>(`#games [data-level='${l}'] .hunter`)!.src = HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!;
+
 function drawGames(): void {
   const today = dayOf(Date.now());
   document.body.dataset.level = level;
