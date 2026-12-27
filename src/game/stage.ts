@@ -1,25 +1,16 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME } from '../engine/config.ts';
 import type { Hint } from '../engine/run.ts';
 import type { Gate, Outcome, Wall } from '../engine/types.ts';
 import { canvasTexture, css, paint, part, press } from './ink.ts';
 import { C } from './palette.ts';
-import { shaded, wrapped } from './matter.ts';
-import { block, eaves } from './roofs.ts';
 import { air } from './air.ts';
+import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
-import { END, World } from './world.ts';
+import { World } from './world.ts';
 
-/** Distance between two walls. */
-export const GAP = 27;
-export const LANES = [-3.5, 0, 3.5] as const;
-const GATE_W = 2.6;
-const GATE_H = 3.8;
-const WALL_W = 12.6;
-const WALL_H = 5;
 const VISIBLE = 4;
 const FUSE = 11.6;
 const BITS = 220;
@@ -154,7 +145,6 @@ export class Stage {
   private hand = new Hand();
   private giant = new Giant();
   private sets: WallSet[] = [];
-  private kit: THREE.BufferGeometry[] | undefined;
   private walls: readonly Wall[] = [];
   private bits: Bit[] = [];
   private readonly bitMesh: THREE.InstancedMesh;
@@ -918,43 +908,7 @@ export class Stage {
 
   private buildWall(parts: GateParts): WallSet {
     const root = new THREE.Group();
-    const shape = new THREE.Shape();
-    shape.moveTo(-WALL_W / 2, 0);
-    // One outline that steps around the three openings.
-    for (const x of LANES) {
-      shape.lineTo(x - GATE_W / 2, 0);
-      shape.lineTo(x - GATE_W / 2, GATE_H);
-      shape.lineTo(x + GATE_W / 2, GATE_H);
-      shape.lineTo(x + GATE_W / 2, 0);
-    }
-    shape.lineTo(WALL_W / 2, 0);
-    shape.lineTo(WALL_W / 2, WALL_H);
-    shape.lineTo(-WALL_W / 2, WALL_H);
-    shape.closePath();
-    if (!this.kit) {
-      const wood = [shaded(wrapped(new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).translate(0, 0, -1)), (_x, y, _z, up) => (up < -0.5 ? 0.35 : y > WALL_H - 0.1 ? 0.55 : y < 0.1 ? 0.6 : 0.85))];
-      const posts: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [];
-      // A beam for the burning cord, the posts beside every door, and brass caps on their feet.
-      posts.push(block(WALL_W + 0.5, 0.55, 1.5, 0, WALL_H + 0.2, -0.5, 0.8, 0.5));
-      for (const x of [-5.95, -4.98, -1.98, -1.52, 1.52, 1.98, 4.98, 5.95]) {
-        posts.push(block(0.24, WALL_H - 0.1, 0.24, x, WALL_H / 2, 0.07, 0.7, 0.55));
-        caps.push(block(0.32, 0.42, 0.3, x, 0.21, 0.06, 0.7), block(0.32, 0.16, 0.3, x, GATE_H + 0.14, 0.06));
-      }
-      for (const x of LANES) posts.push(block(GATE_W + 0.3, 0.2, 0.28, x, GATE_H + 0.13, 0.06));
-      // Bracket arms carry the eave.
-      for (let i = 0; i < 9; i++) posts.push(block(0.22, 0.24, 0.9, (i - 4) * 1.5, WALL_H + 0.56, 0.35, 0.6, 0.4));
-      const roof = [eaves(WALL_W - 2.4, 0.2, WALL_W + 1.7, 3.5, WALL_H + 1.5, WALL_H + 0.66, 0.46, 1.12, 20).translate(0, 0, -0.5), block(WALL_W - 2, 0.3, 0.42, 0, WALL_H + 1.56, -0.5)];
-      for (let i = 0; i < 45; i++) { const x = (i - 22) * 0.28, k = Math.abs(x) / 7.15; ends.push(shaded(new THREE.CircleGeometry(0.125, 12).translate(x * 1.12, WALL_H + 0.67 + 0.46 * k ** 5, 1.27).toNonIndexed(), () => 1)); }
-      for (const s of [-1, 1]) caps.push(shaded(wrapped(new THREE.ConeGeometry(0.17, 0.75, 8).rotateZ(s * 0.5).translate(s * (WALL_W / 2 - 1.05), WALL_H + 1.94, -0.5)), () => 1));
-      this.kit = [wood, posts, caps, roof, ends].map((g) => mergeGeometries(g.map((k) => (k.index ? k.toNonIndexed() : k))));
-    }
-    const skins = [this.world.wood, this.world.beam, this.world.brass, this.world.tile, this.world.tile];
-    this.kit.forEach((g, i) => {
-      const m = new THREE.Mesh(g, skins[i]);
-      m.castShadow = i === 0 || i === 3;
-      m.receiveShadow = i < 2;
-      root.add(m);
-    });
+    root.add(...this.world.wall());
 
     const sheet = new THREE.PlaneGeometry(GATE_W, GATE_H);
     const hang = (m: THREE.Material, x: number) => {

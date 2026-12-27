@@ -2,7 +2,8 @@ import { chooseSeconds, GAME, HAND, LEVELS, PICTURES } from '../engine/config.ts
 import { Run, type Hint, type Reveal } from '../engine/run.ts';
 import type { Gate, Level, Outcome } from '../engine/types.ts';
 import { reasonText } from '../engine/words.ts';
-import { GAP, LANES, type Stage } from './stage.ts';
+import { GAP, LANES } from './layout.ts';
+import type { Stage } from './stage.ts';
 
 export interface PlayEvents {
   open(run: Run, hint: Hint, last: Outcome | null): void;

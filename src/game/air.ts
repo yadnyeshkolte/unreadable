@@ -57,7 +57,8 @@ export interface Hour {
   fire: number;
 }
 
-export const HOURS: readonly Hour[] = [
+/** The castle's evening. */
+export const HOURS: readonly [Hour, Hour, Hour] = [
   // Golden hour: warm light, blue shade.
   { sun: 0xffc27a, sunPower: 7.4, high: 0x2f6fd0, highPower: 0.8, low: 0xffd0a0, lowPower: 0.78, glow: 0xffa040, glowPower: 1.25, sky: 0x6c88f0, skyPower: 1.0, bounce: 0xd08a5c, bouncePower: 0.2, thick: 0.0034, lamp: 0.25, tint: 0xfff4e6, rim: 0xffd48a, haze: 0xe8bfa0, fire: 0 },
   // The sun is going: pink light, violet shade.
