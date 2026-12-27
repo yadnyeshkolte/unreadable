@@ -964,10 +964,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const shown = hud.filter((box) => box.visible);
       const overlaps = (a: typeof shown[number], c: typeof shown[number]) => Math.min(a.x + a.width, c.x + c.width) > Math.max(a.x, c.x) && Math.min(a.y + a.height, c.y + c.height) > Math.max(a.y, c.y);
       for (let i = 0; i < shown.length; i++) for (const other of shown.slice(i + 1)) assert.ok(!overlaps(shown[i]!, other), `${shown[i]!.selector} touches ${other.selector} at ${width}x${height}: ${JSON.stringify({ a: shown[i], b: other })}`);
-      // The lit sign on the giant's forehead is a hint, so all of it has to be in sight.
-      const sign = await game<{ x: number; y: number; width: number; height: number }>(page, 'sign');
-      assert.ok(sign.width > 20 && sign.x >= 0 && sign.y >= 0 && sign.x + sign.width <= width && sign.y + sign.height <= height, `the giant's sign is not in the picture at ${width}x${height}: ${JSON.stringify(sign)}`);
-      for (const box of shown) assert.ok(!overlaps(box, { ...sign, selector: 'sign', visible: true }), `${box.selector} covers the giant's sign at ${width}x${height}: ${JSON.stringify({ box, sign })}`);
+      // What the giant is watching shows in both its eyes. That is a hint, so all of both has to be in sight, and big enough to read.
+      for (const eye of await game<{ x: number; y: number; width: number; height: number }[]>(page, 'eyes')) {
+        assert.ok(eye.width > 20 && eye.x >= 0 && eye.y >= 0 && eye.x + eye.width <= width && eye.y + eye.height <= height, `one of the giant's eyes is not in the picture at ${width}x${height}: ${JSON.stringify(eye)}`);
+        for (const box of shown) assert.ok(!overlaps(box, { ...eye, selector: 'eye', visible: true }), `${box.selector} covers one of the giant's eyes at ${width}x${height}: ${JSON.stringify({ box, eye })}`);
+      }
       const gates = await game<{ x: number; y: number; size: number }[][]>(page, 'gates');
       for (const gate of gates.flat()) {
         if (gate.size < 12 || gate.x < -gate.size || gate.x > width + gate.size || gate.y < 0 || gate.y - gate.size > height) continue;

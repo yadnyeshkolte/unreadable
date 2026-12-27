@@ -3,6 +3,7 @@ Its flats and edges come from cutting the clay down to few triangles and leaving
 import hand
 from hand import DIGITS, SIZE, WRIST, arm, begin, flesh, laid, pull as grip, resting, scaled, skin, strapped
 from kit import *
+from samurai import BROW, EYE
 
 
 def splinter(root, tip, wide, roll, bend=0.0, sides=5):
@@ -46,15 +47,15 @@ def head():
     fig = Figure('rime', 0.9)
     at, roll = (0, 0, 0), np.random.default_rng(23)
     pair = lambda make: [make(1), make(-1)]
-    # A skull of black rock. The cold burns behind it, and shows through the slits of the eyes and between the teeth.
-    slits = pair(lambda s: turned(ball((s * 0.46, -0.03, 1.05), (0.38, 0.18, 0.62)), (s * 0.45, -0.02, 0), 'z', s * 0.34))
-    hollows = pair(lambda s: turned(ball((s * 0.48, 0.0, 1.36), (0.52, 0.32, 0.4)), (s * 0.45, 0, 0), 'z', s * 0.34))
+    # A skull of black rock. The cold burns behind it, and shows through two round eyes and between the teeth.
+    sockets = pair(lambda s: ball((s * EYE[0], EYE[1], 1.3), (0.4, 0.4, 1.0)))
+    hollows = pair(lambda s: turned(ball((s * 0.48, 0.0, 1.36), (0.52, 0.42, 0.4)), (s * 0.45, 0, 0), 'z', s * 0.34))
     skull = melt(0.16, ball((0, 0.08, -0.05), (1.08, 1.2, 1.0)), *pair(lambda s: rod((s * 0.42, -0.36, 1.02), (s * 0.98, -0.1, 0.5), 0.23, 0.2)), *pair(lambda s: bent([(0, 0.2, 1.18), (s * 0.45, 0.4, 1.1), (s * 1.0, 0.68, 0.55)], [0.16, 0.17, 0.14])))
     # No nose, only the hole where one would be.
     bridge = bent([(0, 0.3, 1.14), (0, 0.02, 1.25), (0, -0.14, 1.27)], [0.12, 0.1, 0.07])
-    skull = carve(0.08, melt(0.08, skull, bridge), *hollows, *pair(lambda s: turned(ball((s * 0.1, -0.33, 1.3), (0.085, 0.16, 0.3)), (s * 0.1, -0.33, 0), 'z', s * 0.35)), *pair(lambda s: ball((s * 0.92, -0.68, 0.9), (0.3, 0.32, 0.34))))
+    skull = carve(0.08, melt(0.08, skull, bridge), *hollows, *pair(lambda s: turned(ball((s * 0.1, -0.38, 1.3), (0.08, 0.14, 0.3)), (s * 0.1, -0.38, 0), 'z', s * 0.35)), *pair(lambda s: ball((s * 0.92, -0.68, 0.9), (0.3, 0.32, 0.34))))
     lip = bent([(-0.78, -0.72, 0.72), (-0.42, -0.6, 1.0), (0, -0.56, 1.13), (0.42, -0.6, 1.0), (0.78, -0.72, 0.72)], [0.09, 0.11, 0.12, 0.11, 0.09])
-    upper = carve(0.04, crag(melt(0.1, skull, lip), 0.05, 0.3), *slits, lambda p: p[:, 1] + 0.64 + 0.28 * p[:, 0] ** 2)
+    upper = carve(0.04, crag(melt(0.1, skull, lip), 0.05, 0.3), *sockets, lambda p: p[:, 1] + 0.64 + 0.28 * p[:, 0] ** 2)
     upper = carve(0.05, upper, ball((0, -0.88, 0.62), (0.58, 0.3, 0.4)))
     fig.add('head', 'crag', mould(upper, (-1.4, -1.2, -1.2), (1.4, 1.5, 1.75), 0.032), at=at, tris=4200, angle=24)
     chin = melt(0.12, ball((0, -0.4, -0.02), (0.98, 1.1, 0.94)), ball((0, -1.3, 0.8), (0.3, 0.24, 0.28)), *pair(lambda s: rod((s * 0.3, -1.24, 0.84), (s * 0.88, -0.84, 0.36), 0.2, 0.17)))
@@ -80,7 +81,7 @@ def head():
             root = A([s * (0.12 + k * 0.88), 0.36 + k * 0.36, 1.3 - k * k * 0.72])
             snow.append(splinter(root, root + A([s * (0.12 + 0.2 * k), 0.2 + roll.uniform(0, 0.16), 0.04]), roll.uniform(0.05, 0.085), roll))
     fig.add('head', 'frost', snow, at=at, angle=24, wear=0)
-    # An eye of clear ice in the forehead, held by splinters. The game shows there what the giant is thinking of.
+    # An eye of clear ice in the forehead, held by splinters.
     fig.add('head', 'spire', [splinter((np.sin(a) * 0.42, 0.98 + np.cos(a) * 0.42, 1.1), (np.sin(a) * 0.62, 0.98 + np.cos(a) * 0.62, 1.42), 0.11, roll) for a in (np.arange(11) + 0.5) / 11 * TAU], at=at, angle=20, wear=0)
     fig.add('head', 'crag', moved(lathe([(0.001, 0.05), (0.4, 0.05), (0.52, 0.0), (0.6, -0.2), (0.62, -0.5)], 14), (0, 0.98, 1.18), [('x', np.pi / 2)]), at=at, angle=24)
     # The crown was never made by anybody: splinters that grew out of its head, tallest in the middle.
@@ -104,7 +105,7 @@ def head():
     for s, group in ((1, 'browR'), (-1, 'browL')):
         slab_ = bent([(-0.4, -0.18, 0.2), (-0.1, -0.04, 0.17), (0.22, 0.12, 0.02), (0.54, 0.28, -0.26)], [0.08, 0.12, 0.1, 0.04])
         shape = mould(crag(slab_, 0.05, 0.13, 5.0), (-0.65, -0.35, -0.45), (0.7, 0.4, 0.45), 0.026)
-        fig.add(group, 'crag', shape if s > 0 else mirrored(shape), at=(s * 0.45, 0.27, 1.08), tris=260, angle=22)
+        fig.add(group, 'crag', shape if s > 0 else mirrored(shape), at=(s * 0.45, BROW, 1.08), tris=260, angle=22)
     return fig
 
 

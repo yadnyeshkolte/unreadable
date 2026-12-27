@@ -108,47 +108,52 @@ def helmet(fig):
             v.append(p + across * w * a + A([0, 0, d * b]))
     f = [(i * 6 + k, (i + 1) * 6 + k, (i + 1) * 6 + (k + 1) % 6, i * 6 + (k + 1) % 6) for i in range(29) for k in range(6)] + [tuple(29 * 6 + k for k in range(6))]
     fig.add(g, 'gold', both((A(v), f)), at=at, angle=28)
-    # The crest is a round window in a ring. The game shows there what the giant is thinking of.
+    # The crest is a round window in a ring.
     ring = moved(lathe([(0.001, 0.03), (0.42, 0.03), (0.43, 0.09), (0.47, 0.12), (0.54, 0.08), (0.56, -0.06), (0.001, -0.08)], 36), (0, 0.98, 1.26), [('x', np.pi / 2)])
     fig.add(g, 'gold', ring, at=at)
     fig.add(g, 'gold', [bead((np.sin(a) * 0.5, 0.98 + np.cos(a) * 0.5, 1.37), 0.026, 4) for a in np.arange(16) / 16 * TAU], at=at)
 
 
+# The middle of the right eye. All three giants have theirs here, because the game puts the same two lenses in every head.
+EYE = (0.46, -0.03)
+BROW = 0.36
+
+
+def eye_ring(r, z, thick, sides=8):
+    """A round rim that follows the curve of the face: its outer side lies further back."""
+    a = np.arange(48) / 48 * TAU
+    x = np.cos(a) * r
+    return tube(np.stack([EYE[0] + x, EYE[1] + np.sin(a) * r, z - 0.3 * x - 0.55 * x * x], 1), thick, sides, closed=True)
+
+
 def face(fig):
-    """A war mask in black lacquer: a long hard face with slits for eyes and a mouth full of fangs. The jaw hangs on its own hinge."""
+    """A war mask in black lacquer: a long hard face with two great round eyes and a mouth full of fangs. The jaw hangs on its own hinge."""
     at = (0, 0, 0)
 
     def pair(make):
         return [make(1), make(-1)]
-    # Slits that climb towards the temples. The light behind them is what looks at you.
-    slits = pair(lambda s: turned(ball((s * 0.45, -0.02, 1.05), (0.35, 0.125, 0.6)), (s * 0.45, -0.02, 0), 'z', s * 0.3))
-    hollows = pair(lambda s: turned(ball((s * 0.47, -0.02, 1.36), (0.48, 0.25, 0.34)), (s * 0.45, 0.0, 0), 'z', s * 0.32))
+    # Two round sockets. The game shows in them what the giant is thinking of, so nothing may hang into the circle.
+    sockets = pair(lambda s: ball((s * EYE[0], EYE[1], 1.3), (0.4, 0.4, 1.0)))
+    hollows = pair(lambda s: turned(ball((s * 0.47, -0.02, 1.36), (0.5, 0.4, 0.34)), (s * 0.45, 0.0, 0), 'z', s * 0.32))
     skull = melt(0.16, ball((0, -0.08, -0.02), (1.0, 1.08, 1.0)), *pair(lambda s: rod((s * 0.34, -0.36, 1.02), (s * 0.9, -0.12, 0.5), 0.2, 0.16)))
     # The brow is one hard ridge in the shape of a V.
-    skull = melt(0.1, skull, *pair(lambda s: bent([(0, 0.12, 1.2), (s * 0.4, 0.27, 1.12), (s * 0.92, 0.5, 0.62)], [0.12, 0.12, 0.08])))
+    skull = melt(0.1, skull, *pair(lambda s: bent([(0, 0.2, 1.2), (s * 0.42, 0.44, 1.08), (s * 0.94, 0.58, 0.6)], [0.12, 0.11, 0.08])))
     skull = carve(0.1, skull, *hollows)
     nose = bent([(0, 0.18, 1.12), (0, -0.06, 1.28), (0, -0.24, 1.41), (0, -0.38, 1.33)], [0.07, 0.075, 0.08, 0.06])
     skull = melt(0.08, skull, nose, *pair(lambda s: ball((s * 0.13, -0.35, 1.25), (0.09, 0.07, 0.12))))
     # Cheeks cut like armour, and folds that pull the snarl up beside the nose.
     for s in (1, -1):
-        skull = melt(0.05, skull, bent([(s * 0.2, -0.2, 1.23), (s * 0.46, -0.36, 1.2), (s * 0.78, -0.3, 0.92), (s * 0.98, -0.05, 0.55)], [0.035, 0.065, 0.06, 0.03]))
+        skull = melt(0.05, skull, bent([(s * 0.18, -0.38, 1.23), (s * 0.46, -0.5, 1.16), (s * 0.8, -0.38, 0.88), (s * 0.99, -0.08, 0.52)], [0.035, 0.065, 0.06, 0.03]))
         for i in range(2):
             skull = melt(0.05, skull, bent([(s * 0.17, -0.3 - i * 0.07, 1.28), (s * (0.4 + i * 0.05), -0.5 - i * 0.05, 1.14), (s * (0.62 + i * 0.07), -0.74 - i * 0.02, 0.93)], [0.03, 0.05, 0.025]))
-    skull = carve(0.035, skull, *slits)
+    skull = carve(0.03, skull, *sockets)
     lip = bent([(-0.68, -0.72, 0.8), (-0.45, -0.6, 1.02), (-0.2, -0.54, 1.17), (0, -0.58, 1.21), (0.2, -0.54, 1.17), (0.45, -0.6, 1.02), (0.68, -0.72, 0.8)], [0.04, 0.065, 0.075, 0.06, 0.075, 0.065, 0.04])
     upper = carve(0.03, skull, lambda p: p[:, 1] + 0.6 + 0.28 * p[:, 0] ** 2)
     upper = carve(0.05, melt(0.05, upper, lip), ball((0, -0.84, 0.72), (0.6, 0.3, 0.44)))
     fig.add('head', 'mask', mould(upper, (-1.15, -1.15, -0.25), (1.15, 0.75, 1.7), 0.025), at=at, tris=5200, angle=180, wear=0.35)
 
-    # A gold line under each eye and along the brow, as a smith would inlay it.
-    f = upper
-
-    def inlay(points, r):
-        v = through(points, 22)
-        for _ in range(9):
-            v = v - f(v)[:, None] * slope(f, v, 0.03) * 0.8
-        return tube(v, r * np.sin(np.linspace(0.1, np.pi - 0.1, 22)) ** 0.6, 6, flat=0.7)
-    fig.add('head', 'gold', both(heap([inlay([(0.17, -0.14, 1.28), (0.42, -0.27, 1.2), (0.74, -0.16, 0.98), (0.95, 0.1, 0.62)], 0.032), inlay([(0.06, 0.2, 1.33), (0.42, 0.37, 1.2), (0.86, 0.57, 0.72)], 0.03)])), at=at, angle=180)
+    # A gold ring round each eye.
+    fig.add('head', 'gold', both(eye_ring(0.4, 0.99, 0.04)), at=at, angle=180)
 
     chin = melt(0.14, ball((0, -0.38, 0.0), (0.93, 1.08, 0.96)), ball((0, -1.3, 0.84), (0.24, 0.2, 0.26)), *pair(lambda s: rod((s * 0.3, -1.22, 0.86), (s * 0.82, -0.86, 0.4), 0.17, 0.13)))
     for s in (1, -1):
@@ -185,15 +190,11 @@ def face(fig):
         beard.append(strand([(x, -1.28 - row * 0.03, 1.09 - row * 0.05 - x * x), (x * 1.4 + j[0], -1.48, 1.4 - row * 0.05), (x * 1.2 + j[1], -1.8, 1.56 - row * 0.04), (x * 0.8 + j[2], end + 0.2, 1.62), (x * 0.25 + j[3], end, 1.72)], 0.05, 7, 4))
     fig.add('jaw', 'hair', beard, at=at, wear=0, angle=180)
 
-    # Brows: two blades of black iron that come down with its mood, so each turns about its own middle.
+    # Brows: two strokes of black iron that come down with its mood, so each turns about its own middle.
     for s, group in ((1, 'browR'), (-1, 'browL')):
-        here = (s * 0.45, 0.27, 1.08)
-        shape = melt(0.05, bent([(-0.3, -0.15, 0.24), (-0.06, -0.03, 0.17), (0.2, 0.09, 0.02), (0.44, 0.17, -0.2)], [0.07, 0.12, 0.1, 0.03]))
-        shape = carve(0.02, shape, lambda p: 0.045 - np.abs(p[:, 1] - 0.55 * p[:, 0] - 0.12) * 0.9)
-        piece = mould(shape, (-0.6, -0.4, -0.5), (0.7, 0.5, 0.45), 0.02)
-        fig.add(group, 'iron', piece if s > 0 else mirrored(piece), at=here, tris=700, angle=180)
-        edge = tube(through([(-0.3, -0.23, 0.27), (-0.05, -0.14, 0.24), (0.2, 0.0, 0.09), (0.42, 0.11, -0.13)], 12), 0.024, 5)
-        fig.add(group, 'gold', edge if s > 0 else mirrored(edge), at=here, angle=180)
+        stroke = bent([(-0.36, -0.13, 0.2), (-0.08, -0.03, 0.18), (0.2, 0.06, 0.05), (0.42, 0.1, -0.16)], [0.06, 0.095, 0.07, 0.015])
+        piece = mould(stroke, (-0.55, -0.35, -0.4), (0.6, 0.35, 0.4), 0.02)
+        fig.add(group, 'iron', piece if s > 0 else mirrored(piece), at=(s * 0.45, BROW, 1.08), tris=700, angle=180)
 
 
 def head():

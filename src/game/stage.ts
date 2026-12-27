@@ -633,14 +633,16 @@ export class Stage {
     return { x: (left + 1) / 2 * this.width, y: (top + 1) / 2 * this.height, width: (right - left) / 2 * this.width, height: (bottom - top) / 2 * this.height };
   }
 
-  /** The box around the lit sign on the giant's forehead, in CSS pixels. */
-  get signOnScreen(): { x: number; y: number; width: number; height: number } {
+  /** The boxes around the giant's two eyes, in CSS pixels. */
+  get eyesOnScreen(): { x: number; y: number; width: number; height: number }[] {
     this.giant.root.updateWorldMatrix(true, true);
-    this.giant.signAt(this.point).project(this.camera);
-    const x = (this.point.x * 0.5 + 0.5) * this.width, y = (0.5 - this.point.y * 0.5) * this.height;
-    this.giant.signAt(this.point, 1).project(this.camera);
-    const r = Math.hypot((this.point.x * 0.5 + 0.5) * this.width - x, (0.5 - this.point.y * 0.5) * this.height - y);
-    return { x: x - r, y: y - r, width: r * 2, height: r * 2 };
+    return [0, 1].map((eye) => {
+      this.giant.eyeAt(this.point, eye).project(this.camera);
+      const x = (this.point.x * 0.5 + 0.5) * this.width, y = (0.5 - this.point.y * 0.5) * this.height;
+      this.giant.eyeAt(this.point, eye, 1).project(this.camera);
+      const r = Math.hypot((this.point.x * 0.5 + 0.5) * this.width - x, (0.5 - this.point.y * 0.5) * this.height - y);
+      return { x: x - r, y: y - r, width: r * 2, height: r * 2 };
+    });
   }
 
   /** The box around the giant's head, in CSS pixels. */

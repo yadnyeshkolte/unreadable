@@ -18,16 +18,15 @@ interface Soul {
   flare: readonly [string, string, string];
   /** What is seen through the teeth. */
   mouth: readonly [string, string];
-  /** The round window in the forehead, from the middle out, and how far it stands from the head. */
+  /** The round window in the forehead, from the middle out, and how far it stands from the head. Darker than the eyes, so it never looks like a third one. */
   crest: readonly [string, string, string];
   crestAt: number;
-  slit: number;
 }
 const SOULS = {
-  fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: ['#fff8dc', '#ffe39a', '#f0953a'], crestAt: 1.33, slit: 0.42 },
+  fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: ['#5a2a1c', '#3a1a18', '#1c0f14'], crestAt: 1.33 },
   /** Two searchlights. */
-  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.5)', 'rgba(255,214,130,0.2)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: ['#ffffff', '#cfe6ff', '#5f9cf0'], crestAt: 1.47, slit: 1 },
-  ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#d8f4ff', '#7cc4ff', '#2a62e0'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: ['#ffffff', '#d2ecff', '#6fb2ff'], crestAt: 1.28, slit: 0.24 },
+  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.95)', 'rgba(255,214,130,0.38)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: ['#8fc0ff', '#3a78d8', '#16306e'], crestAt: 1.47 },
+  ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#ffffff', '#d8f0ff', '#6aa8ff'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: ['#7ab8f0', '#2f62b8', '#142a66'], crestAt: 1.28 },
 } as const satisfies Record<string, Soul>;
 export type Light = keyof typeof SOULS;
 
@@ -37,9 +36,7 @@ function iris(g: CanvasRenderingContext2D, soul: Soul): void {
   g.fillStyle = fire; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.fill();
   g.lineWidth = 3;
   for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2, r = 60 + ((i * 37) % 30); g.strokeStyle = i % 2 ? soul.iris[3] : soul.iris[4]; g.beginPath(); g.moveTo(128 + Math.cos(a) * 44, 128 + Math.sin(a) * 44); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.stroke(); }
-  // A pupil from round to a cat's slit.
-  g.fillStyle = '#0d0608'; g.beginPath(); g.ellipse(128, 128, 46 * soul.slit, 46 + 34 * (1 - soul.slit), 0, 0, 7); g.fill();
-  if (soul.slit === 1) disc(g, 102, 98, 15, 0xfff6dc);
+  disc(g, 128, 128, 46, 0x0d0608); disc(g, 102, 98, 15, 0xfff6dc);
 }
 
 const LOOKS: Record<Look, (g: CanvasRenderingContext2D) => void> = {
@@ -61,12 +58,8 @@ const LOOKS: Record<Look, (g: CanvasRenderingContext2D) => void> = {
       g.moveTo(-100, -17); g.lineTo(26, -17); g.lineTo(26, -48); g.lineTo(104, 0); g.lineTo(26, 48); g.lineTo(26, 17); g.lineTo(-100, 17); g.fill(); g.restore();
     }
   },
-  // Laughing: two shut eyes over a grin.
-  happy: (g) => {
-    g.lineCap = 'round'; g.lineWidth = 24; g.strokeStyle = css(C.ink);
-    for (const x of [76, 180]) { g.beginPath(); g.arc(x, 108, 32, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
-    g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(44, 140); g.quadraticCurveTo(128, 166, 212, 140); g.quadraticCurveTo(200, 232, 128, 232); g.quadraticCurveTo(56, 232, 44, 140); g.fill();
-  },
+  // One arc in each eye: the two together laugh.
+  happy: (g) => { g.lineCap = 'round'; g.lineWidth = 38; g.strokeStyle = css(C.ink); g.beginPath(); g.arc(128, 172, 78, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); },
   dizzy: (g) => {
     g.lineCap = 'round'; g.lineWidth = 19; g.strokeStyle = css(C.ink); g.beginPath();
     for (let a = 0; a < 19; a += 0.15) g.lineTo(128 + Math.cos(a) * a * 5.3, 128 + Math.sin(a) * a * 5.3);
@@ -86,6 +79,15 @@ export function hole(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillStyle = css(C.ink); g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
+let looks: Record<Look, THREE.CanvasTexture> | null = null;
+export function lookTextures(): Record<Look, THREE.CanvasTexture> {
+  return (looks ??= Object.fromEntries(Object.entries(LOOKS).map(([k, draw]) => [k, canvasTexture(256, 256, draw)])) as Record<Look, THREE.CanvasTexture>);
+}
+
+/** The middle of the right eye, as in models/samurai.py, how far its glass turns outwards with the face, and how much of it shows. */
+const EYE = { x: 0.46, y: -0.03, z: 0.8, turn: 0.28, r: 0.36 };
+/** Where the brows sit, as in models/samurai.py. */
+const BROW = 0.36;
 /** How far the jaw drops. */
 const JAW: Record<Mouth, number> = { smirk: 0.03, laugh: 0.4, gasp: 0.26 };
 /** Where the jaw hangs. */
@@ -96,11 +98,11 @@ export class ScoutHead {
   readonly root = new THREE.Group();
   /** 0 to 1: how wide the eyes burn. */
   reach = 0;
+  /** Both show what the giant is thinking of. */
+  readonly eyes: THREE.Group[] = [];
   private pupils: THREE.Mesh[] = [];
-  /** What the giant is thinking of, on its forehead. */
-  readonly sign: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private readonly signs: Record<Look, THREE.CanvasTexture>;
-  private look: Look = 'eye';
+  private readonly eye: THREE.Texture;
+  private readonly iris: THREE.MeshBasicMaterial;
   private readonly flare: THREE.MeshBasicMaterial;
   private brows: THREE.Group[] = [];
   private jaw = new THREE.Group();
@@ -110,28 +112,28 @@ export class ScoutHead {
   /** `size` is how many world units one unit of the head fills. */
   constructor(size: number, figure = 'head', light: Light = 'fire') {
     const soul: Soul = SOULS[light];
+    this.eye = light === 'fire' ? lookTextures().eye : canvasTexture(256, 256, (g) => iris(g, soul));
     const hang = new THREE.Group();
     hang.position.copy(HINGE).negate();
     this.jaw.position.copy(HINGE);
     this.jaw.add(hang);
     for (const s of [-1, 1]) {
       const brow = new THREE.Group();
-      brow.position.set(s * 0.45, 0.27, 1.08);
+      brow.position.set(s * 0.45, BROW, 1.08);
       this.brows.push(brow);
     }
     this.root.add(this.jaw, ...this.brows);
     dressUp(figure, { head: this.root, jaw: hang, browL: this.brows[0]!, browR: this.brows[1]! }, size, { air: 0.45 });
 
-    // A lit window in the forehead. Whatever the giant is watching for appears there, big enough to read from the gates.
-    this.signs = Object.fromEntries((Object.keys(LOOKS) as Look[]).map((look) => [look, canvasTexture(256, 256, (g) => {
-      const f = g.createRadialGradient(128, 128, 20, 128, 128, 126);
+    // The crest: an eye of ember on the war helmet, plain glass on the other two.
+    const sign = new THREE.Mesh(new THREE.CircleGeometry(0.43, 40), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTexture(128, 128, (g) => {
+      const f = g.createRadialGradient(64, 56, 6, 64, 64, 63);
       f.addColorStop(0, soul.crest[0]); f.addColorStop(0.55, soul.crest[1]); f.addColorStop(1, soul.crest[2]);
-      g.fillStyle = f; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
-      if (look !== 'eye') { g.translate(128, 128); g.scale(0.8, 0.8); g.translate(-128, -128); LOOKS[look](g); return; }
-      g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(26, 128); g.quadraticCurveTo(128, 34, 230, 128); g.quadraticCurveTo(128, 222, 26, 128); g.fill();
-      disc(g, 128, 128, 40, C.ember); disc(g, 128, 128, 19, C.ink);
-    })])) as Record<Look, THREE.CanvasTexture>;
-    const sign = this.sign = new THREE.Mesh(new THREE.CircleGeometry(0.43, 40), new THREE.MeshBasicMaterial({ transparent: true, fog: false, map: this.signs.eye }));
+      g.fillStyle = f; g.beginPath(); g.arc(64, 64, 63, 0, 7); g.fill();
+      if (light !== 'fire') return;
+      g.fillStyle = css(C.coinShade); g.beginPath(); g.moveTo(14, 64); g.quadraticCurveTo(64, 20, 114, 64); g.quadraticCurveTo(64, 108, 14, 64); g.fill();
+      disc(g, 64, 64, 19, C.ink); disc(g, 64, 64, 8, C.ember);
+    }) }));
     sign.position.set(0, 0.98, soul.crestAt);
     // The fire inside, seen through the teeth.
     const fire = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), new THREE.MeshBasicMaterial({ fog: false, map: canvasTexture(64, 64, (g) => {
@@ -149,55 +151,54 @@ export class ScoutHead {
       for (let i = 0; i < at.count; i++) at.setZ(i, z + 0.1 * (1 - (at.getX(i) ** 2 + at.getY(i) ** 2) / 0.13));
       return out;
     };
-    const look = new THREE.MeshBasicMaterial({ map: canvasTexture(256, 256, (g) => iris(g, soul)), transparent: true, fog: false });
+    this.iris = new THREE.MeshBasicMaterial({ map: this.eye, transparent: true, fog: false });
     this.flare = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, map: canvasTexture(128, 128, (g) => {
-      const f = g.createRadialGradient(64, 64, 18, 64, 64, 64);
-      f.addColorStop(0, soul.flare[0]); f.addColorStop(0.45, soul.flare[1]); f.addColorStop(1, soul.flare[2]);
+      // A ring of light round the eye. Over the eye itself it is thin, or it would wash out what the eye shows.
+      const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      f.addColorStop(0, soul.flare[2]); f.addColorStop(0.34, soul.flare[2]); f.addColorStop(0.47, soul.flare[0]); f.addColorStop(0.62, soul.flare[1]); f.addColorStop(1, soul.flare[2]);
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     }) });
     const glass = new THREE.MeshBasicMaterial({ fog: false, map: canvasTexture(128, 128, (g) => {
       const f = g.createRadialGradient(64, 64, 26, 64, 64, 64);
-      f.addColorStop(0, soul.glass[0]); f.addColorStop(0.72, soul.glass[1]); f.addColorStop(1, soul.glass[2]);
+      f.addColorStop(0, soul.glass[0]); f.addColorStop(0.6, soul.glass[1]); f.addColorStop(0.82, soul.glass[2]); f.addColorStop(0.9, css(C.ink));
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     }) });
     for (const s of [-1, 1]) {
       const g = new THREE.Group();
-      // Behind the slits, and turned a little outwards with the curve of the face.
-      g.position.set(s * 0.44, -0.01, 0.7);
-      g.rotation.y = s * 0.3;
-      const flare = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35), this.flare);
+      g.position.set(s * EYE.x, EYE.y, EYE.z);
+      g.rotation.y = s * EYE.turn;
+      const flare = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), this.flare);
       // In front of the nose, or the nose would cut the glow in two.
-      flare.position.z = 0.92;
-      const pupil = new THREE.Mesh(lens(0.17, 0.02), look);
+      flare.position.z = 0.82;
+      const pupil = new THREE.Mesh(lens(0.3, 0.015), this.iris);
       g.add(flare, new THREE.Mesh(lens(0.4, 0), glass), pupil);
+      this.eyes.push(g);
       this.pupils.push(pupil);
       this.root.add(g);
     }
   }
 
   see(look: Look): void {
-    this.look = look;
-    this.sign.material.map = this.signs[look];
+    this.iris.map = look === 'eye' ? this.eye : lookTextures()[look];
   }
 
   say(mouth: Mouth): void {
     this.mouth = mouth;
   }
 
-  /** `gaze` is where the runner is. `spin` turns the sign and the pupils, for a dizzy scout. `chatter` shakes the jaw while it laughs. */
+  /** `gaze` is where the runner is. `spin` turns the pupils, for a dizzy scout. `chatter` shakes the jaw while it laughs. */
   pose(gazeX: number, gazeY: number, spin: number, brow: number, chatter = 0): void {
     this.flare.opacity = 0.18 + this.reach * 0.6;
     this.open += (JAW[this.mouth] - this.open) * 0.3;
-    this.sign.rotation.z = this.look === 'dizzy' ? -spin : 0;
     this.jaw.rotation.x = this.open + (this.mouth === 'laugh' ? chatter * 0.1 : 0);
     for (const [i, p] of this.pupils.entries()) {
-      const lost = this.look === 'dizzy';
-      p.scale.setScalar(lost ? 0.6 : 1 - this.reach * 0.12);
-      p.position.x = gazeX * 0.15 + (lost ? Math.cos(spin * 1.4 + i * 2) * 0.12 : 0);
-      p.position.y = gazeY * 0.05 + (lost ? Math.sin(spin * 1.4 + i * 2) * 0.05 : 0);
+      p.scale.setScalar(1 + this.reach * 0.1);
+      p.position.x = gazeX * 0.07;
+      p.position.y = gazeY * 0.05;
+      p.rotation.z = i ? spin : -spin;
       const s = i ? 1 : -1;
       this.brows[i]!.rotation.z = s * brow * 0.34;
-      this.brows[i]!.position.y = 0.27 + Math.max(0, -brow) * 0.14;
+      this.brows[i]!.position.y = BROW + Math.max(0, -brow) * 0.14;
     }
   }
 }
@@ -352,12 +353,12 @@ export class Giant {
     dressUp(body, { shoulders: this.shoulders, handL: this.hands[0]!, handR: this.hands[1]! }, 8, { air: 0.45 });
   }
 
-  /** Where the middle of the head is in the world. */
-  /** The middle of the lit sign, or its rim: `rim` is 1 for the right edge. */
-  signAt(into: THREE.Vector3, rim = 0): THREE.Vector3 {
-    return this.head.sign.localToWorld(into.set(rim * 0.43, 0, 0));
+  /** The middle of one eye, or its rim: `rim` is 1 for the right edge. */
+  eyeAt(into: THREE.Vector3, eye: number, rim = 0): THREE.Vector3 {
+    return this.head.eyes[eye]!.localToWorld(into.set(rim * EYE.r, 0, 0));
   }
 
+  /** Where the middle of the head is in the world. */
   face(into: THREE.Vector3): THREE.Vector3 {
     return this.head.root.getWorldPosition(into);
   }

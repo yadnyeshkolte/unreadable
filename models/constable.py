@@ -3,7 +3,7 @@ It has no badge, no crest and no letters, because it does not belong to any real
 import hand
 from hand import SIZE, WRIST, arm, begin, flesh, laid, pull as grip, resting, scaled, seams, skin, strapped
 from kit import *
-from samurai import strand
+from samurai import BROW, EYE, eye_ring, strand
 
 
 def button(at, r, turn=()):
@@ -48,28 +48,31 @@ def cap(fig):
     fig.add(g, 'gold', twist, at=at, angle=180)
     for s in (1, -1):
         fig.add(g, 'gold', button((s * 1.13, 0.53, 0.32), 0.13, [('y', s * 1.2)]), at=at)
-    # Where a badge would be there is a lamp. The game lights the glass.
+    # Where a badge would be there is a lamp of blue glass.
     lamp = moved(lathe([(0.001, 0.0), (0.42, 0.0), (0.43, 0.06), (0.47, 0.1), (0.53, 0.07), (0.55, -0.04), (0.5, -0.24), (0.001, -0.24)][::-1], 44), (0, 0.98, 1.4), [('x', np.pi / 2)])
     fig.add(g, 'gold', lamp, at=at)
     fig.add(g, 'gold', [bead((np.sin(a) * 0.5, 0.98 + np.cos(a) * 0.5, 1.5), 0.028, 5) for a in np.arange(12) / 12 * TAU], at=at)
 
 
 def face(fig):
-    """A hard enamel face, like a tin soldier's: cheekbones, a square jaw, and two lamps behind narrow lids."""
+    """A hard enamel face, like a tin soldier's: cheekbones, a square jaw, and two great round lamps for eyes."""
     at = (0, 0, 0)
     pair = lambda make: [make(1), make(-1)]
-    slits = pair(lambda s: turned(slab((s * 0.45, -0.03, 1.1), (0.34, 0.135, 0.7), 0.1), (s * 0.45, -0.03, 0), 'z', s * 0.16))
-    hollows = pair(lambda s: turned(ball((s * 0.47, 0.02, 1.36), (0.5, 0.3, 0.36)), (s * 0.45, 0, 0), 'z', s * 0.16))
+    sockets = pair(lambda s: ball((s * EYE[0], EYE[1], 1.3), (0.4, 0.4, 1.0)))
+    hollows = pair(lambda s: turned(ball((s * 0.47, 0.02, 1.36), (0.5, 0.42, 0.36)), (s * 0.45, 0, 0), 'z', s * 0.16))
     skull = melt(0.18, ball((0, 0.0, -0.04), (1.02, 1.1, 1.0)), slab((0, -0.55, 0.12), (0.86, 0.62, 0.84), 0.3), *pair(lambda s: rod((s * 0.42, -0.34, 1.0), (s * 0.94, -0.22, 0.48), 0.2, 0.15)))
-    skull = melt(0.1, skull, *pair(lambda s: bent([(0, 0.2, 1.14), (s * 0.45, 0.28, 1.08), (s * 0.94, 0.38, 0.55)], [0.12, 0.12, 0.08])))
+    skull = melt(0.1, skull, *pair(lambda s: bent([(0, 0.24, 1.14), (s * 0.45, 0.42, 1.04), (s * 0.94, 0.46, 0.52)], [0.12, 0.11, 0.08])))
     skull = carve(0.1, skull, *hollows, *pair(lambda s: ball((s * 0.95, -0.72, 0.86), (0.3, 0.34, 0.3))))
     # A straight nose with a blunt end.
     nose = melt(0.06, bent([(0, 0.2, 1.08), (0, -0.1, 1.24), (0, -0.3, 1.38)], [0.085, 0.1, 0.13]), *pair(lambda s: ball((s * 0.13, -0.34, 1.22), (0.09, 0.075, 0.11))))
-    skull = carve(0.04, melt(0.07, skull, nose), *slits)
+    skull = carve(0.03, melt(0.07, skull, nose), *sockets)
     slot = slab((0, -1.02, 0.95), (0.52, 0.36, 0.7), 0.05)
     upper = carve(0.025, skull, slot, lambda p: p[:, 1] + 1.08)
     line = lambda p: -0.03 * np.exp(-(np.abs(np.abs(p[:, 0]) - 0.6) / 0.016) ** 2) * (p[:, 1] < -0.62)
     fig.add('head', 'enamel', mould(lambda p: upper(p) - line(p), (-1.2, -1.2, -0.25), (1.2, 0.6, 1.7), 0.025), at=at, tris=6200, angle=180, wear=0.9)
+    # A brass rim round each eye, like a ship's lamp, with four screws.
+    screws = [bead((EYE[0] + np.cos(a) * 0.41, EYE[1] + np.sin(a) * 0.41, 1.02 - 0.123 * np.cos(a) - 0.09 * np.cos(a) ** 2), 0.034, 6) for a in np.arange(4) / 4 * TAU + 0.785]
+    fig.add('head', 'gold', both(heap([eye_ring(0.41, 0.97, 0.05), *screws])), at=at, angle=180)
     # The jaw is a block of its own that drops, as on a nutcracker.
     jaw = melt(0.1, slab((0, -1.18, 0.62), (0.49, 0.34, 0.42), 0.09), slab((0, -1.34, 0.92), (0.33, 0.17, 0.2), 0.09))
     jaw = carve(0.03, jaw, ball((0, -0.78, 0.7), (0.42, 0.2, 0.5)), rod((0, -1.6, 1.2), (0, -1.2, 1.2), 0.07))
@@ -95,7 +98,7 @@ def face(fig):
     fig.add('head', 'bristle', both(heap(side)), at=at, wear=0, angle=180)
     # Brows like two strokes of a brush.
     for s, group in ((1, 'browR'), (-1, 'browL')):
-        here = (s * 0.45, 0.27, 1.08)
+        here = (s * 0.45, BROW, 1.08)
         hair = bent([(-0.36, -0.13, 0.17), (-0.08, -0.03, 0.15), (0.22, 0.08, 0.02), (0.46, 0.16, -0.18)], [0.07, 0.085, 0.06, 0.015])
         piece = mould(creased(hair, lambda p: 0.012 * np.sin((p[:, 1] - p[:, 0] * 0.35) * 95)), (-0.55, -0.35, -0.4), (0.6, 0.35, 0.4), 0.02)
         fig.add(group, 'bristle', piece if s > 0 else mirrored(piece), at=here, tris=800, wear=0, angle=180)

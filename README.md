@@ -52,7 +52,7 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | Next game | The end screen offers the other two. You sign once. Your three letters and your report stay in your browser, also after you close the page. **Not you?** on the home page lets somebody else play |
 | Your report | **My report** on the home page, or the down arrow. Two big tabs: all your runs in the three games as one report, or one run by itself |
 
-The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. A lit sign on its forehead shows it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
+The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Both its eyes show it too, as a coin, a heart, a cross, a tick or two arrows, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
 ## Challenge a friend
 
@@ -90,7 +90,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 ## Is the scout fair?
 
 - **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
-- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every sign on its forehead can go with any of the three gates.
+- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that everything its eyes can show can go with any of the three gates.
 - **It uses no hidden information.** It sees your finished choices and the coin you can see too.
 
 ## How the scout works
