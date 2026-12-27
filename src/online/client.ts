@@ -39,12 +39,12 @@ export class WorldBoard {
     void this.ask('/api/scores').then((r) => this.take(r as World | null));
   }
 
-  /** Sends a run to be played again. The answer is a key when it is the best ever. */
-  async send(run: Run, seed: number, name: string): Promise<string | null> {
+  /** Sends a run to be played again. When it is the best ever, the answer holds the key to add an account. */
+  async send(run: Run, seed: number, name: string): Promise<{ key: string; points: number } | null> {
     if (!this.#on || !this.#world || !run.points) return null;
     const got = await this.ask('/api/scores', { proof: proofOf(run, seed), name }) as { world?: World; key?: string } | null;
     this.take(got?.world ?? null);
-    return got?.key ?? null;
+    return got?.key ? { key: got.key, points: run.points } : null;
   }
 
   /** Puts an account beside the champion's letters, or takes it off. False when it did not work. */

@@ -39,7 +39,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 
 /* Title */
 #title { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px) clamp(12px, 2.4vmin, 34px); grid-template: auto 1fr auto auto auto / minmax(0, 1fr) clamp(220px, 21vw, 400px); column-gap: clamp(16px, 3vw, 60px); }
-#title button { pointer-events: auto; }
+#title button, #champion a { pointer-events: auto; }
 .logo { font-size: min(10.4vw, 18.5vh); line-height: 0.8; justify-self: start; transform: rotate(-4deg); transform-origin: 0 60%; margin-top: 0.12em; }
 .logo > span { display: block; width: fit-content; color: var(--paper); -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--ink), 0 0 0.5em rgb(8 5 26 / 0.65); position: relative; }
 .logo > span:nth-child(3) { margin-left: 0.34em; }

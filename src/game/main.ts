@@ -70,6 +70,9 @@ let screen: Screen = 'title';
 let since = 0;
 let play: Play | null = null;
 const claim = $<HTMLDialogElement>('claim');
+/** The game waits behind the form, so a form that nobody fills in closes itself. Seconds. */
+let typingLeft = 0;
+const waitForTyping = (): void => { typingLeft = 60; };
 let finished: Run | null = null;
 /** The run on show, once it is on the board. */
 interface Saved { run: Run; name: string; code: string; place: number }
@@ -79,8 +82,11 @@ const NAME_KEY = `unreadable.name.${space}`;
 let player = sessionGet();
 /** The number this run was built from. With it the world board can play the run again. */
 let seed = 0;
-/** This player holds the best score ever in a game, and may put an account beside it. */
-let crown: { level: Level; key: string } | null = null;
+/** Games in which this player holds the best score ever, and may put an account beside it. As long as the name lasts. */
+interface Crown { key: string; points: number; asked: boolean }
+const CROWN_KEY = `unreadable.crowns.${space}`;
+let crowns: Partial<Record<Level, Crown>> = {};
+try { if (player) crowns = JSON.parse(sessionStorage.getItem(CROWN_KEY) ?? '{}') ?? {}; } catch { /* no records then */ }
 const world = new WorldBoard(!soak && localGet('unreadable.world') !== 'off', () => drawGames());
 /** The game somebody asked for while their score still needs a name. */
 let bound: Level | null = null;
@@ -115,6 +121,17 @@ function remember(name: string | null): void {
   player = name;
   try { if (name) sessionStorage.setItem(NAME_KEY, name); else sessionStorage.removeItem(NAME_KEY); } catch { /* it lasts until the page closes */ }
   drawPlayer();
+  // Without the name nobody can change what its records show.
+  if (!name) { keepCrowns({}); drawGames(); }
+}
+function keepCrowns(next: Partial<Record<Level, Crown>>): void {
+  crowns = next;
+  try { sessionStorage.setItem(CROWN_KEY, JSON.stringify(next)); } catch { /* they last until the page closes */ }
+}
+/** This player's record in a game, while nobody has beaten it. */
+function crownOf(l: Level): Crown | null {
+  const crown = crowns[l];
+  return crown && world.now?.champions[l]?.points === crown.points ? crown : null;
 }
 function drawPlayer(): void {
   $('who').hidden = !player;
@@ -133,8 +150,8 @@ function show(next: Screen): void {
   since = 0;
   document.body.dataset.screen = next;
   frameTitle();
-  // A record that was sent while the next run had already started.
-  offerClaim();
+  // A record that was sent while the next run had already started. A moment later, or the Escape that left the run closes the form too.
+  setTimeout(offerClaim);
 }
 
 // Pop-ups run on their own clocks, so they never hold up the next wall.
@@ -340,7 +357,7 @@ function drawGames(): void {
   link.textContent = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
   if (handle) link.href = NETWORKS[best!.network!].at + handle;
   else link.removeAttribute('href');
-  $('champion-edit').hidden = crown?.level !== level;
+  $('champion-edit').hidden = !crownOf(level);
   $('champion-edit').textContent = handle ? 'Change' : 'Add your account';
 }
 
@@ -400,7 +417,6 @@ function goHome(): void {
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
   remember(null);
-  crown = null;
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
 }
@@ -572,10 +588,9 @@ function save(run: Run, name: string, byHand = true): Saved {
   const place = boards[level].add(entry);
   newId = entry.id;
   const of = level;
-  if (byHand) void world.send(run, seed, name).then((key) => {
-    if (!key || player !== name) return;
-    crown = { level: of, key };
-    asked = false;
+  if (byHand) void world.send(run, seed, name).then((record) => {
+    if (!record || player !== name) return;
+    keepCrowns({ ...crowns, [of]: { ...record, asked: false } });
     drawGames();
     offerClaim();
   });
@@ -710,18 +725,15 @@ soundLabel();
 
 // Staff panel
 // ---- the champion's account
-let asked = false, typing: ReturnType<typeof setTimeout> | undefined;
-/** The game waits behind the form, so a form that nobody fills in closes itself. */
-function waitForTyping(): void {
-  clearTimeout(typing);
-  typing = setTimeout(() => claim.close(), 60_000);
-}
+let asking: Level = 'castle';
 /** Asks once for each record, and never in the middle of a run. */
-function offerClaim(again = false): void {
-  if (!crown || (asked && !again) || claim.open || staff.open || screen === 'play' || screen === 'sign') return;
-  asked = true;
-  const best = world.now?.champions[crown.level], had = best && cleanHandle(best.network, best.handle);
-  $('claim-title').textContent = `You hold the all-time record in ${THEMES[crown.level].name}!`;
+function offerClaim(again: Level | null = null): void {
+  const of = again ?? LEVEL_IDS.find((l) => crownOf(l)?.asked === false), crown = of && crownOf(of);
+  if (!of || !crown || claim.open || staff.open || screen === 'play' || screen === 'sign') return;
+  asking = of;
+  keepCrowns({ ...crowns, [of]: { ...crown, asked: true } });
+  const best = world.now?.champions[of], had = best && cleanHandle(best.network, best.handle);
+  $('claim-title').textContent = `You hold the all-time record in ${THEMES[of].name}!`;
   $<HTMLInputElement>('handle').value = had ?? '';
   if (had) document.querySelector<HTMLInputElement>(`#claim [value='${best!.network}']`)!.checked = true;
   $('claim-status').textContent = 'Everybody can see this. Use only your own account.';
@@ -732,24 +744,23 @@ function offerClaim(again = false): void {
   setTimeout(() => { claim.inert = false; if (!touch.matches) $('handle').focus(); }, 600);
   waitForTyping();
 }
-$('champion-edit').addEventListener('click', () => offerClaim(true));
+$('champion-edit').addEventListener('click', () => offerClaim(level));
 claim.addEventListener('input', waitForTyping);
-claim.addEventListener('close', () => clearTimeout(typing));
 $('claim-no').addEventListener('click', async () => {
-  const best = crown && world.now?.champions[crown.level];
-  if (crown && best?.handle && !(await world.claim(crown.level, crown.key, 'x', null))) { $('claim-status').textContent = 'That did not work. Please try again.'; return; }
+  const crown = crownOf(asking);
+  if (crown && world.now?.champions[asking]?.handle && !(await world.claim(asking, crown.key, 'x', null))) { $('claim-status').textContent = 'That did not work. Please try again.'; return; }
   claim.close();
 });
 $('claim-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const network = new FormData($<HTMLFormElement>('claim-form')).get('network') as Network, handle = cleanHandle(network, $<HTMLInputElement>('handle').value), send = claim.querySelector<HTMLButtonElement>('[type=submit]')!;
-  if (!crown || send.disabled) return;
+  if (send.disabled) return;
   if (!handle) {
     $('claim-status').textContent = network === 'x' ? 'An X username has up to 15 letters, numbers or _.' : 'An Instagram username has up to 30 letters, numbers, dots or _.';
     return;
   }
   send.disabled = true;
-  const done = await world.claim(crown.level, crown.key, network, handle);
+  const done = await world.claim(asking, crowns[asking]?.key ?? '', network, handle);
   send.disabled = false;
   if (done) claim.close();
   else $('claim-status').textContent = 'That did not work. Somebody may have beaten your score.';
@@ -873,6 +884,8 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
   before = now;
   input.poll();
+  // Frames stop while the player looks up their username in another app, so that time does not count.
+  if (claim.open && (typingLeft -= dt) <= 0) claim.close();
   if (!staff.open && !claim.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);

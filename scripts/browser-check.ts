@@ -613,10 +613,32 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await until(page, 'screen === "sign"');
       assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
       await settle(page);
+      // A quick player is already in the next run when the answer comes. The question waits until that run is over.
+      let answer!: () => void;
+      const held = new Promise<void>((go) => { answer = go; });
+      await page.route('**/api/scores', async (route) => { if (route.request().method() === 'POST') await held; await route.continue(); });
       await page.keyboard.type('KAI');
       await page.keyboard.press('Enter');
+      await until(page, 'screen === "report"');
+      await settle(page);
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      const answered = page.waitForResponse((r) => r.request().method() === 'POST');
+      answer();
+      await answered;
+      await page.waitForFunction(() => /by KAI/.test(document.getElementById('champion')!.textContent!));
+      assert.equal(await page.evaluate(() => (document.getElementById('claim') as HTMLDialogElement).open), false, 'the form opened in the middle of a run');
+      await page.keyboard.press('Escape');
       await page.waitForFunction(() => (document.getElementById('claim') as HTMLDialogElement).open && !document.getElementById('claim')!.inert, null, { timeout: 10_000 });
       assert.equal(store.world!.champions.castle!.points, points, 'the server worked out another score than the game');
+
+      // A page that is loaded again still knows whose record it is, and does not ask twice.
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
+      await page.reload();
+      await settle(page);
+      await page.locator('#champion-edit').click();
+      await page.waitForFunction(() => !document.getElementById('claim')!.inert);
 
       // These letters are also the keys of the game.
       await page.keyboard.type('not a name');
@@ -627,10 +649,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       assert.equal(await page.inputValue('#handle'), '@wasd.123', 'the game took letters from the box');
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
-      assert.equal(await game(page, 'screen'), 'report');
-      await settle(page);
-      await page.keyboard.press('ArrowLeft');
-      await until(page, 'screen === "title"');
+      assert.equal(await game(page, 'screen'), 'title');
+      assert.equal(await page.textContent('#champion-edit'), 'Change');
+      await page.locator('#who').click();
       assert.equal(await page.locator('#champion-edit').isVisible(), false, 'the next player can change the account of the last one');
 
       // Everybody else sees it too, and the link goes to that network and nowhere else.
@@ -641,6 +662,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         assert.equal(await other.textContent('#champion-link'), '@wasd.123 on Instagram');
         assert.equal(await other.getAttribute('#champion-link', 'href'), 'https://www.instagram.com/wasd.123');
         assert.equal(await other.textContent('#champion-points'), points.toLocaleString('en'));
+        assert.ok(await other.evaluate(() => {
+          const link = document.getElementById('champion-link')!, { left, top, width, height } = link.getClientRects()[0]!;
+          return document.elementFromPoint(left + width / 2, top + height / 2) === link;
+        }), `a tap on the champion's account starts a run instead at ${width}x${height}`);
         await other.close();
       }
       return `the server got the same ${points.toLocaleString('en')} points from a real run; @wasd.123 shown on a phone and a big screen`;
@@ -951,6 +976,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
       assert.equal((await page.textContent('.hint-line'))!.replace(/\s+/g, ' ').trim(), "Pick a gate. Don't pick mine!", 'the first wall does not say the rule');
+      if (world) {
+        await page.evaluate(() => {
+          const form = document.getElementById('claim') as HTMLDialogElement;
+          form.showModal();
+          form.dispatchEvent(new Event('input'));
+        });
+        await check('the account form', ['#claim-title', '#handle', '#claim-form [type="submit"]', '#claim-no']);
+        await page.evaluate(() => (document.getElementById('claim') as HTMLDialogElement).close());
+      }
       await check('play', ['#points', '.score', '#clock-block', '.hint', '#prompt', '#lanes']);
       // The biggest scores at the end of a run. Measure the letters, not the box around them.
       const wide = await page.evaluate(() => {
