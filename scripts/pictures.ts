@@ -12,7 +12,7 @@ const level = process.argv[2] ?? 'castle';
 if (!(LEVEL_IDS as readonly string[]).includes(level)) throw new Error(`Choose one of ${LEVEL_IDS.join(', ')}`);
 
 const OUT = join(import.meta.dirname, '..', 'src', 'crowd', 'pictures', level);
-const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1' } });
+const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
 const browser = await launch();
 try {
@@ -50,9 +50,8 @@ try {
       whole: async (w, h, quality = 0.8) => save(copy(w, h, 0x000000)[0], quality),
     };
   })()`);
-  await rm(OUT, { recursive: true, force: true });
-  await mkdir(OUT, { recursive: true });
-  const shoot = async (name: string, js: string) => { await writeFile(join(OUT, `${name}.webp`), Buffer.from(await page.evaluate(`(async () => { const { s, only, look, world, view, cut, whole } = bake; ${js} })()`) as string, 'base64')); };
+  const taken = new Map<string, Buffer>();
+  const shoot = async (name: string, js: string) => { taken.set(name, Buffer.from(await page.evaluate(`(async () => { const { s, only, look, world, view, cut, whole } = bake; ${js} })()`) as string, 'base64')); };
 
   // The giant with its shoulders and hands, once for every thing its eyes can show.
   const giant = (see: string, say: string, brow: number, mood: number, reach: number) => `only(s.giant.root); world.mood(${mood}, true); const g = s.giant; g.root.position.set(0, 0, 0); g.root.scale.setScalar(1); g.hands.forEach((h) => (h.visible = true));
@@ -68,6 +67,10 @@ try {
   // One wall of three gates, straight on, and the street it stands in at each hour.
   await shoot('wall', `only(s.sets[0].root); world.mood(1, true); s.dress(s.sets[0], 0); const r = s.sets[0].root; s.sets[0].coin.visible = s.sets[0].bigCoin.visible = false; r.position.set(0, 0, 0); look(1600, 800, 9.32, [0, 3.75, 46], [0, 3.75, 0]); world.seenFrom(view.position.clone().setZ(9), 800); return cut(1600, 800, 0.8);`);
   for (const mood of [0, 1, 2]) await shoot(`street-${mood}`, `only(); world.mood(${mood}, true); for (const o of [s.runner.root, s.runner.tails, s.hand.root, s.giant.root, ...s.sets.map((x) => x.root)]) o.visible = false; look(1600, 900, 52, [0, 5.6, 9], [0, 6.6, -30]); return whole(1600, 900, 0.55);`);
+  // The old ones go only when every new one is there.
+  await rm(OUT, { recursive: true, force: true });
+  await mkdir(OUT, { recursive: true });
+  for (const [name, data] of taken) await writeFile(join(OUT, `${name}.webp`), data);
   console.log((await readdir(OUT)).join('\n'));
 } finally {
   await browser.close();

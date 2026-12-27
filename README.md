@@ -131,23 +131,24 @@ Junie's token budget ran out during the last step, which is why `908f88a` does n
 
 ## How it is drawn
 
-Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the night town, the storm bridge and every surface by itself. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file per game, between 1.1 and 1.7 MB. No image or model was downloaded or bought.
+Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the night town, the storm bridge and every surface by itself. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file per game, between 1.2 and 1.8 MB. No image or model was downloaded or bought.
 
 | | |
 |---|---|
-| Hills | 20,000 simulated raindrops wash soil down a rough mountain and carve its valleys (`land.ts`) |
+| Hills | Thousands of simulated raindrops wash soil down a rough mountain and carve its valleys: behind the castle, above the night town and beyond the storm bridge (`land.ts`) |
 | Wood, stone, plaster, tiles, brass | Physically based, with grain, cracks, wear and lichen made by code. Polished surfaces mirror the sky more at flat angles (`matter.ts`) |
-| Light | A low sun with soft shadows, light bounced from the sky and the ground, corners that darken, and haze that takes over with distance (`air.ts`) |
+| Light | A low sun with soft shadows, light bounced from the sky and off the sunlit walkway, corners that darken, light that shines through cloth, leaves, paper and ice, and air that takes over with distance. All of it is worked out per surface 60 times a second, not traced (`air.ts`, `matter.ts`) |
 | Fallen leaves | Maple leaves scattered by a rule: heaped along the walls, thin in the lanes, swept clean in places (`world.ts`) |
 | Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
 | Characters | The giant, the ninja and the audience are written as Python that runs in Blender: soft shapes melted together for faces, gloves and cloth, bent plates for armour. The scripts also measure how much sky each corner sees, and where paint would rub off (`models/`, `cast.ts`) |
 | The giant's glove | One continuous skin over 31 bones, with palm lines, knuckles and a thumb muscle. The seams, cords and fingers follow smooth curves, and each joint bends in two halves so it never pinches (`models/hand.py`) |
-| The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. 29 bones then run a sprint cycle in which the hips and shoulders twist against each other and one foot stands on the ground while it pushes (`models/ninja.py`, `runner.ts`) |
-| Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together (`ribbon.ts`) |
+| The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. The eyes look at the gates, the cloth is dusty near the ground, and the sword swings on a bone of its own (`models/ninja.py`) |
+| The run | Joint angles follow measurements of real runners (Novacheck, 1998). The foot on the ground is locked to it, and the leg bends to fit. The faster the run, the longer the stride, the higher the knee and the longer both feet are in the air. Hips and shoulders twist against each other, and whatever hangs on the back lags behind (`gait.ts`, `runner.ts`) |
+| Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together. A smooth surface is then laid through the points (`ribbon.ts`) |
 | Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |
 | Audience | Six kinds of people: farmers in straw hats, someone clapping, a loud one with a headband, an old man with a fan, standing guards and lantern bearers. The nearest 56 have real bodies that turn their heads, clap, fan and throw their arms up when you slip away. Of everyone further off, the game takes one photograph of the same models each time the light changes (`models/people.py`, `audience.ts`) |
-| Night town | Eight different houses with people behind the curtains, street lamps whose light falls on wet cobbles, falling snow and searchlights for the last seconds (`heist.ts`) |
-| Storm bridge | Basalt cliffs, a glacier, a moving sea far below, rain, fires that shine on the wet stone, and lightning that never flashes the whole screen (`storm.ts`) |
+| Night town | Eight different houses with people behind the curtains, street lamps with light in the mist, on the walls and on wet cobbles, bare ivy, washing and awnings in the wind, a last strip of sunset, and searchlights for the final seconds (`heist.ts`) |
+| Storm bridge | Broken basalt columns, ice that light shines through, snowy peaks, a sea that breaks around the rocks, frozen grass, shafts of light through the clouds, rain, fires that shine on the wet stone, and lightning that never flashes the whole screen (`storm.ts`) |
 | The other characters | Four more bodies from the same bones: a burglar with a sack, a nutcracker constable, a hooded runner with a copper lightning rod, and a giant of ice and basalt (`models/thief.py`, `constable.py`, `stormer.py`, `rime.py`) |
 | Crowd screen | Photographs of the same models, taken by `scripts/pictures.ts`, so a second monitor costs the computer almost nothing |
 | Effects | Smoke, wings and bursts have an ink line and are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`strokes.ts`) |
