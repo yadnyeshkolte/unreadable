@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playBot } from '../src/engine/bots.ts';
-import { allHabits, clearHabits, summarise } from '../src/engine/habits.ts';
+import { allHabits, atLeast, clearHabits, summarise } from '../src/engine/habits.ts';
 import { makeRng } from '../src/engine/rng.ts';
 import type { Gate } from '../src/engine/types.ts';
 import type { Bot } from '../src/engine/bots.ts';
@@ -80,6 +80,22 @@ describe('the player', () => {
     const q = new Player(at, '', false);
     expect([q.runs, q.crowns]).toEqual([[card(3)], {}]);
   });
+});
+
+it('never drops the best run of a game, however old it is', () => {
+  const p = new Player(shelf(), '', false);
+  p.sign('KAI');
+  p.keep(card(20)); p.keep(card(5));
+  for (let i = 0; i < KEEP_RUNS + 3; i++) p.keep(card(2));
+  expect(p.runs).toHaveLength(KEEP_RUNS + 1);
+  expect(p.runs.at(-1)).toBe(card(20));
+});
+
+it('works out luck for one run and for hundreds of walls', () => {
+  expect(atLeast(1, 2, 0.5)).toBeCloseTo(0.75, 10);
+  expect(atLeast(20, 40, 1 / 3)).toBeCloseTo(0.0214, 3);
+  expect(atLeast(280, 840, 1 / 3)).toBeCloseTo(0.51, 1);
+  expect(atLeast(840, 840, 1 / 3)).toBeLessThan(1e-9);
 });
 
 const randomBot: Bot = (v) => Math.floor(v.rng() * 3) as Gate;

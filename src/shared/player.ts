@@ -1,5 +1,5 @@
 import { LEVEL_IDS, type Level } from '../engine/types.ts';
-import { decodeCard } from './codec.ts';
+import { cardPoints, decodeCard } from './codec.ts';
 import type { Shelf } from './board.ts';
 
 /** A record this player holds. The key lets them put an account beside it. */
@@ -68,8 +68,16 @@ export class Player {
     return Array.isArray(list) ? list.filter((c): c is string => typeof c === 'string' && !!decodeCard(c)) : [];
   }
 
+  /** The newest runs stay, and so does the best one of each game, however old it is. */
   keep(card: string): void {
-    if (this.name) this.write(`runs.${this.name}`, JSON.stringify([card, ...this.runs].slice(0, KEEP_RUNS)));
+    if (!this.name) return;
+    const all = [card, ...this.runs], best = new Map<Level, { at: number; points: number }>();
+    all.forEach((packed, at) => {
+      const run = decodeCard(packed)!, points = cardPoints(run);
+      if (points > (best.get(run.level)?.points ?? -1)) best.set(run.level, { at, points });
+    });
+    const old = new Set([...best.values()].map((b) => b.at).filter((at) => at >= KEEP_RUNS));
+    this.write(`runs.${this.name}`, JSON.stringify(all.filter((_, at) => at < KEEP_RUNS || old.has(at))));
   }
 
   get crowns(): Crowns {

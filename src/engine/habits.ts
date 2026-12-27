@@ -19,11 +19,12 @@ export interface Habit {
 
 /** P(X >= hits) for a binomial. */
 export function atLeast(hits: number, chances: number, p: number): number {
-  let term = (1 - p) ** chances;
+  // Kept as a logarithm: over many runs together the first terms are too small for a normal number.
+  let term = chances * Math.log(1 - p);
   let below = 0;
   for (let k = 0; k < hits; k++) {
-    below += term;
-    term *= ((chances - k) / (k + 1)) * (p / (1 - p));
+    below += Math.exp(term);
+    term += Math.log(((chances - k) / (k + 1)) * (p / (1 - p)));
   }
   return Math.max(0, 1 - below);
 }

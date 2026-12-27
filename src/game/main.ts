@@ -122,6 +122,8 @@ function localSet(key: string, value: string): void {
 
 /** Somebody else plays now. */
 function changePlayer(): void {
+  // An answer from the world board that is still on its way belongs to the last player.
+  visit++;
   player.leave();
   drawPlayer();
   drawGames();
@@ -425,7 +427,6 @@ let visit = 0;
 
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
-  visit++;
   changePlayer();
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
@@ -645,7 +646,7 @@ function drawReport(): void {
     of: cards.length,
     index: opened,
   });
-  $('again-text').textContent = saved ? 'Play again' : `Play ${THEMES[level].name}`;
+  $('again-text').textContent = saved && card.level === level ? 'Play again' : `Play ${THEMES[level].name}`;
   $('report').scrollTop = 0;
 }
 

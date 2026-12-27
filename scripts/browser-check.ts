@@ -978,7 +978,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const overlaps = (a: typeof shown[number], c: typeof shown[number]) => Math.min(a.x + a.width, c.x + c.width) > Math.max(a.x, c.x) && Math.min(a.y + a.height, c.y + c.height) > Math.max(a.y, c.y);
       for (let i = 0; i < shown.length; i++) for (const other of shown.slice(i + 1)) assert.ok(!overlaps(shown[i]!, other), `${shown[i]!.selector} touches ${other.selector} at ${width}x${height}: ${JSON.stringify({ a: shown[i], b: other })}`);
       // What the giant is watching shows in both its eyes. That is a hint, so all of both has to be in sight, and big enough to read.
-      for (const eye of await game<{ x: number; y: number; width: number; height: number }[]>(page, 'eyes')) {
+      const eyes = await game<{ x: number; y: number; width: number; height: number }[]>(page, 'eyes');
+      assert.equal(eyes.length, 2, 'the giant has two eyes');
+      for (const eye of eyes) {
         assert.ok(eye.width > 20 && eye.x >= 0 && eye.y >= 0 && eye.x + eye.width <= width && eye.y + eye.height <= height, `one of the giant's eyes is not in the picture at ${width}x${height}: ${JSON.stringify(eye)}`);
         for (const box of shown) assert.ok(!overlaps(box, { ...eye, selector: 'eye', visible: true }), `${box.selector} covers one of the giant's eyes at ${width}x${height}: ${JSON.stringify({ box, eye })}`);
       }
