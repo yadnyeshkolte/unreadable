@@ -6,7 +6,7 @@ import numpy as np
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 SR = 44100
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else 'public/sound')
+OUT = Path(sys.argv[1] if __name__ == '__main__' and len(sys.argv) > 1 else 'public/sound')
 rng = np.random.default_rng(281)
 hz = lambda n: 440 * 2 ** ((n - 69) / 12)
 T = lambda s: np.arange(int(s * SR)) / SR

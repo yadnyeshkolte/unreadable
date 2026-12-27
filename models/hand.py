@@ -267,27 +267,32 @@ def armour(fig, group, at=(0, 0, 0), place=lambda s: s):
     fig.add(group, 'cord', place(scaled(heap(loops))), at=at, wear=0, angle=180)
 
 
+def begin(name):
+    fig = Figure(name, 1.2)
+    fig.bones = bones()
+    return fig
+
+
+def laid(shape):
+    """The arm leaves the wrist, dips, and runs back to the gate it came through."""
+    start = (WRIST + ARM * 1.2) * SIZE
+    v, f = shape
+    back = -(v[:, 2])
+    v = v.copy()
+    v[:, 1] += start[1] + 0.02 - 0.3 * np.sin(np.clip(back / 1.5, 0, 1) * np.pi) * 0.5 + 0.55 * ease(0.8, 4.5, back)
+    v[:, 2] += start[2] + 0.05
+    return v, f
+
+
 def hand():
     """The hand that comes through the gate."""
-    fig = Figure('hand', 1.2)
-    fig.bones = bones()
+    fig = begin('hand')
     v, f = skin()
     weigh = lambda co: pull(co / SIZE)
     fig.add('skin', 'glove', (v * SIZE, f), tris=12600, soft=0.12, angle=180, wear=0.7, tag=lambda co: stain(co / SIZE), skin=weigh)
     s = seams()
     fig.add('skin', 'seam', scaled(s), soft=0.2, angle=180, wear=0, skin=weigh)
     armour(fig, 'fist')
-
-    # The arm leaves the wrist, dips, and runs back to the gate it came through.
-    start = (WRIST + ARM * 1.2) * SIZE
-
-    def laid(shape):
-        v, f = shape
-        back = -(v[:, 2])
-        v = v.copy()
-        v[:, 1] += start[1] + 0.02 - 0.3 * np.sin(np.clip(back / 1.5, 0, 1) * np.pi) * 0.5 + 0.55 * ease(0.8, 4.5, back)
-        v[:, 2] += start[2] + 0.05
-        return v, f
 
     turn = [('x', -np.pi / 2)]
     cuff = [(0.40, -0.12), (0.47, -0.08), (0.49, 0.02), (0.46, 0.1), (0.5, 0.16), (0.56, 0.2), (0.57, 0.3), (0.5, 0.34)]

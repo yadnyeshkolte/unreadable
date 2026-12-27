@@ -305,6 +305,7 @@ function pickGame(next: Level): void {
 /** Puts the chosen game on the stage. The first time that takes a moment, behind a curtain. */
 async function dressStage(): Promise<void> {
   const wanted = level, slow = !stage.has(wanted);
+  sound.play(wanted);
   if (slow) document.body.dataset.loading = '';
   try {
     if (slow) await new Promise((r) => setTimeout(r, 180));

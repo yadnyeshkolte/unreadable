@@ -1,7 +1,11 @@
-/** Plays the sound pack. `scripts/sounds.py` makes every file from maths, so nothing here is borrowed. */
+import type { Level } from '../engine/types.ts';
+
+/** Plays the sound pack. `scripts/sounds.py` and `sounds_more.py` make every file from maths, so nothing here is borrowed. */
 const STEMS = ['drums', 'bass', 'hats', 'lead', 'hype'] as const;
 const HITS = ['laugh', 'roar', 'huh', 'nooo', 'cheer', 'gasp', 'groan', 'punch', 'slam', 'slip', 'miss', 'clang', 'stab', 'coin', 'big-coin', 'heart', 'tick', 'horn', 'rip-1', 'rip-2', 'rip-3'] as const;
 type Hit = (typeof HITS)[number];
+/** What The Heist and The Storm have of their own, in a folder each. Everything else is shared. */
+const OWN: readonly string[] = [...STEMS, 'murmur', 'laugh', 'roar'];
 /** Eight bars at 140 beats per minute, and a loop that starts inside the file, past any silence MP3 adds. */
 const BAR = (60 / 140) * 4, SONG = BAR * 8, IN = 0.2, MURMUR = 7;
 /** How much faster the music runs at the end of a run. */
@@ -18,6 +22,8 @@ export class Sound {
   /** Slow motion closes this, as if the whole hall went under water. */
   private ear!: BiquadFilterNode;
   private files = new Map<string, ArrayBuffer>();
+  private readonly asked = new Set<string>();
+  private folder = '';
   private buffers = new Map<string, AudioBuffer>();
   private song: Loop[] = [];
   private crowd: Loop | null = null;
@@ -33,11 +39,27 @@ export class Sound {
   constructor(on: boolean) {
     this.#on = on;
     // Fetched at once, decoded on the first press, because browsers only allow sound after one.
-    for (const name of [...STEMS, ...HITS, 'murmur']) {
-      void fetch(`/sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
-        .then((b) => { this.files.set(name, b); this.decode(name); })
-        .catch(() => { /* A missing sound must never stop the game. */ });
-    }
+    for (const name of [...STEMS, ...HITS, 'murmur']) this.fetch(name);
+  }
+
+  private fetch(name: string): void {
+    if (this.asked.has(name)) return;
+    this.asked.add(name);
+    void fetch(`/sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+      .then((b) => { this.files.set(name, b); this.decode(name); })
+      .catch(() => { this.asked.delete(name); /* A missing sound must never stop the game. */ });
+  }
+
+  /** Every game has its own music and its own hunter. */
+  play(level: Level): void {
+    this.folder = level === 'castle' ? '' : `${level}/`;
+    if (this.folder) for (const name of OWN) this.fetch(this.folder + name);
+  }
+
+  /** This game's own version of a sound, or the shared one while that is missing. Music is never mixed from two games. */
+  private find(name: string): AudioBuffer | undefined {
+    const own = this.folder && OWN.includes(name) && (!(STEMS as readonly string[]).includes(name) || STEMS.every((n) => this.buffers.has(this.folder + n)));
+    return (own ? this.buffers.get(this.folder + name) : undefined) ?? this.buffers.get(name);
   }
 
   get on() { return this.#on; }
@@ -122,7 +144,7 @@ export class Sound {
 
   private loop(name: string, length: number, at: number, to: AudioNode): Loop {
     const src = this.ctx!.createBufferSource(), gain = this.ctx!.createGain();
-    src.buffer = this.buffers.get(name)!;
+    src.buffer = this.find(name)!;
     src.loop = true;
     src.loopStart = IN;
     src.loopEnd = IN + length;
@@ -164,7 +186,7 @@ export class Sound {
   }
 
   private hit(name: Hit, loud = 1, rate = 1, when = 0): void {
-    const buffer = this.buffers.get(name);
+    const buffer = this.find(name);
     if (!this.ctx || !buffer) return;
     const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
     src.buffer = buffer;

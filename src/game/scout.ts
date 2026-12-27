@@ -8,15 +8,37 @@ import { C } from './palette.ts';
 
 export type Mouth = 'smirk' | 'laugh' | 'gasp';
 
+/** The light that burns inside a hunter. */
+interface Soul {
+  /** The iris: its dark edge, its middle, its bright ring, then bright and dark threads. */
+  iris: readonly [string, string, string, string, string];
+  /** The glass around it, from the middle out. */
+  glass: readonly [string, string, string];
+  /** The glow in the air, from the middle out. */
+  flare: readonly [string, string, string];
+  /** What is seen through the teeth. */
+  mouth: readonly [string, string];
+  crest: 'eye' | 'lamp' | 'none';
+}
+const SOULS = {
+  fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: 'eye' },
+  /** Two searchlights. */
+  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.95)', 'rgba(255,214,130,0.38)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: 'lamp' },
+  ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#ffffff', '#d8f0ff', '#6aa8ff'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: 'none' },
+} as const satisfies Record<string, Soul>;
+export type Light = keyof typeof SOULS;
+
+function iris(g: CanvasRenderingContext2D, soul: Soul): void {
+  const fire = g.createRadialGradient(128, 128, 30, 128, 128, 96);
+  fire.addColorStop(0, soul.iris[0]); fire.addColorStop(0.45, soul.iris[1]); fire.addColorStop(0.85, soul.iris[2]); fire.addColorStop(1, soul.iris[0]);
+  g.fillStyle = fire; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.fill();
+  g.lineWidth = 3;
+  for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2, r = 60 + ((i * 37) % 30); g.strokeStyle = i % 2 ? soul.iris[3] : soul.iris[4]; g.beginPath(); g.moveTo(128 + Math.cos(a) * 44, 128 + Math.sin(a) * 44); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.stroke(); }
+  disc(g, 128, 128, 46, 0x0d0608); disc(g, 102, 98, 15, 0xfff6dc);
+}
+
 const LOOKS: Record<Look, (g: CanvasRenderingContext2D) => void> = {
-  eye: (g) => {
-    const fire = g.createRadialGradient(128, 128, 30, 128, 128, 96);
-    fire.addColorStop(0, '#5a1408'); fire.addColorStop(0.45, '#c8431a'); fire.addColorStop(0.85, '#ff9a34'); fire.addColorStop(1, '#5a1408');
-    g.fillStyle = fire; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.fill();
-    g.lineWidth = 3;
-    for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2, r = 60 + ((i * 37) % 30); g.strokeStyle = i % 2 ? 'rgba(255,214,120,0.6)' : 'rgba(80,16,8,0.5)'; g.beginPath(); g.moveTo(128 + Math.cos(a) * 44, 128 + Math.sin(a) * 44); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.stroke(); }
-    disc(g, 128, 128, 46, 0x0d0608); disc(g, 102, 98, 15, 0xfff6dc);
-  },
+  eye: (g) => iris(g, SOULS.fire),
   coin: (g) => { disc(g, 128, 128, 104, C.ink); disc(g, 128, 128, 88, C.coin); disc(g, 128, 128, 66, C.coinShade); disc(g, 128, 128, 56, C.coin); hole(g, 128, 128, 25); },
   heart: (g) => {
     const heart = (s: number, color: number) => {
@@ -71,6 +93,7 @@ export class ScoutHead {
   reach = 0;
   private eyes: THREE.Group[] = [];
   private pupils: THREE.Mesh[] = [];
+  private readonly eye: THREE.Texture;
   private readonly iris: THREE.MeshBasicMaterial;
   private readonly flare: THREE.MeshBasicMaterial;
   private brows: THREE.Group[] = [];
@@ -79,7 +102,9 @@ export class ScoutHead {
   private open = 0;
 
   /** `size` is how many world units one unit of the head fills. */
-  constructor(size: number, figure = 'head') {
+  constructor(size: number, figure = 'head', light: Light = 'fire') {
+    const soul: Soul = SOULS[light];
+    this.eye = light === 'fire' ? lookTextures().eye : canvasTexture(256, 256, (g) => iris(g, soul));
     const hang = new THREE.Group();
     hang.position.copy(HINGE).negate();
     this.jaw.position.copy(HINGE);
@@ -92,17 +117,25 @@ export class ScoutHead {
     this.root.add(this.jaw, ...this.brows);
     dressUp(figure, { head: this.root, jaw: hang, browL: this.brows[0]!, browR: this.brows[1]! }, size, { air: 0.45 });
 
-    // Its crest is an eye.
+    // The crest is an eye, or a lamp.
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTexture(128, 128, (g) => {
+      if (soul.crest === 'lamp') {
+        const f = g.createRadialGradient(64, 60, 4, 64, 64, 62);
+        f.addColorStop(0, '#ffffff'); f.addColorStop(0.35, '#c8e4ff'); f.addColorStop(0.8, '#4a8cff'); f.addColorStop(1, '#1c3c9c');
+        g.fillStyle = f; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+        return;
+      }
       g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(8, 64); g.quadraticCurveTo(64, 14, 120, 64); g.quadraticCurveTo(64, 114, 8, 64); g.fill();
       g.fillStyle = css(C.ember); g.beginPath(); g.arc(64, 64, 21, 0, 7); g.fill();
       g.fillStyle = css(C.ink); g.beginPath(); g.arc(64, 64, 10, 0, 7); g.fill();
     }) }));
     sign.position.set(0, 0.98, 1.31);
+    sign.visible = soul.crest !== 'none';
+    if (soul.crest === 'lamp') { sign.scale.setScalar(1.12); sign.position.z = 1.47; }
     // The fire inside, seen through the teeth.
     const fire = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), new THREE.MeshBasicMaterial({ fog: false, map: canvasTexture(64, 64, (g) => {
       const f = g.createLinearGradient(0, 22, 0, 46);
-      f.addColorStop(0, '#ff7a22'); f.addColorStop(0.5, '#ffe08a'); f.addColorStop(1, '#ff7a22');
+      f.addColorStop(0, soul.mouth[0]); f.addColorStop(0.5, soul.mouth[1]); f.addColorStop(1, soul.mouth[0]);
       g.fillStyle = f; g.fillRect(0, 0, 64, 64);
     }) }));
     fire.scale.set(0.54, 0.3, 0.24);
@@ -115,15 +148,15 @@ export class ScoutHead {
       for (let i = 0; i < at.count; i++) at.setZ(i, z + 0.1 * (1 - (at.getX(i) ** 2 + at.getY(i) ** 2) / 0.13));
       return out;
     };
-    this.iris = new THREE.MeshBasicMaterial({ map: lookTextures().eye, transparent: true, fog: false });
+    this.iris = new THREE.MeshBasicMaterial({ map: this.eye, transparent: true, fog: false });
     this.flare = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, map: canvasTexture(128, 128, (g) => {
       const f = g.createRadialGradient(64, 64, 18, 64, 64, 64);
-      f.addColorStop(0, 'rgba(255,200,90,0.95)'); f.addColorStop(0.45, 'rgba(255,120,40,0.4)'); f.addColorStop(1, 'rgba(255,80,30,0)');
+      f.addColorStop(0, soul.flare[0]); f.addColorStop(0.45, soul.flare[1]); f.addColorStop(1, soul.flare[2]);
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     }) });
     const glass = new THREE.MeshBasicMaterial({ fog: false, map: canvasTexture(128, 128, (g) => {
       const f = g.createRadialGradient(64, 64, 26, 64, 64, 64);
-      f.addColorStop(0, '#fff6c8'); f.addColorStop(0.72, '#ffe08a'); f.addColorStop(1, '#ff8a2e');
+      f.addColorStop(0, soul.glass[0]); f.addColorStop(0.72, soul.glass[1]); f.addColorStop(1, soul.glass[2]);
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     }) });
     for (const s of [-1, 1]) {
@@ -141,7 +174,7 @@ export class ScoutHead {
   }
 
   see(look: Look): void {
-    this.iris.map = lookTextures()[look];
+    this.iris.map = look === 'eye' ? this.eye : lookTextures()[look];
   }
 
   say(mouth: Mouth): void {
@@ -274,8 +307,8 @@ export class Giant {
   private gaze = 0;
   private spin = 0;
 
-  constructor(head = 'head', body = 'body') {
-    this.head = new ScoutHead(8, head);
+  constructor(head = 'head', body = 'body', light: Light = 'fire') {
+    this.head = new ScoutHead(8, head, light);
     this.root.add(this.shoulders, this.head.root);
     // Two huge hands holding on to the end of the walkway.
     for (const s of [-1, 1]) {

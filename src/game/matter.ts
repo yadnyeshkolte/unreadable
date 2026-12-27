@@ -89,6 +89,10 @@ export interface MatterOptions {
   worn?: number;
   /** A second colour of leather, sewn on where the blue vertex colour is over 0.6. Below that it is dirt. */
   stain?: number;
+  /** Knitted in bands of `tint` and `stain`: this many of them over the range of the blue vertex colour. */
+  bands?: number;
+  /** Shines by itself, in its own colour. */
+  glow?: number;
   /** How much sunlight comes through from behind: cloth, paper, thin leather. */
   through?: number;
   /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
@@ -193,7 +197,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
           open *= vColor.r;
         #endif
         vec3 body = skin.rgb * uTint;
-        ${o.stain === undefined ? '' : 'float sewn = smoothstep(0.6, 0.64, vColor.b); body = mix(body * (1.0 - min(vColor.b, 0.5) * vec3(0.7, 0.85, 0.95)), uStain * (0.5 + skin.g), sewn);'}
+        ${o.stain === undefined ? '' : o.bands ? `float band = vColor.b * ${o.bands.toFixed(1)}, soft0 = fwidth(band) + 0.01; body = mix(body, uStain * (0.5 + skin.g), smoothstep(0.25 - soft0, 0.25 + soft0, abs(fract(band) - 0.5)));` : 'float sewn = smoothstep(0.6, 0.64, vColor.b); body = mix(body * (1.0 - min(vColor.b, 0.5) * vec3(0.7, 0.85, 0.95)), uStain * (0.5 + skin.g), sewn);'}
         ${o.crowd ? `
         // Robes come in many colours, and no two of one colour are quite alike. Under the roof there is no sun, only paper windows behind and lanterns in front.
         int ink = int(vWho.x + 0.5); body *= uInks[ink == 0 && vWho.y > 0.5 ? int(vWho.y + 8.5) : ink] * (0.84 + 0.32 * fract(vWho.z * 3.7)); shade = 0.0;` : ''}
@@ -234,11 +238,12 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         light += above * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);
         }` : ''}
         ${o.far ? '' : '}'}
+        ${o.glow ? `light += body * ${o.glow.toFixed(2)};` : ''}
         outgoingLight = film(${o.alive ? 'mix(light, veil(light, vAt), uAlive.z)' : 'veil(light, vAt)'});
         ${o.crowd ? 'if (uPhoto > 0.5) outgoingLight = sqrt(light * 0.25);' : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}${o.bands ?? 0}/${o.glow ?? 0}`;
   return m;
 }
 
@@ -367,5 +372,24 @@ function makeSkins() {
   const thread = bake(128, 3, (x, y, g) => {
     const n = at(fine, x * 3, y >> 4), k = at(fine, x * 2 + 40, (y >> 3) + (x >> 3)), tone = 0.62 + n * 0.5; g.r = g.g = g.b = tone; g.high = n * 0.7 + k * 0.2; g.rough = 0.5 + k * 0.3; g.open = 0.7 + n * 0.3;
   });
-  return { planks, stone, plaster, tiles, timber, brass, gold, cloth, lacquer, iron, leather, buckskin, thread };
+  // Only the storm needs these two, so they are made when somebody asks.
+  let frozen: Skin | undefined, rough: Skin | undefined;
+  return {
+    planks, stone, plaster, tiles, timber, brass, gold, cloth, lacquer, iron, leather, buckskin, thread,
+    /** Old ice: clear and dark inside, white where it has cracked, with frost on top. */
+    get ice() {
+      return (frozen ??= bake(S, 3, (x, y, g) => {
+        const m = at(mid, x, y), s = at(soft, x, y), n = at(fine, x, y), crack = 1 - step(0, 0.035, Math.abs(m - 0.5)), vein = 1 - step(0, 0.02, Math.abs(at(soft, x * 2 + 60, y * 2) - 0.48)), frost = step(0.5, 0.8, s + (n - 0.5) * 0.4);
+        const tone = 0.5 + s * 0.25 + crack * 0.3 + vein * 0.22 + frost * 0.4;
+        g.r = tone * lerp(0.74, 1, frost); g.g = tone * lerp(0.88, 1, frost); g.b = tone * 1.06; g.high = n * 0.2 * frost + s * 0.7 - crack * 0.4; g.rough = 0.16 + frost * 0.6 + n * 0.1; g.open = 1 - crack * 0.12;
+      }));
+    },
+    /** Black rock, broken and never worn smooth. */
+    get rock() {
+      return (rough ??= bake(S, 6, (x, y, g) => {
+        const m = at(mid, x, y), s = at(soft, x, y), n = at(fine, x, y), ledge = Math.abs(((s * 7 + m * 1.5) % 1) - 0.5) * 2, crack = 1 - step(0, 0.05, Math.abs(m - 0.47)), tone = 0.42 + s * 0.35 + n * 0.28 + ledge * 0.12 - crack * 0.24;
+        g.r = tone * 0.98; g.g = tone * 0.98; g.b = tone * 1.05; g.high = ledge * 0.45 + n * 0.3 - crack * 0.6; g.rough = 0.62 + n * 0.25 - ledge * 0.12; g.open = 1 - crack * 0.5;
+      }));
+    },
+  };
 }

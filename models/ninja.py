@@ -54,7 +54,8 @@ def pull(p, arms=True, legs=1.0):
     """How much each bone moves each point. `legs` below 1 lets a skirt follow the thighs only partly."""
     w = np.zeros((len(p), 29))
     w[:, 0] = 1
-    split(w, 0, 1, ease(1.84, 2.3, p[:, 1]))
+    # A hand held low is still part of the arm, so out there nothing belongs to the hips.
+    split(w, 0, 1, np.where(arms & (np.abs(p[:, 0]) > 0.5), 1.0, ease(1.84, 2.3, p[:, 1])))
     split(w, 2, 3, ease(2.8, 2.98, p[:, 1]) * ease(0.3, 0.2, np.abs(p[:, 0])))
     for k, s in enumerate((-1, 1)):
         mine = np.where((p[:, 0] * s >= 0) & (p[:, 1] < 2.0))[0]
@@ -134,14 +135,7 @@ def garments(fig, base):
     jacket = drape(shape, base, held, slack=0.12)
     fig.add('skin', 'robe', jacket, tris=2600, angle=180, wear=0.15, skin=pull)
 
-    # Trousers: loose on the thigh, tied under the knee.
-    leg = lambda s: melt(0.05, rod(HIP(s) + A([s * 0.02, -0.1, 0.01]), KNEE(s) + A([0, 0.06, 0.0]), 0.225, 0.185), rod(KNEE(s) + A([0, 0.06, 0]), KNEE(s) + A([0, -0.2, 0.04]), 0.165, 0.11))
-    # Two separate legs: where they touch, they must not become one skirt.
-    apart = lambda p: np.where(p[:, 1] < 1.5, 0.03 * ease(1.5, 1.4, p[:, 1]) - np.abs(p[:, 0]), -1.0)
-    trousers = lambda p: np.maximum(np.where(p[:, 0] > 0, melt(0.1, body(0.035), leg(1))(p), melt(0.1, body(0.035), leg(-1))(p)), apart(p))
-    shape = sliced(mould(trousers, (-0.62, 0.6, -0.5), (0.62, 2.1, 0.5), 0.0275), ((0, 1.99, 0), (0, 1, 0), None), ((0, 0.75, 0), (0, -1, 0), None))
-    held = lambda p: np.maximum(ease(1.86, 1.93, p[:, 1]), ease(0.8, 0.765, p[:, 1]))
-    fig.add('skin', 'dusk', drape(shape, base, held, slack=0.11), tris=2100, angle=180, wear=0.1, skin=lambda p: pull(p, arms=False))
+    trousers(fig, base)
 
     # The skirts of the jacket, open at the sides and split behind.
     hips = melt(0.1, body(0.05), leg(1), leg(-1))
@@ -155,12 +149,24 @@ def garments(fig, base):
     return jacket
 
 
-def number(fig, jacket):
+def leg(s):
+    return melt(0.05, rod(HIP(s) + A([s * 0.02, -0.1, 0.01]), KNEE(s) + A([0, 0.06, 0.0]), 0.225, 0.185), rod(KNEE(s) + A([0, 0.06, 0]), KNEE(s) + A([0, -0.2, 0.04]), 0.165, 0.11))
+def trousers(fig, base, cloth='dusk'):
+    """Loose on the thigh, tied under the knee."""
+    # Two separate legs: where they touch, they must not become one skirt.
+    apart = lambda p: np.where(p[:, 1] < 1.5, 0.03 * ease(1.5, 1.4, p[:, 1]) - np.abs(p[:, 0]), -1.0)
+    shape = lambda p: np.maximum(np.where(p[:, 0] > 0, melt(0.1, body(0.035), leg(1))(p), melt(0.1, body(0.035), leg(-1))(p)), apart(p))
+    shape = sliced(mould(shape, (-0.62, 0.6, -0.5), (0.62, 2.1, 0.5), 0.0275), ((0, 1.99, 0), (0, 1, 0), None), ((0, 0.75, 0), (0, -1, 0), None))
+    held = lambda p: np.maximum(ease(1.86, 1.93, p[:, 1]), ease(0.8, 0.765, p[:, 1]))
+    fig.add('skin', cloth, drape(shape, base, held, slack=0.11), tris=2100, angle=180, wear=0.1, skin=lambda p: pull(p, arms=False))
+
+
+def number(fig, jacket, top=2.75, size=0.54, skin=pull):
     """A panel that lies on the back of the jacket. The game writes the streak on it."""
     tree = BVHTree.FromPolygons([Vector(p) for p in jacket[0]], [tuple(map(int, q)) for q in jacket[1]])
 
     def at(u, v):
-        x, y = (u - 0.5) * 0.54, 2.75 - v * 0.54
+        x, y = (u - 0.5) * size, top - v * size
         hit = tree.ray_cast(Vector((x, y, 1.0)), Vector((0, 0, -1)))[0]
         return A([x, y, (hit.z if hit else 0.2)])
     n = 14
@@ -171,7 +177,7 @@ def number(fig, jacket):
         h[1:-1, 1:-1] = np.maximum(h[1:-1, 1:-1], (g[:-2, 1:-1, 2] + g[2:, 1:-1, 2] + g[1:-1, :-2, 2] + g[1:-1, 2:, 2]) / 4)
         g[..., 2] = h
     v, f = g.reshape(-1, 3) + A([0, 0, 0.012]), sheet(lambda u, v: (u, v, 0), n, n)[1]
-    fig.add('skin', 'number', (v, [q[::-1] for q in f]), angle=180, wear=0, skin=pull)
+    fig.add('skin', 'number', (v, [q[::-1] for q in f]), angle=180, wear=0, skin=skin)
 
 
 def sword(fig):
@@ -237,10 +243,25 @@ def head(fig):
     fig.add('skin', 'steel', plate, thick=0.012, bevel=0.004, skin=on)
 
 
-def limbs(fig):
+def fists():
+    """A small copy of the giant's hand, shut."""
     v, f = hand.skin()
     fist = hand.bent_to(v * hand.SIZE, [np.radians(q) for q in ((66, 84, 46), (68, 86, 46), (70, 86, 46), (74, 84, 46), (22, 42, 40))])
-    small = 0.0235 / hand.SIZE
+    return fist * (0.0235 / hand.SIZE), f
+
+
+def fist(fig, s, shape, cloth='hide'):
+    v, f = shape
+    way = unit(FORE(s))
+    out_ = unit(A([s, 0, 0]) - way * way[0] * s)
+    # Fingers along the arm, palm turned to the body.
+    m = np.stack([np.cross(way, -out_), way, -out_], 1)
+    place = lambda v: (v + A([0, 5.0 * 0.0235, 0.0])) @ m.T + WRIST(s) + way * 0.015
+    fig.add('skin', cloth, (place(v * A([-s, 1, 1])), [q[::-1] for q in f] if s > 0 else f), tris=480, angle=180, wear=0.4, skin=stuck((17 if s < 0 else 23) + 5))
+
+
+def limbs(fig):
+    shut = fists()
     for i, s in enumerate((-1, 1)):
         leg, arm = 5 + i * 6, 17 + i * 6
         # Shins: wound cloth, a guard in front, cords behind.
@@ -275,12 +296,7 @@ def limbs(fig):
         slats = [sheet(lambda u, v, k=k: round_((k - 1.5) * 0.5 + (u - 0.5) * 0.4, 0.112 - 0.028 * v, 0.15 + v * 0.28), 2, 3) for k in range(4)]
         fig.add('skin', 'plate', slats, thick=0.013, bevel=0.004, skin=stuck(arm + 3))
         fig.add('skin', 'hide', [tube([round_(a, r, t) for a in np.arange(12) / 12 * TAU], 0.011, 4, closed=True, flat=1.6) for t, r in ((0.19, 0.119), (0.38, 0.102))], skin=stuck(arm + 3))
-        # A small copy of the giant's hand, shut.
-        g = fist * small * A([-s, 1, 1])
-        # Fingers along the arm, palm turned to the body.
-        m = np.stack([np.cross(way, -out_), way, -out_], 1)
-        place = lambda v: (v + A([0, 5.0 * 0.0235, 0.0])) @ m.T + W + way * 0.015
-        fig.add('skin', 'hide', (place(g), [q[::-1] for q in f] if s > 0 else f), tris=480, angle=180, wear=0.4, skin=stuck(arm + 5))
+        fist(fig, s, shut)
 
         # Shoulders: three laced plates that follow the arm half way.
         S = SHOULDER(s)

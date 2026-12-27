@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Level } from '../engine/types.ts';
 import castle from './cast.bin?url';
+import heist from './heist.bin?url';
+import storm from './storm.bin?url';
 import { getSkins, matter, type MatterOptions } from './matter.ts';
 
 /**
@@ -32,16 +34,46 @@ const PAINTS = {
   crowd: { skin: 'cloth', tint: 0xffffff, bump: 0.3, scale: [2, 2] },
   leather: { skin: 'leather', tint: 0x5a3a68, worn: 0xb08a78, bump: 0.8 },
   hair: { skin: 'thread', tint: 0xe8e2f0, bump: 0.7, through: 0.8 },
+  // The burglar.
+  jersey: { skin: 'cloth', tint: 0xf0e6d6, stain: 0x1c2144, bands: 8, rough: 1.2, bump: 0.6, through: 0.3, scale: [5, 5] },
+  pitch: { skin: 'cloth', tint: 0x23263c, rough: 1.2, bump: 0.5, through: 0.1, scale: [4, 4] },
+  tweed: { skin: 'cloth', tint: 0x8a6a4e, rough: 1.2, bump: 0.9, scale: [3, 3] },
+  burlap: { skin: 'cloth', tint: 0xc49a62, rough: 1.2, bump: 1.1, through: 0.3, scale: [3, 3] },
+  rope: { skin: 'thread', tint: 0xd8b888, bump: 1, scale: [2, 2] },
+  amber: { skin: 'cloth', tint: 0xffa21f, bump: 0.35, through: 1, rough: 0.6, scale: [3, 3] },
+  // The constable.
+  enamel: { skin: 'lacquer', tint: 0xf2e6cf, worn: 0xb09a80, gloss: true, bump: 0.35, rough: 0.8 },
+  serge: { skin: 'cloth', tint: 0x2c4a9c, bump: 0.6, through: 0.2, rough: 1.1, scale: [2, 2] },
+  kid: { skin: 'leather', tint: 0xf6f2ea, bump: 0.35, through: 0.4, rough: 1, scale: [1, 1] },
+  thread: { skin: 'thread', tint: 0xb8b2aa, bump: 0.6 },
+  bristle: { skin: 'thread', tint: 0x2a2028, bump: 0.8, through: 0.2 },
+  // The storm runner.
+  wool: { skin: 'cloth', tint: 0x4c5f9e, rough: 1.2, bump: 0.7, through: 0.2, scale: [4, 4] },
+  pelt: { skin: 'thread', tint: 0xe9e4ee, bump: 1.2, through: 0.8, rough: 1.2, scale: [3, 3] },
+  copper: { skin: 'gold', tint: 0xff9a6a, metal: 0.7, bump: 0.5, scale: [2, 2] },
+  oak: { skin: 'timber', tint: 0xc09480, bump: 0.8, scale: [1.6, 0.8] },
+  spark: { skin: 'thread', tint: 0xbfe2ff, glow: 1.6 },
+  gale: { skin: 'cloth', tint: 0x7fc0ff, bump: 0.35, through: 1, rough: 0.6, glow: 0.35, scale: [3, 3] },
+  // The ice giant.
+  ice: { skin: 'ice', tint: 0xb9d6f6, bump: 0.8, through: 1, rough: 0.55, gloss: true },
+  shard: { skin: 'ice', tint: 0x8fc0ff, bump: 0.5, through: 1.6, rough: 0.4, gloss: true, glow: 0.12 },
+  basalt: { skin: 'rock', tint: 0x6a7090, worn: 0xdfeaf8, bump: 1, rough: 0.95, scale: [0.4, 0.4] },
+  // The same three on something eight times as large.
+  glacier: { skin: 'ice', tint: 0x86b2ee, bump: 0.9, through: 1, rough: 0.6, gloss: true, scale: [0.05, 0.05] },
+  spire: { skin: 'ice', tint: 0x9cc6ff, bump: 0.5, through: 1.8, rough: 0.4, gloss: true, glow: 0.1, scale: [0.07, 0.07] },
+  crag: { skin: 'rock', tint: 0x5c6284, worn: 0xdfeaf8, bump: 1.2, rough: 0.95, scale: [0.06, 0.06] },
+  frost: { skin: 'thread', tint: 0xf4f8ff, bump: 0.5, through: 1.4, rough: 0.7, scale: [0.3, 0.1] },
+  chain: { skin: 'iron', tint: 0x4a4c66, worn: 0xa8b0c8, metal: 0.6, bump: 0.8 },
 } satisfies Record<string, MatterOptions & { skin: keyof ReturnType<typeof getSkins> }>;
 export type Cloth = keyof typeof PAINTS;
 /** A panel the game writes on. Whoever owns the figure paints it. */
 export const BLANK = 'number';
 
-const BULK = new Set<Cloth>(['glove', 'cloth', 'robe', 'dusk', 'linen']);
+const BULK = new Set<Cloth>(['glove', 'cloth', 'robe', 'dusk', 'linen', 'jersey', 'pitch', 'burlap', 'kid', 'serge', 'wool', 'pelt', 'oak', 'ice', 'basalt']);
 const cast = new Map<string, Piece[]>(), bones = new Map<string, Bone[]>();
 
 /** One packed file for each game that has its own characters. */
-const FILES: Partial<Record<Level, string>> = { castle };
+const FILES: Partial<Record<Level, string>> = { castle, heist, storm };
 const loads = new Map<Level, Promise<void>>();
 
 /** Unpacks everyone in one game. Must finish before the stage can show it. */

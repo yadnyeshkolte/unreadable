@@ -367,7 +367,7 @@ export class Stage {
     let next = this.troupes.get(level);
     if (!next) {
       const w = wardrobeOf(level);
-      next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body), sets: [] };
+      next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [] };
       next.giant.root.position.set(0, 0, END - 7);
       next.runner.root.scale.setScalar(0.88);
       next.hand.root.visible = false;
