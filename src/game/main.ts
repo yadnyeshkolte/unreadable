@@ -391,7 +391,7 @@ function toEnd(run: Run): void {
   won.hidden = !result;
   won.className = `slab ${result?.result ?? ''}`;
   won.textContent = result?.text ?? '';
-  $('end-best').textContent = gap > 0 ? (best ? `New best! ${fmt(gap)} better` : 'Your first score here') : gap === 0 ? 'Level with your best' : `${fmt(-gap)} short of your best`;
+  $('end-best').textContent = gap > 0 ? (best ? `New best! ${fmt(gap)} better` : 'Your first score here') : !run.points ? 'Nothing to beat yet. Go again' : gap === 0 ? 'Level with your best' : `${fmt(-gap)} short of your best`;
   $('end-best').classList.toggle('new', gap > 0 && best > 0);
   const fastest = Math.min(...run.rounds.map((r) => r.dodgeMs ?? Infinity));
   const met = s.dodged + s.caught + s.frozen;

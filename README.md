@@ -1,10 +1,19 @@
 # Unreadable
 
-**A one-minute booth game that scouts you.** You are a ninja running at a castle with three paper gates in every wall. A giant samurai guesses which gate you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have less than a second to dodge. It starts knowing nothing about you, and it learns.
+**A one-minute booth game that scouts you.** You run at a wall with three gates. The giant behind it guesses which one you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have about a second to dodge. It starts knowing nothing about you, and it learns.
 
 **[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
 
-![The title screen: a ninja runs at a castle gate while a giant samurai leans over the roof](docs/images/title.jpg)
+![The home page: three games to choose from, each hunter leaning over its own sign](docs/images/title.jpg)
+
+## Three games, one rule
+
+| The Castle: easy | The Heist: moderate | The Storm: hardest |
+|---|---|---|
+| ![A ninja runs at a castle wall in golden evening light](docs/images/castle.jpg) | ![A burglar runs down a snowy street at night toward a giant wind-up constable](docs/images/heist.jpg) | ![A hooded runner crosses a stone bridge toward an ice giant while lightning strikes](docs/images/storm.jpg) |
+| A ninja against a giant samurai. A grab costs 3 seconds | A burglar against a wind-up constable. Less time to choose and to dodge, and a grab costs 4 seconds | A storm runner against an ice giant. **One grab ends the run** |
+
+Each game has its own world, music, hunter and leaderboard, so scores are never mixed. A new player starts on the easy one, and the arrow keys change games.
 
 | The hand comes: go green | Dodged | Your report |
 |---|---|---|
@@ -19,10 +28,10 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | | |
 |---|---|
 | Pick a gate | Arrow keys, WASD, 1-2-3, a gamepad or arcade stick, or a tap |
-| Dodge | When the hand comes, one gate turns green. Press it before the hand closes: 1.25 seconds for the first two hands, then between 0.92 and 0.36 |
+| Dodge | When the hand comes, one gate turns green. Press it before the hand closes. In The Castle that is 1.25 seconds for the first two hands, then between 0.92 and 0.36. The other two games give a little less |
 | Score | 100 for getting past, 100 more for a coin, 300 more for a big coin. A dodge pays 200 to 1,100: the surer the scout was, the more it pays |
 | Streak | Every 3 walls in a row raises the multiplier, up to 5 |
-| Get grabbed | It costs 3 seconds and your streak |
+| Get grabbed | It costs your streak and 3 seconds, or 4 in The Heist. In The Storm the run is over |
 | Finish | 60 seconds. Points count double in the last 10 |
 
 The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Its eyes show it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
@@ -39,8 +48,8 @@ The link holds the run itself, not a score. The game replays the run to work out
 
 | Need | How it works | Check it |
 |---|---|---|
-| Start, play, clear ending | Title, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
-| Under 3 minutes | The clock is 60 seconds, and a grab takes 3 of them away. It never adds time | `npm test` checks the clock |
+| Start, play, clear ending | Choose a game, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
+| Under 3 minutes | The clock is 60 seconds, and a grab only ever takes time away | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
 | Runs all day | Memory stayed level over 120 runs in a row with no reload (8.7 MB after 10 runs, 9.0 MB after 120) | `npm run check:soak` |
@@ -103,7 +112,7 @@ Junie's token budget ran out during the last step, which is why `908f88a` does n
 
 ## How it is drawn
 
-Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the hills and every surface while the game loads. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file of 1.7 MB. No image or model was downloaded or bought.
+Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the night town, the storm bridge and every surface by itself. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file per game, between 1.1 and 1.7 MB. No image or model was downloaded or bought.
 
 | | |
 |---|---|
@@ -118,10 +127,13 @@ Solid characters in a world with real light, and hand-drawn motion on top. The b
 | Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together (`ribbon.ts`) |
 | Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |
 | Audience | Six kinds of people: farmers in straw hats, someone clapping, a loud one with a headband, an old man with a fan, standing guards and lantern bearers. The nearest 56 have real bodies that turn their heads, clap, fan and throw their arms up when you slip away. Of everyone further off, the game takes one photograph of the same models each time the light changes (`models/people.py`, `audience.ts`) |
+| Night town | Eight different houses with people behind the curtains, street lamps whose light falls on wet cobbles, falling snow and searchlights for the last seconds (`heist.ts`) |
+| Storm bridge | Basalt cliffs, a glacier, a moving sea far below, rain, fires that shine on the wet stone, and lightning that never flashes the whole screen (`storm.ts`) |
+| The other characters | Four more bodies from the same bones: a burglar with a sack, a nutcracker constable, a hooded runner with a copper lightning rod, and a giant of ice and basalt (`models/thief.py`, `constable.py`, `stormer.py`, `rime.py`) |
 | Crowd screen | Photographs of the same models, taken by `scripts/pictures.ts`, so a second monitor costs the computer almost nothing |
 | Effects | Smoke, wings and bursts have an ink line and are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`strokes.ts`) |
 
-The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. It aims for 60 pictures a second at 1080p on a laptop's built-in graphics, and lowers its own sharpness and detail when a slower or busier machine needs it.
+Time moves with the run. In the castle it goes from golden hour through sunset to blue hour for the last seconds, when points count double. It aims for 60 pictures a second at 1080p on a laptop's built-in graphics, and lowers its own sharpness and detail when a slower or busier machine needs it.
 
 ![The last seconds, at blue hour, with points counting double](docs/images/last-seconds.jpg)
 
@@ -152,6 +164,6 @@ The two browser checks need Google Chrome or Chromium installed.
 
 The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds the dodge, time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
 
-All characters, art and sounds are original. The world is made in code, and the characters are shaped by the scripts in [`models/`](models), run with [Blender](https://www.blender.org). The 27 sounds are built from maths by [`scripts/sounds.py`](scripts/sounds.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+All characters, art and sounds are original. The world is made in code, and the characters are shaped by the scripts in [`models/`](models), run with [Blender](https://www.blender.org). The 43 sounds, with a different song for each game, are built from maths by [`scripts/sounds.py`](scripts/sounds.py) and [`scripts/sounds_more.py`](scripts/sounds_more.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
 
 [MIT licence](LICENSE)

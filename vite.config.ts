@@ -35,7 +35,7 @@ function offline(): Plugin {
 export default defineConfig({
   build: {
     target: 'es2023',
-    chunkSizeWarningLimit: 800,
+    chunkSizeWarningLimit: 900,
     rolldownOptions: { input: { index: 'index.html', crowd: 'crowd.html', report: 'report.html' } },
   },
   plugins: [offline()],

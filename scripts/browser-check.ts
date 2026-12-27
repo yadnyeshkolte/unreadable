@@ -451,6 +451,14 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await until(page, 'screen === "title"');
     assert.ok(await page.evaluate(() => document.fonts.check('900 40px "Anybody Variable"')), 'the font is missing offline');
     await settle(page);
+    // A game that could not load falls back to the castle, so the name proves that its people and its town are here.
+    for (const level of ['heist', 'storm']) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => !('loading' in document.body.dataset), null, { polling: 100, timeout: 20_000 });
+      assert.equal(await game(page, 'level'), level, `${level} does not open offline`);
+    }
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('#games img')].map((img) => img.naturalWidth > 0)), [true, true, true]);
+    await until(page, 'ready');
     await page.keyboard.press('ArrowUp');
     await until(page, 'choosing');
     const crowd = await open(ctx, `${url}/crowd.html`);
@@ -461,17 +469,19 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await Promise.all(all.map((img) => img.decode().catch(() => undefined)));
       return { count: all.length, gone: all.filter((img) => !img.naturalWidth).map((img) => img.dataset['is']) };
     });
-    assert.deepEqual(await missing(), { count: 12, gone: [] }, 'a crowd picture is missing offline');
-    await page.evaluate(() => new BroadcastChannel('unreadable').postMessage({ type: 'start', level: 'castle' }));
-    await crowd.waitForSelector('#court');
-    for (const [outcome, hand] of [['caught', 'hand-fist'], ['dodged', 'hand-open']] as const) {
-      await page.evaluate((o) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', level: 'castle', round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), outcome);
-      await crowd.waitForSelector(`.gate img[data-is="${hand}"]`);
-      assert.deepEqual(await missing(), { count: 13, gone: [] }, `${hand} is missing offline`);
+    assert.deepEqual(await missing(), { count: 36, gone: [] }, 'a crowd picture is missing offline');
+    for (const level of ['castle', 'heist', 'storm']) {
+      await page.evaluate((l) => new BroadcastChannel('unreadable').postMessage({ type: 'start', level: l }), level);
+      await crowd.waitForSelector(`#face [data-level="${level}"].on`);
+      for (const [outcome, hand] of [['caught', 'hand-fist'], ['dodged', 'hand-open']] as const) {
+        await page.evaluate(([l, o]) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', level: l, round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), [level, outcome] as const);
+        await crowd.waitForSelector(`.gate img[src*="${hand}"]`);
+        assert.deepEqual(await missing(), { count: 37, gone: [] }, `${hand} of ${level} is missing offline`);
+      }
     }
     const report = await open(ctx, `${url}/report.html`);
     assert.match((await report.textContent('#card'))!, /no complete report/);
-    return 'game, crowd screen and report page all opened offline';
+    return 'all three games, the crowd screen and the report page opened offline';
   },
 
   async 'a player who walks away'(b, url) {
@@ -833,25 +843,33 @@ try {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const page = await open(context, server.url);
   await page.waitForTimeout(800);
-  const frames = await page.evaluate(async () => {
-    const times: number[] = [];
-    let last = 0;
-    await new Promise<void>((resolve) => {
-      let n = 0;
-      const sample = (now: number) => {
-        if (last) times.push(now - last);
-        last = now;
-        if (++n < 301) requestAnimationFrame(sample);
-        else resolve();
-      };
-      requestAnimationFrame(sample);
+  const rates: string[] = [];
+  for (const level of ['castle', 'heist', 'storm']) {
+    if (level !== 'castle') await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => !('loading' in document.body.dataset), null, { polling: 100, timeout: 20_000 });
+    assert.equal(await game(page, 'level'), level);
+    await page.waitForTimeout(500);
+    const frames = await page.evaluate(async () => {
+      const times: number[] = [];
+      let last = 0;
+      await new Promise<void>((resolve) => {
+        let n = 0;
+        const sample = (now: number) => {
+          if (last) times.push(now - last);
+          last = now;
+          if (++n < 301) requestAnimationFrame(sample);
+          else resolve();
+        };
+        requestAnimationFrame(sample);
+      });
+      return times;
     });
-    return times;
-  });
-  const steady = frames.slice(-150);
-  const fps = 1000 / (steady.reduce((sum, frame) => sum + frame, 0) / steady.length);
-  assert.ok(fps >= 55, `1920x1080 averaged ${fps.toFixed(1)} fps after adaptive quality settled`);
-  console.log(`pass  isolated frame rate at 1920x1080 after adaptive quality: ${fps.toFixed(1)} fps`);
+    const steady = frames.slice(-150);
+    const fps = 1000 / (steady.reduce((sum, frame) => sum + frame, 0) / steady.length);
+    assert.ok(fps >= 55, `${level} averaged ${fps.toFixed(1)} fps at 1920x1080 after adaptive quality settled`);
+    rates.push(`${level} ${fps.toFixed(1)}`);
+  }
+  console.log(`pass  isolated frame rate at 1920x1080 after adaptive quality: ${rates.join(', ')} fps`);
   await context.close();
 } catch (e) {
   failed++;
