@@ -53,8 +53,8 @@ try {
   const taken = new Map<string, Buffer>();
   const shoot = async (name: string, js: string) => { taken.set(name, Buffer.from(await page.evaluate(`(async () => { const { s, only, look, world, view, cut, whole } = bake; ${js} })()`) as string, 'base64')); };
 
-  // The giant with its shoulders and hands, once for every thing its eyes can show.
-  const giant = (see: string, say: string, brow: number, mood: number, reach: number) => `only(s.giant.root); world.mood(${mood}, true); const g = s.giant; g.root.position.set(0, 0, 0); g.root.scale.setScalar(1); g.hands.forEach((h) => (h.visible = true));
+  // The giant with its shoulders and hands, once for every sign that can light up on its forehead.
+  const giant = (see: string, say: string, brow: number, mood: number, reach: number) => `world.mood(${mood}, true); only(s.giant.root); const g = s.giant; g.root.position.set(0, 0, 0); g.root.scale.setScalar(1); g.hands.forEach((h) => (h.visible = true));
     g.head.see('${see}'); g.head.say('${say}'); g.head.reach = ${reach}; g.head.root.position.set(0, 0, 0.1); g.head.root.rotation.set(0.1, 0, 0); g.hands.forEach((h) => (h.position.y = -0.94)); for (let i = 0; i < 30; i++) g.head.pose(0, -0.3, 0, ${brow});
     look(960, 720, 21.6, [0, 0.45, 12.2], [0, 0.37, 0]); return cut(960, 720, 0.74);`;
   for (const see of ['eye', 'coin', 'heart', 'cross', 'tick', 'swap']) await shoot(`giant-${see}`, giant(see, 'smirk', 0.6, 1, 0.45));
@@ -62,7 +62,7 @@ try {
   await shoot('giant-dizzy', giant('dizzy', 'gasp', -1.2, 0, 0.1));
 
   // Its hand, for the gate it reached through.
-  for (const [name, grip, mood] of [['open', 'wide', 0], ['fist', 'fist', 2]] as const) await shoot(`hand-${name}`, `only(s.hand.root); world.mood(${mood}, true); const h = s.hand.root; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0.06); h.scale.setScalar(1); s.hand.be('${grip}'); look(520, 600, 22, [0.4, 0.6, 10.5], [0, 0.42, 0]); return cut(520, 600, 0.8);`);
+  for (const [name, grip, mood] of [['open', 'wide', 0], ['fist', 'fist', 2]] as const) await shoot(`hand-${name}`, `world.mood(${mood}, true); only(s.hand.root); s.hand.arm.visible = false; const h = s.hand.root; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0.06); h.scale.setScalar(1); s.hand.be('${grip}'); look(520, 600, 22, [0.4, 0.6, 10.5], [0, 0.42, 0]); return cut(520, 600, 0.8);`);
 
   // One wall of three gates, straight on, and the street it stands in at each hour.
   await shoot('wall', `only(s.sets[0].root); world.mood(1, true); s.dress(s.sets[0], 0); const r = s.sets[0].root; s.sets[0].coin.visible = s.sets[0].bigCoin.visible = false; r.position.set(0, 0, 0); look(1600, 800, 9.32, [0, 3.75, 46], [0, 3.75, 0]); world.seenFrom(view.position.clone().setZ(9), 800); return cut(1600, 800, 0.8);`);

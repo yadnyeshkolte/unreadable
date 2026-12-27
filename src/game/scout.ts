@@ -18,13 +18,16 @@ interface Soul {
   flare: readonly [string, string, string];
   /** What is seen through the teeth. */
   mouth: readonly [string, string];
-  crest: 'eye' | 'lamp' | 'none';
+  /** The round window in the forehead, from the middle out, and how far it stands from the head. */
+  crest: readonly [string, string, string];
+  crestAt: number;
+  slit: number;
 }
 const SOULS = {
-  fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: 'eye' },
+  fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: ['#fff8dc', '#ffe39a', '#f0953a'], crestAt: 1.33, slit: 0.42 },
   /** Two searchlights. */
-  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.95)', 'rgba(255,214,130,0.38)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: 'lamp' },
-  ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#ffffff', '#d8f0ff', '#6aa8ff'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: 'none' },
+  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.95)', 'rgba(255,214,130,0.38)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: ['#ffffff', '#cfe6ff', '#5f9cf0'], crestAt: 1.47, slit: 1 },
+  ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#d8f4ff', '#7cc4ff', '#2a62e0'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: ['#ffffff', '#d2ecff', '#6fb2ff'], crestAt: 1.28, slit: 0.24 },
 } as const satisfies Record<string, Soul>;
 export type Light = keyof typeof SOULS;
 
@@ -34,7 +37,9 @@ function iris(g: CanvasRenderingContext2D, soul: Soul): void {
   g.fillStyle = fire; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.fill();
   g.lineWidth = 3;
   for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2, r = 60 + ((i * 37) % 30); g.strokeStyle = i % 2 ? soul.iris[3] : soul.iris[4]; g.beginPath(); g.moveTo(128 + Math.cos(a) * 44, 128 + Math.sin(a) * 44); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.stroke(); }
-  disc(g, 128, 128, 46, 0x0d0608); disc(g, 102, 98, 15, 0xfff6dc);
+  // A pupil from round to a cat's slit.
+  g.fillStyle = '#0d0608'; g.beginPath(); g.ellipse(128, 128, 46 * soul.slit, 46 + 34 * (1 - soul.slit), 0, 0, 7); g.fill();
+  if (soul.slit === 1) disc(g, 102, 98, 15, 0xfff6dc);
 }
 
 const LOOKS: Record<Look, (g: CanvasRenderingContext2D) => void> = {
@@ -76,11 +81,6 @@ export function hole(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillStyle = css(C.ink); g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-let looks: Record<Look, THREE.CanvasTexture> | null = null;
-export function lookTextures(): Record<Look, THREE.CanvasTexture> {
-  return (looks ??= Object.fromEntries(Object.entries(LOOKS).map(([k, draw]) => [k, canvasTexture(256, 256, draw)])) as Record<Look, THREE.CanvasTexture>);
-}
-
 /** How far the jaw drops. */
 const JAW: Record<Mouth, number> = { smirk: 0.03, laugh: 0.4, gasp: 0.26 };
 /** Where the jaw hangs. */
@@ -91,10 +91,11 @@ export class ScoutHead {
   readonly root = new THREE.Group();
   /** 0 to 1: how wide the eyes burn. */
   reach = 0;
-  private eyes: THREE.Group[] = [];
   private pupils: THREE.Mesh[] = [];
-  private readonly eye: THREE.Texture;
-  private readonly iris: THREE.MeshBasicMaterial;
+  /** What the giant is thinking of, on its forehead. */
+  private readonly sign: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly signs: Record<Look, THREE.CanvasTexture>;
+  private look: Look = 'eye';
   private readonly flare: THREE.MeshBasicMaterial;
   private brows: THREE.Group[] = [];
   private jaw = new THREE.Group();
@@ -104,7 +105,6 @@ export class ScoutHead {
   /** `size` is how many world units one unit of the head fills. */
   constructor(size: number, figure = 'head', light: Light = 'fire') {
     const soul: Soul = SOULS[light];
-    this.eye = light === 'fire' ? lookTextures().eye : canvasTexture(256, 256, (g) => iris(g, soul));
     const hang = new THREE.Group();
     hang.position.copy(HINGE).negate();
     this.jaw.position.copy(HINGE);
@@ -117,21 +117,17 @@ export class ScoutHead {
     this.root.add(this.jaw, ...this.brows);
     dressUp(figure, { head: this.root, jaw: hang, browL: this.brows[0]!, browR: this.brows[1]! }, size, { air: 0.45 });
 
-    // The crest is an eye, or a lamp.
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTexture(128, 128, (g) => {
-      if (soul.crest === 'lamp') {
-        const f = g.createRadialGradient(64, 60, 4, 64, 64, 62);
-        f.addColorStop(0, '#ffffff'); f.addColorStop(0.35, '#c8e4ff'); f.addColorStop(0.8, '#4a8cff'); f.addColorStop(1, '#1c3c9c');
-        g.fillStyle = f; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
-        return;
-      }
-      g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(8, 64); g.quadraticCurveTo(64, 14, 120, 64); g.quadraticCurveTo(64, 114, 8, 64); g.fill();
-      g.fillStyle = css(C.ember); g.beginPath(); g.arc(64, 64, 21, 0, 7); g.fill();
-      g.fillStyle = css(C.ink); g.beginPath(); g.arc(64, 64, 10, 0, 7); g.fill();
-    }) }));
-    sign.position.set(0, 0.98, 1.31);
-    sign.visible = soul.crest !== 'none';
-    if (soul.crest === 'lamp') { sign.scale.setScalar(1.12); sign.position.z = 1.47; }
+    // A lit window in the forehead. Whatever the giant is watching for appears there, big enough to read from the gates.
+    this.signs = Object.fromEntries((Object.keys(LOOKS) as Look[]).map((look) => [look, canvasTexture(256, 256, (g) => {
+      const f = g.createRadialGradient(128, 128, 20, 128, 128, 126);
+      f.addColorStop(0, soul.crest[0]); f.addColorStop(0.55, soul.crest[1]); f.addColorStop(1, soul.crest[2]);
+      g.fillStyle = f; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+      if (look !== 'eye') { g.translate(128, 128); g.scale(0.8, 0.8); g.translate(-128, -128); LOOKS[look](g); return; }
+      g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(26, 128); g.quadraticCurveTo(128, 34, 230, 128); g.quadraticCurveTo(128, 222, 26, 128); g.fill();
+      disc(g, 128, 128, 40, C.ember); disc(g, 128, 128, 19, C.ink);
+    })])) as Record<Look, THREE.CanvasTexture>;
+    const sign = this.sign = new THREE.Mesh(new THREE.CircleGeometry(0.43, 40), new THREE.MeshBasicMaterial({ transparent: true, fog: false, map: this.signs.eye }));
+    sign.position.set(0, 0.98, soul.crestAt);
     // The fire inside, seen through the teeth.
     const fire = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), new THREE.MeshBasicMaterial({ fog: false, map: canvasTexture(64, 64, (g) => {
       const f = g.createLinearGradient(0, 22, 0, 46);
@@ -148,7 +144,7 @@ export class ScoutHead {
       for (let i = 0; i < at.count; i++) at.setZ(i, z + 0.1 * (1 - (at.getX(i) ** 2 + at.getY(i) ** 2) / 0.13));
       return out;
     };
-    this.iris = new THREE.MeshBasicMaterial({ map: this.eye, transparent: true, fog: false });
+    const look = new THREE.MeshBasicMaterial({ map: canvasTexture(256, 256, (g) => iris(g, soul)), transparent: true, fog: false });
     this.flare = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, map: canvasTexture(128, 128, (g) => {
       const f = g.createRadialGradient(64, 64, 18, 64, 64, 64);
       f.addColorStop(0, soul.flare[0]); f.addColorStop(0.45, soul.flare[1]); f.addColorStop(1, soul.flare[2]);
@@ -161,36 +157,39 @@ export class ScoutHead {
     }) });
     for (const s of [-1, 1]) {
       const g = new THREE.Group();
-      g.position.set(s * 0.44, -0.01, 0.84);
-      const flare = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), this.flare);
+      // Behind the slits, and turned a little outwards with the curve of the face.
+      g.position.set(s * 0.44, -0.01, 0.7);
+      g.rotation.y = s * 0.3;
+      const flare = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35), this.flare);
       // In front of the nose, or the nose would cut the glow in two.
-      flare.position.z = 0.78;
-      const pupil = new THREE.Mesh(lens(0.29, 0.015), this.iris);
-      g.add(flare, new THREE.Mesh(lens(0.36, 0), glass), pupil);
-      this.eyes.push(g);
+      flare.position.z = 0.92;
+      const pupil = new THREE.Mesh(lens(0.17, 0.02), look);
+      g.add(flare, new THREE.Mesh(lens(0.4, 0), glass), pupil);
       this.pupils.push(pupil);
       this.root.add(g);
     }
   }
 
   see(look: Look): void {
-    this.iris.map = look === 'eye' ? this.eye : lookTextures()[look];
+    this.look = look;
+    this.sign.material.map = this.signs[look];
   }
 
   say(mouth: Mouth): void {
     this.mouth = mouth;
   }
 
-  /** `gaze` is where the runner is. `spin` turns the pupils, for a dizzy scout. `chatter` shakes the jaw while it laughs. */
+  /** `gaze` is where the runner is. `spin` turns the sign and the pupils, for a dizzy scout. `chatter` shakes the jaw while it laughs. */
   pose(gazeX: number, gazeY: number, spin: number, brow: number, chatter = 0): void {
     this.flare.opacity = 0.18 + this.reach * 0.6;
     this.open += (JAW[this.mouth] - this.open) * 0.3;
+    this.sign.rotation.z = this.look === 'dizzy' ? -spin : 0;
     this.jaw.rotation.x = this.open + (this.mouth === 'laugh' ? chatter * 0.1 : 0);
-    for (const [i, e] of this.eyes.entries()) {
-      e.scale.setScalar(1 + this.reach * 0.12);
-      this.pupils[i]!.position.x = gazeX * 0.08;
-      this.pupils[i]!.position.y = gazeY * 0.06;
-      this.pupils[i]!.rotation.z = i ? spin : -spin;
+    for (const [i, p] of this.pupils.entries()) {
+      const lost = this.look === 'dizzy';
+      p.scale.setScalar(lost ? 0.6 : 1 - this.reach * 0.12);
+      p.position.x = gazeX * 0.15 + (lost ? Math.cos(spin * 1.4 + i * 2) * 0.12 : 0);
+      p.position.y = gazeY * 0.05 + (lost ? Math.sin(spin * 1.4 + i * 2) * 0.05 : 0);
       const s = i ? 1 : -1;
       this.brows[i]!.rotation.z = s * brow * 0.34;
       this.brows[i]!.position.y = 0.27 + Math.max(0, -brow) * 0.14;
@@ -218,17 +217,28 @@ const GRIPS = {
 export type Grip = keyof typeof GRIPS;
 /** Seconds between one finger and the next. The first finger leads, and the thumb locks over them last. */
 const RIPPLE = 0.014;
-const PALM_WAY = new THREE.Vector3(0, 0, 1), WRIST = new THREE.Vector3(-0.016, -0.885, -0.047);
+const PALM_WAY = new THREE.Vector3(0, 0, 1), WRIST = new THREE.Vector3(-0.0158, -0.8848, -0.0474);
+/** Which way the forearm leaves the hand at rest, and its bone. */
+const ARM = new THREE.Vector3(0, -0.94, -0.34).normalize(), WRIST_BONE = 31, BACK = new THREE.Vector3(0, 0, -1);
+const ACROSS = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
 
 /** The giant's hand. It punches through the paper of the gate the scout chose, looking for you. */
 export class Hand {
   readonly root = new THREE.Group();
   /** The glove and its plate without the sleeve: the part that must stay clear of the green gate. */
   readonly fist = new THREE.Group();
-  /** 1 for a right hand, -1 for a left one. */
+  /** The sleeve. It turns on the wrist and always points back to where the arm comes from. */
+  private readonly arm = new THREE.Group();
+  /** 1 for the hand on the left of the screen, whose thumb is on the right, and -1 for the other one. */
   side = 1;
-  /** How far the wrist is bent forwards. */
-  wrist = 0;
+  /** Where the fingers point: 0 is straight up, a quarter turn is straight at the runner. */
+  pitch = 0;
+  /** How far the palm has turned from facing down to facing the runner from the side, with the thumb on top. */
+  roll = 0;
+  /** Turns the fingers inwards, across the walkway. */
+  yaw = 0;
+  private readonly turn = new THREE.Quaternion();
+  private readonly way = new THREE.Vector3();
   private readonly joints: Joints;
   private grip: Grip = 'loose';
   private readonly from = new Float32Array(20);
@@ -238,9 +248,9 @@ export class Hand {
   private restless = 0;
 
   constructor(figure = 'hand') {
-    this.root.add(this.fist);
+    this.root.add(this.fist, this.arm);
     this.joints = new Joints(figure, this.fist);
-    dressUp(figure, { arm: this.root, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
+    dressUp(figure, { arm: this.arm, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
     this.be('loose');
   }
 
@@ -283,9 +293,23 @@ export class Hand {
       this.joints.bend(first + 2, b + feel * bend);
       this.joints.bend(first + 4, c + feel * bend * 0.7);
     }
-    // The hand turns about the wrist, not about the middle of the palm.
-    this.fist.rotation.x = this.wrist;
-    this.fist.position.copy(WRIST).applyEuler(this.fist.rotation).negate().add(WRIST);
+  }
+
+  /**
+   * Places the open hand, with the middle of the palm at `at` and the arm running back to `from`. The forearm goes its own
+   * way and the wrist makes up the difference, as in a real arm. A left hand is a right one in a mirror.
+   */
+  hold(at: THREE.Vector3, from: THREE.Vector3, size: number): void {
+    this.root.position.copy(at);
+    this.root.scale.set(size * this.side, size, size);
+    const q = this.fist.quaternion.setFromAxisAngle(UP, this.yaw);
+    q.multiply(this.turn.setFromAxisAngle(ACROSS, this.pitch)).multiply(this.turn.setFromAxisAngle(UP, this.roll));
+    this.arm.position.copy(WRIST).applyQuaternion(q);
+    this.way.copy(from).sub(at).divideScalar(size);
+    this.way.x *= this.side;
+    this.way.sub(this.arm.position).normalize();
+    this.arm.quaternion.setFromUnitVectors(BACK, this.way);
+    this.joints.skeleton.bones[WRIST_BONE]!.quaternion.setFromUnitVectors(ARM, this.way.applyQuaternion(this.turn.copy(q).invert()));
   }
 }
 
@@ -306,6 +330,9 @@ export class Giant {
   private next: Look = 'eye';
   private gaze = 0;
   private spin = 0;
+  private busy = -1;
+  /** How far each hand has left the wall. */
+  private readonly gone = [0, 0];
 
   constructor(head = 'head', body = 'body', light: Light = 'fire') {
     this.head = new ScoutHead(8, head, light);
@@ -331,9 +358,14 @@ export class Giant {
     if (this.moodFor <= 0) this.watch();
   }
 
-  /** One of its hands is busy, so it is no longer resting on the court. */
+  /** One of its hands is busy: 0 is the one on the left of the screen, 1 the other, -1 neither. It leaves the wall and that shoulder goes down with it. */
   use(side: number): void {
-    this.hands.forEach((h, i) => (h.visible = i !== side));
+    this.busy = side;
+  }
+
+  /** Real time, because the hand that strikes does not slow down either. */
+  reach(dt: number): void {
+    this.gone.forEach((g, i) => { this.gone[i] = g + ((this.busy === i ? 1 : 0) - g) * Math.min(1, dt * (this.busy === i ? 22 : 7)); });
   }
 
   /** It has you. It thinks. */
@@ -381,8 +413,12 @@ export class Giant {
     h.rotation.set(0.14 + this.sure * 0.1 - back * 0.16 - (this.mood === 'laugh' ? 0.12 : 0), this.gaze * 0.16, Math.sin(clock * 0.9) * 0.035 * move - this.gaze * 0.05);
     this.shoulders.position.y = shake * 0.8 + Math.sin(clock * 1.3) * 0.02 * move;
     this.hands.forEach((g, i) => {
-      g.position.y = -0.94 + (this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0);
+      const gone = this.gone[i]!;
+      g.position.y = -0.94 + (this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0) - gone * 1.5;
+      g.position.z = 1.1 + gone * 0.3;
+      g.visible = gone < 0.97;
     });
+    this.shoulders.rotation.z = (this.gone[0]! - this.gone[1]!) * 0.09;
     this.head.pose(this.gaze, -0.55, this.spin, this.mood === 'shock' ? -1.2 : 0.25 + this.sure * 0.85, Math.sin(clock * 34) * move);
   }
 }

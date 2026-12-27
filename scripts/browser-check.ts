@@ -1049,7 +1049,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
     store.world = { ...full, rev: 1 };
     const online = await serveGame(0, store);
-    await Promise.all([url, online.url].flatMap((from) => sizes.map((size) => [from, ...size] as const)).map(async ([from, width, height]) => {
+    // Seven games open together, and then the other seven. All at once they would only wait for each other.
+    for (const from of [url, online.url]) await Promise.all(sizes.map(async ([width, height]) => {
       const world = from !== url, ctx = await b.newContext({ viewport: { width, height } });
       // A player with a full report, so every button that the title can have is there.
       if (world) await ctx.addInitScript((card) => {

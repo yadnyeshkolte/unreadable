@@ -1,7 +1,8 @@
 """The giant's hand: a stitched buckskin glove over real bones.
 
 Worked out in centimetres of an ordinary hand, then made giant. Fingers point up (+Y), the palm looks at the player (+Z)
-and the thumb is on the right (+X). The skin is one piece. It is shaped half closed, so it can both open and shut
+and the thumb is on the right (+X). The forearm carries straight on below it, and the wrist is a joint like any other,
+so the hand can bend on its arm as far as a real one does and no further. The skin is one piece. It is shaped half closed, so it can both open and shut
 without tearing, and every corner knows how much each bone moves it.
 """
 from kit import *
@@ -79,7 +80,9 @@ DIGITS = [
     Finger((2.0, -3.7, 0.35), (0.72, 0.62, 0.42), (-0.62, 0.1, 0.78), (4.1, 3.2, 1.9), (1.5, 1.3, 1.16, 0.9), (0, BEND(16), BEND(14))),
 ]
 WRIST = A([-0.1, -5.6, -0.3])
-ARM = unit((0, -0.4, -0.92))
+# At rest the hand is bent back a little, as a loose hand is.
+ARM = unit((0, -0.94, -0.34))
+WRIST_BONE = 31
 
 # Lines of the palm, seen from the player: around the thumb, across the middle, and under the fingers.
 LINES = [
@@ -146,7 +149,7 @@ def flesh():
     thumb = DIGITS[4]
     ball_of_thumb = oval((2.55, -2.25, 0.85), (unit((0.74, 0.62, 0.3)), unit((-0.64, 0.77, 0)), unit((-0.2, -0.2, 0.95))), (2.75, 1.75, 1.35))
     heel = oval((-2.35, -2.3, 0.6), (unit((1, 0.12, 0)), unit((-0.12, 1, 0)), Z), (1.55, 3.0, 1.3))
-    palm = melt(0.9, *bones, *pads, ball_of_thumb, heel, rod(WRIST, WRIST + ARM * 5, 2.05, 2.2))
+    palm = melt(0.9, *bones, *pads, ball_of_thumb, heel, bent([WRIST + A([0, 1.6, 0.05]), WRIST, WRIST + ARM * 2.4, WRIST + ARM * 4.2], [2.1, 1.95, 1.9, 1.95]))
     # The middle of the palm is hollow.
     palm = carve(1.2, palm, oval((-0.15, 0.1, 2.9), (A([1.0, 0, 0]), A([0, 1.0, 0]), Z), (1.9, 2.6, 1.95)))
     # Each finger melts into the palm, but never into its neighbour.
@@ -164,13 +167,15 @@ def bones():
             for half in (1, 0):
                 out.append((parent, tuple(d.at[j] * SIZE), tuple(d.side), half))
             parent = len(out) - 1
+    # The forearm. Its bone stays with the sleeve while the hand turns.
+    out.append((0, tuple(WRIST * SIZE), (1, 0, 0), 0))
     return out
 
 
 def pull(p):
     """How much each bone moves each point."""
     who, gaps = nearest(p)
-    w = np.zeros((len(p), 31))
+    w = np.zeros((len(p), 32))
     w[:, 0] = 1
     for i, d in enumerate(DIGITS):
         mine = np.where(who == i)[0]
@@ -193,6 +198,9 @@ def pull(p):
             carry = carry * np.maximum(0, 2 * t - 1)
             before = n + 1
         w[mine, before] = carry
+    arm = ease(-1.7, 1.7, (p - WRIST) @ ARM)[:, None]
+    w *= 1 - arm
+    w[:, WRIST_BONE] = arm[:, 0]
     return w
 
 
@@ -219,7 +227,7 @@ def skin():
     """The bare glove, once, in centimetres."""
     global _skin
     if _skin is None:
-        _skin = mould(creased(flesh(), folds), (-7.5, -8.6, -4.6), (8.6, 14.2, 8.2), 0.115)
+        _skin = mould(creased(flesh(), folds), (-7.5, -12.4, -6.4), (8.6, 14.2, 8.2), 0.115)
     return _skin
 
 
@@ -246,18 +254,18 @@ def scaled(shape, by=SIZE):
     return shape[0] * by, shape[1]
 
 
-def armour(fig, group, at=(0, 0, 0), place=lambda s: s):
+def armour(fig, group, at=(0, 0, 0), place=lambda s: s, fine=1.0):
     """One lacquered plate on the back of the hand, rolled at the edge, tied on with cord."""
     def plate(u, v, lift=0.0, grow=1.0):
         x = (u - 0.5) * 2
         wide = 3.1 + 1.15 * v ** 0.7
         edge = 0.45 * np.cos(x * np.pi * 2) * v ** 6
         return (x * wide * grow, -4.3 + v * 8.6 * grow + edge - x * x * 1.0 * v - x * v * -0.35, -1.95 - 0.3 * np.sin(np.pi * v) + x * x * 1.05 - lift)
-    fig.add(group, 'lacquer', place(scaled(sheet(plate, 18, 12))), at=at, thick=0.05, bevel=0.014, wear=0.8)
-    rim = [plate(u, 1.0, 0.03) for u in np.linspace(0, 1, 26)] + [plate(1.0, v, 0.03) for v in np.linspace(0.92, 0.0, 10)] + [plate(u, 0.0, 0.03) for u in np.linspace(0.9, 0.1, 8)] + [plate(0.0, v, 0.03) for v in np.linspace(0.0, 0.92, 10)]
+    fig.add(group, 'lacquer', place(scaled(sheet(plate, int(18 * fine), int(12 * fine)))), at=at, thick=0.05, bevel=0.014, wear=0.8)
+    rim = [plate(u, 1.0, 0.03) for u in np.linspace(0, 1, int(26 * fine))] + [plate(1.0, v, 0.03) for v in np.linspace(0.92, 0.0, 10)] + [plate(u, 0.0, 0.03) for u in np.linspace(0.9, 0.1, 8)] + [plate(0.0, v, 0.03) for v in np.linspace(0.0, 0.92, 10)]
     fig.add(group, 'gold', place(scaled(tube(rim, 0.17, 6, closed=True))), at=at)
     boss = A(plate(0.5, 0.42, 0.18))
-    fig.add(group, 'gold', place(scaled(heap([bead(boss, (0.95, 0.95, 0.4), 16), *[bead(plate(u, v, 0.12), (0.24, 0.24, 0.18), 8) for u, v in ((0.12, 0.2), (0.88, 0.2), (0.1, 0.72), (0.9, 0.72))]]))), at=at)
+    fig.add(group, 'gold', place(scaled(heap([bead(boss, (0.95, 0.95, 0.4), int(16 * fine)), *[bead(plate(u, v, 0.12), (0.24, 0.24, 0.18), int(8 * fine)) for u, v in ((0.12, 0.2), (0.88, 0.2), (0.1, 0.72), (0.9, 0.72))]]))), at=at)
     f = flesh()
     loops = []
     for d in DIGITS[1:3]:
@@ -274,14 +282,9 @@ def begin(name):
 
 
 def laid(shape):
-    """The arm leaves the wrist, dips, and runs back to the gate it came through."""
-    start = (WRIST + ARM * 1.2) * SIZE
+    """The arm is made on its own, straight back from the wrist (-Z). The game points it at the gate it came through."""
     v, f = shape
-    back = -(v[:, 2])
-    v = v.copy()
-    v[:, 1] += start[1] + 0.02 - 0.3 * np.sin(np.clip(back / 1.5, 0, 1) * np.pi) * 0.5 + 0.55 * ease(0.8, 4.5, back)
-    v[:, 2] += start[2] + 0.05
-    return v, f
+    return v + A([0, 0, -0.2]), f
 
 
 def hand():
@@ -296,11 +299,11 @@ def hand():
 
     turn = [('x', -np.pi / 2)]
     cuff = [(0.40, -0.12), (0.47, -0.08), (0.49, 0.02), (0.46, 0.1), (0.5, 0.16), (0.56, 0.2), (0.57, 0.3), (0.5, 0.34)]
-    fig.add('arm', 'gold', laid(moved(lathe(cuff, 40), turn=turn)))
-    fig.add('arm', 'cord', laid(moved(heap([tube([(np.sin(a) * r, y, np.cos(a) * r) for a in np.arange(30) / 30 * TAU], 0.035, 5, closed=True) for y, r in ((0.09, 0.485), (0.145, 0.5))]), turn=turn)), wear=0, angle=180)
+    fig.add('arm', 'gold', at=WRIST * SIZE, shape=laid(moved(lathe(cuff, 40), turn=turn)))
+    fig.add('arm', 'cord', at=WRIST * SIZE, shape=laid(moved(heap([tube([(np.sin(a) * r, y, np.cos(a) * r) for a in np.arange(30) / 30 * TAU], 0.035, 5, closed=True) for y, r in ((0.09, 0.485), (0.145, 0.5))]), turn=turn)), wear=0, angle=180)
     pleat = lambda a, k: 1 + (0.035 * np.sin(a * 9 + k * 14) + 0.03 * np.sin(a * 5 - k * 23) + 0.02 * np.sin(a * 17 + k * 31)) * ease(0, 0.03, k)
     sleeve = [(0.5, 0.26), (0.6, 0.4), (0.72, 0.62), (0.7, 0.8), (0.8, 1.05), (0.77, 1.3), (0.87, 1.6), (0.88, 2.2), (0.96, 3.0), (1.02, 4.4), (1.06, 7.0), (1.1, 16.2)]
-    fig.add('arm', 'cloth', laid(moved(lathe(sleeve, 64, ridge=pleat), turn=turn)), wear=0, angle=180)
+    fig.add('arm', 'cloth', at=WRIST * SIZE, shape=laid(moved(lathe(sleeve, 64, ridge=pleat), turn=turn)), wear=0, angle=180)
     splints = []
     for i in range(9):
         a = (i + 0.5) / 9 * TAU
@@ -310,15 +313,16 @@ def hand():
             r = 0.86 + 0.14 * v ** 0.8 + 0.04 * (1 - abs(u - 0.5) * 2)
             return np.sin(q) * r, y, np.cos(q) * r
         splints.append(laid(moved(sheet(at_, 3, 6), turn=turn)))
-    fig.add('arm', 'lacquer', splints, thick=0.045, bevel=0.014)
+    fig.add('arm', 'lacquer', splints, at=WRIST * SIZE, thick=0.045, bevel=0.014)
     for y, r in ((0.85, 0.95), (1.75, 1.0), (2.65, 1.05)):
-        fig.add('arm', 'gold', laid(moved(tube([(np.sin(a) * r, y, np.cos(a) * r) for a in np.arange(36) / 36 * TAU], 0.035, 6, closed=True, flat=0.7), turn=turn)))
-        fig.add('arm', 'gold', laid(moved(heap([bead((np.sin(a) * (r + 0.02), y, np.cos(a) * (r + 0.02)), 0.05, 5) for a in (np.arange(9) + 0.5) / 9 * TAU]), turn=turn)))
+        fig.add('arm', 'gold', at=WRIST * SIZE, shape=laid(moved(tube([(np.sin(a) * r, y, np.cos(a) * r) for a in np.arange(36) / 36 * TAU], 0.035, 6, closed=True, flat=0.7), turn=turn)))
+        fig.add('arm', 'gold', at=WRIST * SIZE, shape=laid(moved(heap([bead((np.sin(a) * (r + 0.02), y, np.cos(a) * (r + 0.02)), 0.05, 5) for a in (np.arange(9) + 0.5) / 9 * TAU]), turn=turn)))
     return fig
 
 
-def bent_to(v, curl):
-    """The glove in another pose, for hands that never move again. `curl` is three angles per finger, from flat."""
+def bent_to(v, curl, wrist=0.0):
+    """The glove in another pose, for hands that never move again. `curl` is three angles per finger, from flat, and
+    `wrist` turns the forearm on the hand."""
     p, w = v / SIZE, pull(v / SIZE)
     turn, at, n = [np.eye(3)], [np.zeros(3)], 1
     for i, d in enumerate(DIGITS):
@@ -329,8 +333,10 @@ def bent_to(v, curl):
                 turn.append(r @ about(d.side, (curl[i][j] - d.bends[j]) * k))
                 at.append(here - turn[-1] @ d.at[j])
             r, base, home = turn[-1], here, d.at[j]
+    turn.append(about(A([1.0, 0, 0]), wrist))
+    at.append(WRIST - turn[-1] @ WRIST)
     out = np.zeros_like(p)
-    for b in range(31):
+    for b in range(32):
         out += w[:, b:b + 1] * (p @ turn[b].T + at[b])
     return out * SIZE
 
@@ -338,14 +344,42 @@ def bent_to(v, curl):
 def resting(size, side):
     """A hand laid over the edge of a wall, palm down. Returns its skin, the dirt on it, and what to do with its armour."""
     v, f = skin()
-    curl = [np.radians(q) for q in ((34, 52, 24), (32, 54, 24), (34, 54, 24), (38, 56, 26), (4, 20, 26))]
-    place = lambda shape: moved(shape, (0, 0.02, 0.34), [('x', np.pi / 2)], (side * size, size, size))
-    shape = place((bent_to(v * SIZE, curl), f))
+    # The fingers lie flat on top and hook over the edge, and the forearm climbs back to the elbow.
+    curl = [np.radians(q) for q in ((6, 74, 34), (3, 78, 36), (6, 76, 36), (12, 74, 38), (-6, 26, 30))]
+    place = lambda shape: moved(shape, (0, 0.02, 0.34), [('x', np.pi / 2 - 0.1)], (side * size, size, size))
+    shape = place((bent_to(v * SIZE, curl, 0.3), f))
     dirt, tree = stain(v), KDTree(len(v))
     for i, q in enumerate(shape[0]):
         tree.insert(Vector(q), i)
     tree.balance()
     return shape, lambda co: dirt[[tree.find(Vector(q))[1] for q in co]], place
+
+
+def arm(s, radii, fold=0.05, step=0.07, out=0.5):
+    """The arm behind a resting hand, in that hand's own space: up to a raised elbow, then down to the shoulder.
+    Returns the clay and the line it follows, for whatever is strapped on."""
+    line = [A(q, float) for q in ((s * 0.02, 0.1, -0.46), (s * out * 0.55, 0.42, -0.86), (s * out, 0.74, -1.3), (s * out * 0.95, 0.5, -1.85), (s * 0.12, 0.06, -2.3))]
+    f = bent(line, radii)
+
+    def folds(p):
+        near = ease(0.75, 0.1, np.linalg.norm(p - line[2], axis=1))
+        way = (p - line[0]) @ unit(line[2] - line[0])
+        return fold * (0.7 * ripple(p, 0.42, 3.0 + s) + (0.5 + near) * np.sin(way * 15 + ripple(p, 0.7, s) * 2.2))
+    clay = melt(0.2, f, ball(line[2], radii[2] * 1.02))
+    return mould(creased(clay, folds), (min(0, s * out) - 1.1, -0.9, -3.1), (max(0, s * out) + 1.1, 1.75, -0.3), step), line
+
+
+def strapped(line, k0, k1, r0, r1, half, nu=6, nv=8):
+    """A curved plate along the outside of a forearm. `half` is half its angle."""
+    a, b = line[0], line[2]
+    way = unit(b - a)
+    up = unit(A([0, 1.0, 0]) - way * way[1])
+    side = np.cross(way, up)
+
+    def at(u, v):
+        q, r = (u - 0.5) * 2 * half, r0 + (r1 - r0) * v
+        return a + (b - a) * (k0 + (k1 - k0) * v) + (up * np.cos(q) + side * np.sin(q)) * (r + 0.03 * np.cos(q * 1.5))
+    return at
 
 
 def about(axis, angle):

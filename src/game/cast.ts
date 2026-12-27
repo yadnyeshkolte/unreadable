@@ -17,6 +17,7 @@ export interface Piece { group: string; material: Cloth | typeof BLANK; geometry
 const PAINTS = {
   lacquer: { skin: 'lacquer', tint: 0x1a1838, worn: 0x8a7a70, gloss: true, rough: 0.9, bump: 0.5 },
   iron: { skin: 'iron', tint: 0x3e3e5c, worn: 0x8c8aa0, metal: 0.45, bump: 0.8 },
+  mask: { skin: 'lacquer', tint: 0x46355e, worn: 0xd0b098, gloss: true, bump: 0.35, rough: 0.75 },
   gold: { skin: 'gold', tint: 0xfff2dc, metal: 0.72, bump: 0.5 },
   cord: { skin: 'thread', tint: 0x7a5cc8, bump: 0.8, through: 0.4 },
   cloth: { skin: 'cloth', tint: 0x3a3080, bump: 0.7, through: 0.5, scale: [2, 2] },
@@ -43,7 +44,7 @@ const PAINTS = {
   rope: { skin: 'thread', tint: 0xd8b888, bump: 1, scale: [2, 2] },
   amber: { skin: 'cloth', tint: 0xffa21f, bump: 0.35, through: 1, rough: 0.6, scale: [3, 3] },
   // The constable.
-  enamel: { skin: 'lacquer', tint: 0xf2e6cf, worn: 0xb09a80, gloss: true, bump: 0.35, rough: 0.8 },
+  enamel: { skin: 'lacquer', tint: 0xf2e6cf, worn: 0xb09a80, gloss: true, bump: 0.1, rough: 0.7, scale: [0.35, 0.35] },
   serge: { skin: 'cloth', tint: 0x2c4a9c, bump: 0.6, through: 0.2, rough: 1.1, scale: [2, 2] },
   kid: { skin: 'cloth', tint: 0xf2eee6, bump: 0.22, through: 0.4, rough: 1, scale: [3, 3] },
   thread: { skin: 'thread', tint: 0xb8b2aa, bump: 0.6 },
@@ -60,9 +61,9 @@ const PAINTS = {
   shard: { skin: 'ice', tint: 0x8fc0ff, bump: 0.5, through: 1.6, rough: 0.4, gloss: true, glow: 0.12 },
   basalt: { skin: 'rock', tint: 0x6a7090, worn: 0xdfeaf8, bump: 1, rough: 0.95, scale: [0.4, 0.4] },
   // The same three on something eight times as large.
-  glacier: { skin: 'ice', tint: 0x86b2ee, bump: 0.9, through: 1, rough: 0.6, gloss: true, scale: [0.05, 0.05] },
-  spire: { skin: 'ice', tint: 0x9cc6ff, bump: 0.5, through: 1.8, rough: 0.4, gloss: true, glow: 0.1, scale: [0.07, 0.07] },
-  crag: { skin: 'rock', tint: 0x5c6284, worn: 0xdfeaf8, bump: 1.2, rough: 0.95, scale: [0.06, 0.06] },
+  glacier: { skin: 'ice', tint: 0x86b2ee, bump: 0.6, through: 1, rough: 0.5, gloss: true, scale: [0.022, 0.022] },
+  spire: { skin: 'ice', tint: 0x9cc6ff, bump: 0.5, through: 1.8, rough: 0.4, gloss: true, glow: 0.1, scale: [0.025, 0.025] },
+  crag: { skin: 'rock', tint: 0x5c6284, worn: 0xdfeaf8, bump: 0.5, rough: 0.95, scale: [0.035, 0.035] },
   frost: { skin: 'thread', tint: 0xf4f8ff, bump: 0.5, through: 1.4, rough: 0.7, scale: [0.3, 0.1] },
   chain: { skin: 'iron', tint: 0x4a4c66, worn: 0xa8b0c8, metal: 0.6, bump: 0.8 },
 } satisfies Record<string, MatterOptions & { skin: keyof ReturnType<typeof getSkins> }>;
