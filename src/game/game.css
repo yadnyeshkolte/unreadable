@@ -360,6 +360,11 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .hint { font-size: 13px; padding-inline: 14px; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }
+/* The smallest phones on their side: a score in six figures and the clock share very little room. */
+@media (max-height: 560px) and (max-width: 700px) {
+  #points.long { font-size: 18px; }
+  #count { font-size: 26px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .logo .read svg, .start, #call.on, #end-best.new { animation: none; }
   #games button, #games .hunter { transition: none; }
