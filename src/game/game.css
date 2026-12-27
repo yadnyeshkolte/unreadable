@@ -83,8 +83,15 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #title nav button { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
 #title nav button:hover { background: var(--wall); }
 
+/* The way out, in the same corner while playing and after a run. */
+#leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: clamp(12px, 3vmin, 40px); left: clamp(12px, 3vmin, 40px); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
+#leave svg { width: 62%; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; fill: none; }
+#leave:hover, #leave:focus-visible { background: var(--paper); color: var(--ink); }
+body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-screen='sign'] #leave { display: grid; }
+
 /* Play */
 #hud { grid-template: auto 1fr / minmax(0, 1fr) clamp(270px, 29vw, 560px); padding: clamp(12px, 3vmin, 40px); }
+#hud .score { padding-left: calc(clamp(38px, 5.4vmin, 60px) + clamp(8px, 1.6vmin, 20px)); }
 #points { font-size: clamp(34px, 8.4vmin, 104px); font-stretch: 115%; padding-left: 0.06em; }
 /* A score in six figures gives way, so it never reaches the clock. */
 #points.long { font-size: clamp(28px, 7vmin, 88px); }
@@ -154,6 +161,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #end-best { font-size: clamp(18px, 4vmin, 48px); font-weight: 900; color: var(--paper); }
 #end-best.new { color: var(--ink); background: var(--coin); padding: 0.2em 0.6em; border-radius: 3px; transform: rotate(-1.5deg); animation: slap-in 0.35s 0.5s cubic-bezier(0.2, 1.7, 0.5, 1) backwards; }
 @keyframes slap-in { from { opacity: 0; transform: rotate(6deg) scale(1.8); } }
+#end-saved { font-size: clamp(15px, 2.6vmin, 30px); font-weight: 700; color: var(--paper); }
 #end-result { font-size: clamp(18px, 3.6vmin, 44px); font-weight: 900; padding: 0.35em 0.7em; }
 #end-result.win { --slip: var(--coin); background-color: var(--coin); }
 #end-result.loss { --slip: var(--pink); background-color: var(--pink); color: var(--paper); }
@@ -168,6 +176,12 @@ kbd:nth-child(3) { background: #ff7d3c; }
 .end-actions button:hover { filter: brightness(1.07); }
 .end-actions button:active { transform: translateY(3px); }
 .end-actions kbd { width: 1.4em; height: 1.4em; font-size: 0.85em; background: var(--paper); }
+#others { display: flex; flex-wrap: wrap; gap: 1.4vmin; margin-left: auto; }
+.end-actions #others button { --slip: var(--own); background-color: var(--own); position: relative; font-size: clamp(16px, 2.9vmin, 34px); padding: 0.65em 0.9em 0.65em 3.7em; }
+#others [data-level='castle'] { --own: var(--coin); }
+#others [data-level='heist'] { --own: #35b6d6; }
+#others [data-level='storm'] { --own: #b9a2ff; }
+#others img { position: absolute; left: 0.25em; bottom: 0.15em; height: 3.1em; width: 3.5em; object-fit: contain; object-position: 50% 100%; }
 #end-first { font-size: 0.62em; font-weight: 800; color: var(--paper); background: var(--marker); padding: 0.25em 0.6em; border-radius: 3px; }
 
 /* Sign */
@@ -181,6 +195,9 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #letters div.now { background: var(--coin); transform: translateY(-4%) rotate(-2deg); }
 #letters button { font-size: 0.26em; line-height: 1; padding: 0.55em 1.4em; }
 .sign-help { font-size: clamp(15px, 2.3vmin, 26px); font-weight: 700; color: var(--paper); }
+#sign-done { white-space: nowrap; }
+.sign-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 28px; }
+#sign-skip { color: var(--paper); font-weight: 700; font-size: clamp(15px, 2.2vmin, 24px); padding: 0.6em 0.8em; text-decoration: underline; text-underline-offset: 0.25em; }
 #sign-done, .report-actions button { background: var(--coin); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); font-weight: 900; font-size: clamp(17px, 2.7vmin, 30px); padding: 0.55em 1.1em; }
 #sign-done:hover, .report-actions button:hover { background: var(--paper); }
 #sign-done:active, .report-actions button:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
@@ -256,6 +273,9 @@ kbd:nth-child(3) { background: #ff7d3c; }
   #end-points.long { font-size: min(18vmin, 10.6vw); }
   .end-actions { grid-area: 3 / 1; }
   .end-actions button { flex: 1 1 auto; justify-content: center; }
+  #others { width: 100%; margin: 0; flex-wrap: nowrap; }
+  .end-actions #others button { font-size: clamp(13px, 3.7vw, 30px); padding-left: 3.3em; line-height: 1.1; }
+  #others img { width: 3.1em; }
   #title nav { grid-row: 6; justify-content: center; margin-top: 0; }
   #hud { grid-template: auto auto 1fr / minmax(0, 1fr); gap: 8px; }
   .report-actions { width: 100%; gap: 10px 12px; }
@@ -283,7 +303,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
   #end { gap: 8px; padding-block: 10px; }
   .end-score { gap: 5px; }
   #end-facts { font-size: 13px; padding: 0.6em 1em; }
-  .end-actions button { font-size: 16px; }
+  .end-actions button, .end-actions #others button { font-size: 14px; }
   #end-habit { font-size: 13px; }
   .logo { font-size: min(9vw, 15vh); }
   #title .today, #games .game-stakes, .choose-help { display: none; }

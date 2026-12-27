@@ -37,6 +37,7 @@
           <ol class="board num" id="title-board"></ol>
         </div>
         <nav>
+          <button id="who" type="button" hidden></button>
           <button id="open-crowd" type="button">Open crowd screen</button>
           <button id="sound" type="button">Sound is on</button>
           <button id="open-staff" type="button">Booth settings</button>
@@ -70,11 +71,13 @@
           <p id="end-result" class="slab" hidden></p>
           <p class="wide num inked" id="end-points"></p>
           <p id="end-best"></p>
+          <p id="end-saved" hidden></p>
           <dl id="end-facts" class="slab"></dl>
         </div>
         <div class="end-actions">
           <button id="end-again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Go again</button>
-          <button id="end-sign" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Sign the board <span id="end-first" hidden>you are first today</span></button>
+          <button id="end-sign" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> <span id="end-sign-text">Sign the board</span> <span id="end-first" hidden>you are first today</span></button>
+          <div id="others" role="group" aria-label="Play another game"></div>
         </div>
       </section>
 
@@ -83,7 +86,7 @@
         <h2 id="sign-place"></h2>
         <div id="letters" role="group" aria-label="Your three letters"></div>
         <p class="sign-help"><span class="for-keys">Up and down change the letter. Right moves on.</span><span class="for-touch">Tap the arrows to change a letter.</span></p>
-        <button id="sign-done" type="button">Sign the board</button>
+        <div class="sign-actions"><button id="sign-done" type="button">Sign the board</button><button id="sign-skip" type="button">Don't save it</button></div>
       </section>
 
       <section id="report">
@@ -92,10 +95,12 @@
         <div class="report-actions">
           <button id="again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Play again</button>
           <a id="challenge-return" class="report-link" hidden>Send your report back</a>
+          <button id="other" type="button"><kbd class="for-keys"><i class="arrow right"></i></kbd> Other games</button>
           <button id="next" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Next player</button>
           <p id="reset-in" class="num"></p>
         </div>
       </section>
+      <button id="leave" type="button" aria-label="Leave" title="Leave (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
     </main>
 
     <dialog id="staff">

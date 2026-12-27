@@ -68,6 +68,16 @@ let screen: Screen = 'title';
 let since = 0;
 let play: Play | null = null;
 let finished: Run | null = null;
+/** The run on show, once it is on the board. */
+interface Saved { run: Run; name: string; code: string; place: number }
+let saved: Saved | null = null;
+/** Three letters, once somebody has signed. They last until the next player, or until this tab closes. */
+const NAME_KEY = `unreadable.name.${space}`;
+let player = sessionGet();
+/** The game somebody asked for while their score still needs a name. */
+let bound: Level | null = null;
+/** A title that nobody touches for this long belongs to the next player. */
+const AWAY_SECONDS = 90;
 let letters = [0, 0, 0];
 let spot = 0;
 let overFor = -1;
@@ -88,6 +98,19 @@ function localGet(key: string): string | null {
 }
 function localSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* the setting lasts until the page closes */ }
+}
+
+function sessionGet(): string | null {
+  try { const name = sessionStorage.getItem(NAME_KEY); return name && /^[A-Z]{3}$/.test(name) ? name : null; } catch { return null; }
+}
+function remember(name: string | null): void {
+  player = name;
+  try { if (name) sessionStorage.setItem(NAME_KEY, name); else sessionStorage.removeItem(NAME_KEY); } catch { /* it lasts until the page closes */ }
+  drawPlayer();
+}
+function drawPlayer(): void {
+  $('who').hidden = !player;
+  $('who').textContent = player ? `Playing as ${player}. Not you?` : '';
 }
 
 /** The giant steps up on the title and at the end of a run, and wide screens move it over to leave the left side to the words. */
@@ -255,7 +278,7 @@ const live: PlayEvents = {
     sound.finish();
   },
   abandoned() {
-    toTitle();
+    nextPlayer();
   },
 };
 const silent: PlayEvents = { open() {}, hand() {}, settle() {}, impact() {}, done: demo, abandoned: demo };
@@ -278,7 +301,8 @@ const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')]
 /** The three games side by side: how hard, what a grab costs, and the score to beat today. */
 /** The three hunters, photographed for the crowd screen. Here each one leans over its own sign. */
 const HUNTERS = import.meta.glob<string>('../crowd/pictures/*/giant-eye.webp', { eager: true, query: '?url', import: 'default' });
-for (const l of LEVEL_IDS) document.querySelector<HTMLImageElement>(`#games [data-level='${l}'] .hunter`)!.src = HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!;
+const hunterOf = (l: Level) => HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!;
+for (const l of LEVEL_IDS) document.querySelector<HTMLImageElement>(`#games [data-level='${l}'] .hunter`)!.src = hunterOf(l);
 
 function drawGames(): void {
   const today = dayOf(Date.now());
@@ -334,29 +358,59 @@ async function dressStage(): Promise<void> {
   }
 }
 
-function toTitle(): void {
+/** The title, with the same player and the same game still chosen. Nothing of an unfinished run is kept. */
+function goHome(): void {
   wipe();
   sound.stop();
-  finished = null;
+  finished = saved = bound = null;
   overFor = -1;
   runChallenge = null;
-  // The next player starts from the easy one again. The soak check goes round all three.
-  level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   refreshChallenge();
+  drawPlayer();
   void dressStage();
   demo();
   show('title');
   tell({ type: 'idle' });
 }
 
+/** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
+function nextPlayer(): void {
+  remember(null);
+  level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
+  goHome();
+}
+
+const nextGame = (l: Level) => LEVEL_IDS[(LEVEL_IDS.indexOf(l) + 1) % LEVEL_IDS.length]!;
+
+/** Chooses another game for the same player. A challenge is about one game, so it ends here. */
+function choose(next: Level): void {
+  if (challenge) history.replaceState(null, '', location.pathname + location.search);
+  level = next;
+  goHome();
+}
+
+/** From one game straight into another. A score without a name asks for one first, or it would be lost. */
+async function playOther(next: Level): Promise<void> {
+  if (finished?.points && !saved && !player) { toSign(finished, next); return; }
+  choose(next);
+  await dressStage();
+  if (screen === 'title' && level === next && !staff.open && !('loading' in document.body.dataset)) startRun();
+}
+
+/** One step back, from wherever this is. */
+function goBack(): void {
+  if (screen === 'sign') { bound = null; show('end'); }
+  else if (screen !== 'title') goHome();
+}
+
 function startRun(): void {
   refreshChallenge();
   // The address can bring a challenge for a game that is not on the stage yet.
-  if (!stage.shows(level)) { toTitle(); return; }
+  if (!stage.shows(level)) { goHome(); return; }
   runChallenge = challenge;
   wipe();
   newId = undefined;
-  finished = null;
+  finished = saved = bound = null;
   overFor = -1;
   challengePassed = false;
   $('challenge-status').classList.remove('pop', 'won');
@@ -392,7 +446,9 @@ function toEnd(run: Run): void {
   const s = summarise(run.rounds);
   const key = `unreadable.best2.${shelfOf(space, level)}`, best = Number(localGet(key)) || 0, gap = run.points - best;
   if (gap > 0) localSet(key, String(run.points));
-  const place = boards[level].placeFor(run.points, dayOf(Date.now()));
+  // Somebody who has signed once does not have to do it again.
+  saved = player && run.points ? save(run, player) : null;
+  const place = saved?.place ?? boards[level].placeFor(run.points, dayOf(Date.now()));
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const won = $('end-result');
   won.hidden = !result;
@@ -412,11 +468,22 @@ function toEnd(run: Run): void {
   $('end-habit').textContent = run.lost ? `Got you at wall ${run.rounds.length}: ${lastReason}.`
     : LEVELS[level].oneCatch ? 'You got past me every time. Nobody does that.'
     : s.habits[0] ? `I know you now. ${s.habits[0].text}.` : 'I could not find one clear habit in you.';
-  $('end-first').hidden = place !== 1 || run.points === 0;
+  $('end-saved').hidden = !saved;
+  $('end-saved').textContent = saved ? `Saved as ${saved.name}, ${ordinal(place)} today` : '';
+  $('end-sign-text').textContent = saved ? 'See my report' : 'Sign the board';
+  $('end-first').hidden = !!saved || place !== 1 || run.points === 0;
+  drawOthers();
   $('end-points').classList.toggle('long', run.points >= 100_000);
   countUp(run.points);
   show('end');
   tell({ type: 'finish', points: run.points, verdict: s.verdict, read: s.read, caught: s.caught + s.frozen, choices: s.choices, habit: s.habits[0]?.text ?? null });
+  if (saved) tell({ type: 'board' });
+}
+
+/** The two games that were not just played, the next one up first. */
+function drawOthers(): void {
+  const first = nextGame(level);
+  $('others').innerHTML = [first, nextGame(first)].map((l, i) => `<button type="button" data-level="${l}"><img alt="" draggable="false" src="${hunterOf(l)}" />${i ? '' : '<kbd class="for-keys"><i class="arrow right"></i></kbd>'}<span>Play ${THEMES[l].name}</span></button>`).join('');
 }
 
 /** The score climbs to its number in half a second. */
@@ -431,13 +498,15 @@ function countUp(points: number): void {
   next(from);
 }
 
-function toSign(run: Run): void {
+function toSign(run: Run, then: Level | null = null): void {
   wipe();
+  bound = then;
   letters = [0, 0, 0];
   spot = 0;
   $('sign-points').textContent = fmt(run.points);
   $('sign-points').classList.toggle('long', run.points >= 100_000);
   $('sign-place').textContent = `${ordinal(boards[level].placeFor(run.points, dayOf(Date.now())))} today in ${THEMES[level].name}. Leave your letters.`;
+  $('sign-done').textContent = then ? `Sign and play ${THEMES[then].name}` : 'Sign the board';
   drawLetters();
   show('sign');
 }
@@ -459,11 +528,27 @@ function turn(i: number, by: number): void {
 function sign(): void {
   const run = finished;
   if (!run || screen !== 'sign') return;
-  finished = null;
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
-  const at = Date.now();
-  const s = summarise(run.rounds);
+  remember(name);
+  saved = save(run, name);
+  sound.signed();
+  tell({ type: 'board' });
+  if (bound) void playOther(bound);
+  else toReport(saved);
+}
+
+/** Puts a run on today's board of its game. */
+function save(run: Run, name: string): Saved {
+  const at = Date.now(), s = summarise(run.rounds);
   const code = encodeCard({ level, name, day: dayOf(at), rounds: run.rounds });
+  const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
+  const place = boards[level].add(entry);
+  newId = entry.id;
+  return { run, name, code, place };
+}
+
+function toReport({ run, name, code, place }: Saved): void {
+  finished = null;
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const verdict = $('challenge-verdict');
   verdict.hidden = !result;
@@ -474,9 +559,6 @@ function sign(): void {
   returnLink.hidden = !offer;
   returnLink.textContent = runChallenge ? 'Send your report back' : 'Open my report';
   returnLink.href = offer ? reportLink(code) : '';
-  const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
-  const place = boards[level].add(entry);
-  newId = entry.id;
   $('report-body').innerHTML = reportHtml({
     name,
     level,
@@ -486,14 +568,19 @@ function sign(): void {
     side: `${qrSvg(reportLink(code))}<p>Scan to keep this report on your phone.</p>`,
   });
   $('report').scrollTop = 0;
-  sound.signed();
   show('report');
-  tell({ type: 'board' });
+}
+
+/** What the left button at the end does: sign, or look at the report of a run that is signed already. */
+function onward(): void {
+  if (saved) toReport(saved);
+  else if (finished) toSign(finished);
 }
 
 function press(p: Press, at: number, tapped: boolean): void {
   if (staff.open || stage.blind) return;
   sound.wake();
+  if (p === 'back') { if (screen === 'play' || graceOver()) goBack(); return; }
   if (screen === 'play') {
     // The game moves once a frame, so a press is timed from the frame before it.
     if (p !== 'down') play?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2, Math.min(0.05, Math.max(0, (at - before) / 1000)));
@@ -506,7 +593,8 @@ function press(p: Press, at: number, tapped: boolean): void {
   }
   else if (screen === 'end') {
     if (p === 'up') startRun();
-    else if (p === 'left' && finished) toSign(finished);
+    else if (p === 'left') onward();
+    else if (p === 'right') void playOther(nextGame(level));
   }
   else if (screen === 'sign') {
     if (p === 'up') turn(spot, 1);
@@ -515,7 +603,8 @@ function press(p: Press, at: number, tapped: boolean): void {
     else if (spot === 2) sign();
     else { spot++; drawLetters(); }
   } else if (p === 'up') startRun();
-  else if (p !== 'down') toTitle();
+  else if (p === 'left') nextPlayer();
+  else if (p === 'right') choose(nextGame(level));
 }
 
 for (const card of cards) card.addEventListener('click', () => {
@@ -552,9 +641,23 @@ $('letters').addEventListener('click', (e) => {
 });
 $('sign-done').addEventListener('click', sign);
 $('end-again').addEventListener('click', () => graceOver() && startRun());
-$('end-sign').addEventListener('click', () => { if (graceOver() && finished) toSign(finished); });
+$('end-sign').addEventListener('click', () => graceOver() && onward());
+$('others').addEventListener('click', (e) => {
+  const to = (e.target as Element).closest<HTMLElement>('[data-level]')?.dataset.level as Level | undefined;
+  if (to && screen === 'end' && graceOver()) void playOther(to);
+});
+$('sign-skip').addEventListener('click', () => {
+  if (screen !== 'sign' || since < GRACE) return;
+  const to = bound;
+  finished = null;
+  if (to) void playOther(to);
+  else goHome();
+});
+$('leave').addEventListener('click', () => { if (screen === 'play' || graceOver()) goBack(); });
+$('other').addEventListener('click', () => since >= GRACE && choose(nextGame(level)));
+$('who').addEventListener('click', () => remember(null));
 $('again').addEventListener('click', () => since >= GRACE && startRun());
-$('next').addEventListener('click', () => since >= GRACE && toTitle());
+$('next').addEventListener('click', () => since >= GRACE && nextPlayer());
 
 const openCrowd = () => window.open(`/crowd.html${soak ? '?soak' : ''}`, 'unreadable-crowd', 'popup,width=1280,height=720');
 $('open-crowd').addEventListener('click', openCrowd);
@@ -605,7 +708,7 @@ staff.addEventListener('click', async (e) => {
         newId = undefined;
         tell({ type: 'board' });
         staff.close();
-        toTitle();
+        nextPlayer();
       }
       break;
     case 'close': staff.close();
@@ -660,7 +763,8 @@ function step(dt: number): void {
   }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
-  if (screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) toSign(finished);
+  if (screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
+  if (screen === 'title' && player && !soak && since > AWAY_SECONDS) nextPlayer();
   if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();
   if (screen === 'report') {
     if (runChallenge) $('reset-in').textContent = '';
@@ -668,7 +772,7 @@ function step(dt: number): void {
       const left = (soak ? 1 : REPORT_SECONDS) - since;
       if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;
       else $('reset-in').textContent = '';
-      if (left <= 0) toTitle();
+      if (left <= 0) nextPlayer();
     }
   }
   if (soak && screen === 'title' && since > 1 && graceOver()) startRun();
@@ -708,7 +812,8 @@ if (new URLSearchParams(location.search).has('stats')) {
   out.id = 'stats';
   setInterval(() => { out.textContent = stage.quality; }, 500);
 }
-toTitle();
+// A page that is loaded again still knows who was playing.
+goHome();
 requestAnimationFrame(frame);
 goOffline();
 Object.assign(window, { unreadable: {
