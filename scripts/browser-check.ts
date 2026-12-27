@@ -944,10 +944,14 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'score, clock and bubble stay clear of each other and the gates'(b, url) {
-    const sizes = [[390, 844], [640, 360], [740, 360], [1366, 768], [1920, 1080]] as const;
-    await Promise.all(sizes.map(async ([width, height]) => {
+    const sizes = [[390, 844, 'castle'], [375, 548, 'castle'], [640, 360, 'castle'], [740, 360, 'heist'], [1366, 768, 'heist'], [1920, 1080, 'castle']] as const;
+    await Promise.all(sizes.map(async ([width, height, level]) => {
       const page = await open(await b.newContext({ viewport: { width, height } }), url);
       await settle(page);
+      if (level !== 'castle') {
+        await page.click(`#games [data-level="${level}"]`);
+        await until(page, `world === "${level}" && unreadable.ready`);
+      }
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
       // The longest score, in the smaller letters the game gives to six figures. Measure the letters, not the empty box around them.
@@ -1017,7 +1021,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         assert.ok(covered <= (ms <= 450 ? 0 : 0.2), `the hand covers ${Math.round(covered * 100)}% of the green gate after ${ms} ms at ${width}x${height}: ${JSON.stringify({ hand, green, way })}`);
       }
     }));
-    return sizes.map(([width, height]) => `${width}x${height}`).join(', ');
+    return sizes.map(([width, height, level]) => `${level} ${width}x${height}`).join(', ');
   },
 
   async 'the verdict on the report is never covered by the points card'(b, url) {

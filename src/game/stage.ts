@@ -408,6 +408,7 @@ export class Stage {
     this.missAt = index;
     this.missGate = guess;
     this.show(guess, index, 0);
+    this.moveHand(0, 0);
     if (!set) return;
     // A coin at the guarded gate must not hide the hand.
     if (set.coin.position.x === LANES[guess]) set.coin.visible = set.bigCoin.visible = false;
@@ -448,6 +449,8 @@ export class Stage {
     this.kick = 0.9;
     this.giant.pounce();
     this.reach(0, 0, way === null);
+    // At its place before anybody can see it, not one picture later.
+    this.moveHand(0, 0);
     if (!set) return;
     set.coin.visible = set.bigCoin.visible = false;
     this.tear(set, gate, 18, 12);
@@ -612,7 +615,9 @@ export class Stage {
   /** The box around the open hand, without its sleeve, in CSS pixels. */
   get handOnScreen(): { x: number; y: number; width: number; height: number } | null {
     if (!this.hand.root.visible) return null;
-    this.hand.root.updateWorldMatrix(true, true);
+    this.hand.root.updateWorldMatrix(true, false);
+    // Not `updateWorldMatrix` for the children: only this one also tells a glove where its bones have gone.
+    this.hand.root.updateMatrixWorld(true);
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
     // Point by point: a plain box around a tilted hand is a good deal bigger than the hand.
     this.hand.fist.traverseVisible((part) => {
@@ -690,7 +695,9 @@ export class Stage {
   private frame(): void {
     const s = this.slide * this.width;
     // On a tall phone the words are at the top, so everything moves down: past the logo, or until the horns show under the bubble.
-    const down = this.camera.aspect < 0.8 ? (0.085 + this.hero * 0.045) * this.height : this.camera.aspect < 1 ? this.hero * this.height * 0.13 : 0;
+    // The bubble keeps its size on a short phone, so there the giant has to stand lower to look out from under it.
+    const short = Math.max(0, 760 - this.height) * 0.27 * (1 - this.hero);
+    const down = this.camera.aspect < 0.8 ? (0.085 + this.hero * 0.045) * this.height + short : this.camera.aspect < 1 ? this.hero * this.height * 0.13 : 0;
     if (Math.abs(s) > 0.5 || down > 0.5) this.camera.setViewOffset(this.width, this.height, -s, -down, this.width, this.height);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();

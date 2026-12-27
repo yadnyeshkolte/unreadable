@@ -356,12 +356,21 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .start { font-size: 17px; }
   #title nav { margin-top: 5px; gap: 4px 8px; font-size: 11px; }
   #title nav button { padding: 0.25em 0.7em; }
-  #hud { grid-template-columns: minmax(0, 1fr) clamp(226px, 29vw, 560px); }
   .hint { font-size: 13px; padding-inline: 14px; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }
+@media (max-height: 700px) and (orientation: portrait) {
+  #hud { gap: 4px; }
+  .hint { padding-block: 6px; font-size: 13px; }
+  .hint-line b { font-size: 1.25em; }
+  .sure { margin-top: 0.3em; }
+  #multiplier { margin-top: 0; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #hud { grid-template-columns: minmax(0, 1fr) clamp(226px, 29vw, 560px); }
+}
 /* The smallest phones on their side: a score in six figures and the clock share very little room. */
-@media (max-height: 560px) and (max-width: 700px) {
+@media (max-height: 560px) and (max-width: 700px) and (orientation: landscape) {
   #points.long { font-size: 18px; }
   #count { font-size: 26px; }
 }

@@ -20,6 +20,8 @@ Each game has its own world, music, hunter and leaderboard, so scores are never 
 |---|---|---|
 | ![A hand bursts through the left gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
 
+The scores in the pictures come from simulated players.
+
 ## What a coach does to an opponent, done to a fan
 
 Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** Other teams used those same spots in about half of their rounds, so this is not only the map. ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))

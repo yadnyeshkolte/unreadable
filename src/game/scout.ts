@@ -398,6 +398,7 @@ export class Giant {
   }
 
   calmDown(): void {
+    this.holding = false;
     this.wanted = 0;
     this.next = 'eye';
     this.moodFor = 0;
