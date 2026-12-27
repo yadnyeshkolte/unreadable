@@ -93,9 +93,33 @@ export interface MatterOptions {
   through?: number;
   /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
   air?: number;
-  /** Many at once, that jump: their colours by number (the fourth vertex colour) and how hard they cheer. */
-  crowd?: { colours: readonly THREE.Color[]; hop: { value: number } };
+  /** Many people at once: their colours by number (the fourth vertex colour), how excited they are, and whether this is a photograph for later. */
+  crowd?: { colours: readonly THREE.Color[]; hop: { value: number }; asPhoto: { value: number } };
 }
+
+/**
+ * How somebody in the audience moves. The third vertex colour says how much of an arm a corner is, and which:
+ * 0.5 is the body, 1 the right hand, 0 the left one.
+ */
+const CROWD = /* glsl */ `
+  attribute vec4 aWho, aArms, aJoint; uniform float uHop, uTime; varying vec3 vWho;
+  vec3 turned(vec3 p, vec3 by) { float a = length(by); if (a < 0.0001) return p; vec3 n = by / a; return p * cos(a) + cross(n, p) * sin(a) + n * dot(n, p) * (1.0 - cos(a)); }
+  void act(inout vec3 p, inout vec3 n) {
+    float t = uTime * aWho.w + aWho.y, heat = uHop * aWho.z, wave = 0.5 + 0.5 * sin(t), arm = (color.b - 0.502) * 2.0, slow = uTime * 0.4 + aWho.y * 3.0;
+    if (abs(arm) > 0.02) {
+      float side = sign(arm);
+      vec3 joint = vec3(side * aJoint.x, aJoint.yz), by = (vec3(aArms.x, aArms.yz * side) * wave * (0.35 + 0.65 * heat) - vec3(aArms.w * smoothstep(0.35, 1.0, uHop) * aWho.z, 0.0, 0.0)) * abs(arm);
+      p = joint + turned(p - joint, by); n = turned(n, by);
+    } else if (length(p.xz - vec2(0.0, aJoint.z)) < 0.6) {
+      // Heads turn, each in its own time.
+      vec3 by = vec3(0.07 * sin(slow * 1.7), 0.34 * sin(slow) * sin(slow * 0.37), 0.05 * sin(slow * 1.3)) * smoothstep(aJoint.y + 0.08, aJoint.y + 0.3, p.y), neck = vec3(0.0, aJoint.y + 0.15, aJoint.z);
+      p = neck + turned(p - neck, by); n = turned(n, by);
+    }
+    // They sway from the hips, lean in, and rise a little off their heels.
+    float above = max(0.0, p.y - aJoint.w);
+    p.x += above * 0.035 * sin(slow * 1.9); p.z += above * (0.025 * sin(slow * 1.4) + 0.1 * heat);
+    p.y += smoothstep(0.12, 0.5, p.y) * heat * 0.16 * abs(sin(t * 0.5));
+  }`;
 
 /** Leaf shadows, drawn once and moved by the wind. */
 let leafShade: THREE.DataTexture | undefined;
@@ -117,7 +141,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
     uScale: { value: new THREE.Vector4(...(o.scale ?? [1, 1]), ...(o.slide ?? [0, 0])) },
     uGrain: { value: new THREE.Vector3(o.bump ?? 1, o.rough ?? 1, o.metal ?? 0) },
     ...(o.dapple ? { uLeaves: { value: leaves() } } : {}),
-    ...(o.crowd ? { uInks: { value: o.crowd.colours }, uHop: o.crowd.hop } : {}),
+    ...(o.crowd ? { uInks: { value: o.crowd.colours }, uHop: o.crowd.hop, uPhoto: o.crowd.asPhoto } : {}),
     ...(o.stain === undefined ? {} : { uStain: { value: new THREE.Color(o.stain) } }),
     ...(o.alive ? { uWorn: { value: new THREE.Color(o.worn ?? 0) }, uAlive: { value: new THREE.Vector3(o.worn === undefined ? 0 : 1, o.through ?? 0, o.air ?? 1) } } : {}),
   };
@@ -127,16 +151,12 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
     Object.assign(s.uniforms, air, own);
     s.vertexShader = s.vertexShader
       .replace('void main() {', `uniform vec4 uScale; uniform float uAlong; varying vec2 vSkin; varying vec3 vAt;
-        ${o.crowd ? 'attribute vec2 aWho; uniform float uHop, uTime; varying vec2 vWho;' : ''}
+        ${o.crowd ? CROWD : ''}
         void main() {`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        ${o.crowd ? 'vec3 acted = position; act(acted, objectNormal); vWho = vec3(color.a * 255.0, aWho.xy);' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        ${o.crowd ? `
-        // Bend, jump, and throw the arms up.
-        float beat = sin(uTime * (3.0 + uHop * 5.0) + aWho.y), jump = abs(beat);
-        transformed.y *= 0.96 + jump * 0.08;
-        transformed.x += beat * 0.05 * (transformed.y + 0.9);
-        transformed.y += jump * (0.05 + uHop * 0.6) + color.b * (jump - 0.5) * (0.1 + uHop * 0.3);
-        vWho = vec2(color.a * 255.0, aWho.x);` : ''}`)
+        ${o.crowd ? 'transformed = acted;' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -150,7 +170,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         ${o.dapple ? 'uniform sampler2D uLeaves;' : ''}
         ${o.alive ? 'uniform vec3 uWorn, uAlive;' : ''}
         ${o.stain === undefined ? '' : 'uniform vec3 uStain;'}
-        ${o.crowd ? 'uniform vec3 uInks[11]; varying vec2 vWho;' : ''}
+        ${o.crowd ? `uniform vec3 uInks[${o.crowd.colours.length}]; uniform float uPhoto; varying vec3 vWho;` : ''}
         void main() {`)
       // Vertex colours carry baked openness, not colour.
       .replace('#include <color_fragment>', '')
@@ -176,8 +196,8 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         vec3 body = skin.rgb * uTint;
         ${o.stain === undefined ? '' : 'float sewn = smoothstep(0.6, 0.64, vColor.b); body = mix(body * (1.0 - min(vColor.b, 0.5) * vec3(0.7, 0.85, 0.95)), uStain * (0.5 + skin.g), sewn);'}
         ${o.crowd ? `
-        // Robes come in four colours. Under the roof there is no sun, only paper windows behind and lanterns in front.
-        int ink = int(vWho.x + 0.5); body *= uInks[ink == 0 && vWho.y > 0.5 ? int(vWho.y + 7.5) : ink]; shade = 0.0;` : ''}
+        // Robes come in many colours, and no two of one colour are quite alike. Under the roof there is no sun, only paper windows behind and lanterns in front.
+        int ink = int(vWho.x + 0.5); body *= uInks[ink == 0 && vWho.y > 0.5 ? int(vWho.y + 8.5) : ink] * (0.84 + 0.32 * fract(vWho.z * 3.7)); shade = 0.0;` : ''}
         ${o.alive ? `
         // Edges lose their paint first, and unevenly.
         float bare = uAlive.x * smoothstep(0.3, 0.75, vColor.g * (0.4 + skin.g * 0.9)) * 0.8;
@@ -196,7 +216,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         // Sun through thin cloth, and the hot edge.
         light += body * uAlive.y * uSunColor * max(-dot(normal, sunV) * 0.6 + 0.4, 0.0) * 0.16;
         light += (body * 0.65 + 0.06) * uSunColor * rim * rim * rim * smoothstep(-0.35, 0.5, dot(normal, sunV)) * 0.55 * open;` : ''}
-        ${o.crowd ? 'light += vec3(1.0, 0.5, 0.18) * (body + 0.05) * (0.5 + uLamp) * (rim * rim * 2.2 + 0.25 * open); if (ink == 5) light = vec3(1.5, 0.62, 0.14) * (0.7 + 0.6 * nv0);' : ''}
+        ${o.crowd ? 'light += vec3(1.0, 0.5, 0.18) * (body + 0.05) * (0.5 + uLamp) * (rim * rim * 1.5 + 0.2 * open); if (ink == 5) light = vec3(1.5, 0.62, 0.14) * (0.7 + 0.6 * nv0);' : ''}
         ${o.far ? '' : `
         if (uDetail > 0.5) {
         vec3 toEye = normalize(vViewPosition), h = normalize(sunV + toEye), f0 = mix(vec3(0.04), body, uGrain.z);
@@ -216,6 +236,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         }` : ''}
         ${o.far ? '' : '}'}
         outgoingLight = film(${o.alive ? 'mix(light, veil(light, vAt), uAlive.z)' : 'veil(light, vAt)'});
+        ${o.crowd ? 'if (uPhoto > 0.5) outgoingLight = sqrt(light * 0.25);' : ''}
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}`;

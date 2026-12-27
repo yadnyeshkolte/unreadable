@@ -146,7 +146,7 @@ export class Stage {
   /** Seconds of black and white left. One drawn frame of pure contrast is what sells a hit. */
   impact = 0;
 
-  private renderer: THREE.WebGLRenderer;
+  private readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(50, 1, 0.3, 760);
   private world = new World();
@@ -237,6 +237,7 @@ export class Stage {
     this.scene.fog.color = press.uHaze.value;
     this.giant.root.position.set(0, 0, END - 7);
     this.runner.root.scale.setScalar(0.88);
+    canvas.addEventListener('webglcontextrestored', () => this.world.restore());
     this.scene.add(this.world.root, this.runner.root, this.runner.tails, this.giant.root, this.hand.root);
     this.hand.root.visible = false;
 
@@ -385,6 +386,7 @@ export class Stage {
     }
     // One real picture sends every shape and paper to the graphics card. The first frame draws over it.
     this.aimCamera(0, 0, 0);
+    this.world.prepare(this.renderer);
     this.renderer.render(this.scene, this.camera);
     extras(false);
     this.strokes.clear(true);
@@ -489,6 +491,7 @@ export class Stage {
     this.shake = 0.55 + big * 0.45;
     this.kick = 1 + big * 0.7;
     this.giant.react('escaped', true);
+    this.world.cheer();
     this.palmFrom.copy(this.palm);
     this.hand.to('wide', 0.05);
     this.snatch = this.distance + 0.7;
@@ -737,6 +740,7 @@ export class Stage {
     this.kickUp(slowed);
     this.strokes.update(real, this.lane - was, this.calm);
     this.aimCamera(real, slowed, lean);
+    this.world.prepare(this.renderer);
     this.renderer.render(this.scene, this.camera);
   }
 

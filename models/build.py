@@ -8,7 +8,7 @@ from multiprocessing import get_context
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 # The slowest first, so that nobody waits for them at the end.
-MAKE = {'ninja': ('ninja', 'runner'), 'body': ('samurai', 'body'), 'hand': ('hand', 'hand'), 'head': ('samurai', 'head'), **{f'guard{k}': ('guards', 'guard', k) for k in range(4)}}
+MAKE = {'ninja': ('ninja', 'runner'), 'body': ('samurai', 'body'), 'hand': ('hand', 'hand'), 'head': ('samurai', 'head'), **{f'guest{k}': ('people', 'person', k) for k in range(6)}}
 
 
 def make(name):

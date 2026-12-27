@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIR, air, HOURS, setHour } from './air.ts';
-import { paintOf, piecesOf } from './cast.ts';
+import { Audience } from './audience.ts';
 import { canvasTexture, NOISE, press } from './ink.ts';
 import { buildLand } from './land.ts';
 import { buildLeaves, crown, type Leaf } from './leaves.ts';
@@ -13,11 +13,6 @@ export const END = -76;
 const LONG = 104;
 const FRONT = 24;
 const MIDDLE = FRONT - LONG / 2;
-const SEAT = 1.95;
-/** How many places along each row have a guard with a real body. A multiple of eight, like the pattern. */
-const NEAR = 16;
-/** Robe, vest, skin, linen, straw, lantern light, steel, hair, then three more robes. The order is the one in `models/guards.py`. */
-const INKS = [0x3b3a80, 0x1d1938, 0xd89a78, 0xe6dccb, 0xc89a58, 0xffc24a, 0x8a90a8, 0x17131f, 0x6a3560, 0x2c5a86, 0x5a4a88].map((c) => new THREE.Color(c));
 const MOTES = 150;
 /** Galleries, lanterns and trees repeat after this many units, so sliding back by that much is invisible. */
 const BAY = 4.5;
@@ -27,48 +22,6 @@ const GROVE = 27;
  * a sun this low would put the whole walkway in the shadow of the next wall.
  */
 const LIGHT = new THREE.Vector3(-0.46, 0.56, -0.66).normalize();
-
-/** Eight castle guards as they look from far away. */
-function drawGuards(g: CanvasRenderingContext2D): void {
-  g.lineJoin = g.lineCap = 'round';
-  for (let i = 0; i < 8; i++) {
-    g.save();
-    g.beginPath(); g.rect((i % 4) * 256 + 2, Math.floor(i / 4) * 256 + 2, 252, 252); g.clip();
-    g.translate((i % 4) * 256 + 128, Math.floor(i / 4) * 256);
-    const dark = '#2a2140', cloth = ['#5a4a86', '#8a4560', '#3f6484', '#6a5288'][i % 4]!, skin = '#c98a6c', straw = '#c79a5c';
-    const arm = (pts: number[][]) => { g.lineWidth = 28; g.strokeStyle = cloth; g.beginPath(); for (const [x, y] of pts) g.lineTo(x!, y!); g.stroke(); const [x, y] = pts.at(-1)!; g.fillStyle = skin; g.beginPath(); g.arc(x!, y!, 12, 0, 7); g.fill(); };
-    // Wide sleeves and shoulders, narrow belt.
-    g.fillStyle = cloth; g.beginPath(); g.moveTo(-34, 142); g.lineTo(-74, 176); g.lineTo(-56, 262); g.lineTo(56, 262); g.lineTo(74, 176); g.lineTo(34, 142); g.fill();
-    g.fillStyle = dark; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 66, 156); g.lineTo(s * 14, 142); g.lineTo(s * 16, 214); g.lineTo(s * 36, 214); g.fill(); }
-    g.fillRect(-42, 206, 84, 14);
-    g.fillStyle = '#e0d4c4'; g.beginPath(); g.moveTo(-14, 142); g.lineTo(0, 180); g.lineTo(14, 142); g.fill();
-    g.fillStyle = skin; g.beginPath(); g.arc(0, 116, 25, 0, 7); g.fill();
-    g.fillStyle = dark; g.beginPath(); g.arc(0, 111, 27, Math.PI, 0); g.fill();
-    if (i % 4 === 0) g.fillStyle = straw;
-    if (i % 4 === 0) { g.beginPath(); g.moveTo(-74, 108); g.quadraticCurveTo(0, 28, 74, 108); g.quadraticCurveTo(0, 92, -74, 108); g.fill(); }
-    if (i % 4 === 1) { g.beginPath(); g.ellipse(0, 72, 11, 20, 0.3, 0, 7); g.fill(); }
-    if (i % 4 === 2) { g.beginPath(); g.moveTo(-42, 104); g.quadraticCurveTo(0, 48, 42, 104); g.fill(); g.beginPath(); g.arc(0, 66, 12, 0, 7); g.fill(); }
-    if (i === 0 || i === 5) {
-      arm([[48, 172], [78, 130], [80, 84]]);
-      // A round paper lantern held high.
-      const glow = g.createRadialGradient(80, 50, 6, 80, 50, 44);
-      glow.addColorStop(0, '#fffbe0'); glow.addColorStop(0.7, '#ffc24a'); glow.addColorStop(1, '#ff8a2e');
-      g.fillStyle = glow; g.beginPath(); g.ellipse(80, 50, 34, 40, 0, 0, 7); g.fill();
-      g.strokeStyle = dark; g.lineWidth = 4; for (const y of [-20, 0, 20]) { g.beginPath(); g.moveTo(80 - 32, 50 + y); g.lineTo(80 + 32, 50 + y); g.stroke(); }
-    } else if (i === 3 || i === 6) {
-      arm([[-46, 176], [-82, 150]]);
-      g.lineWidth = 9; g.strokeStyle = dark; g.beginPath(); g.moveTo(-84, 262); g.lineTo(-84, 26); g.stroke();
-      g.fillStyle = '#dfeaff'; g.beginPath(); g.moveTo(-94, 40); g.lineTo(-84, 2); g.lineTo(-74, 40); g.fill();
-    } else if (i !== 2) { arm([[-46, 172], [-80, 122], [-70, 76]]); arm([[46, 172], [80, 126], [72, 80]]); }
-    g.restore();
-  }
-  // Evening light catches one side of each of them.
-  const edge = document.createElement('canvas'); edge.width = g.canvas.width; edge.height = g.canvas.height;
-  const e = edge.getContext('2d')!;
-  e.drawImage(g.canvas, 0, 0); e.globalCompositeOperation = 'destination-out'; e.drawImage(g.canvas, 5, 4);
-  e.globalCompositeOperation = 'source-in'; e.fillStyle = '#ffb867'; e.fillRect(0, 0, edge.width, edge.height);
-  g.drawImage(edge, 0, 0);
-}
 
 /** Lit paper screens between dark posts. */
 function drawScreens(g: CanvasRenderingContext2D): void {
@@ -93,7 +46,7 @@ function drawScreens(g: CanvasRenderingContext2D): void {
 /** Everything that is not the run itself: sky, mountains, castle, galleries, trees and lanterns. */
 export class World {
   readonly root = new THREE.Group();
-  /** 0 to 1: how hard the guards are jumping. */
+  /** 0 to 1: how excited the audience is. */
   heat = 0;
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   /** Surfaces the walls are built from. */
@@ -101,10 +54,9 @@ export class World {
   readonly beam = matter(getSkins().timber, { tint: 0x8a6660, scale: [0.6, 0.3], bump: 0.9, rough: 0.8, baked: true });
   readonly tile = matter(getSkins().tiles, { tint: 0xb8b4d8, bump: 1.15, gloss: true, baked: true });
   readonly brass = matter(getSkins().brass, { metal: 1, baked: true });
-  private guards = { uHop: { value: 0.2 }, uTime: press.uTime };
   private motes = { uFire: { value: 0 }, uTime: press.uTime, uAlong: { value: 0 }, uScale: { value: 1 } };
   private cloud: THREE.Points;
-  private seats = new THREE.Group();
+  private readonly audience = new Audience();
   /** Posts, rafters and lanterns: they repeat every bay. */
   private bays = new THREE.Group();
   private lanterns = new THREE.Group();
@@ -162,8 +114,7 @@ export class World {
     // One thin roof edge is enough to throw the shadow of the whole gallery.
     const caster = new THREE.Mesh(new THREE.PlaneGeometry(3.4, LONG).rotateX(-Math.PI / 2).translate(-11.4, 6.9, MIDDLE), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
     caster.castShadow = true;
-    this.root.add(caster, this.seats, this.bays, this.lanterns, this.grove);
-    this.buildGuards();
+    this.root.add(caster, this.audience.root, this.bays, this.lanterns, this.grove);
     this.buildBays();
     this.glow = this.buildLanterns();
     this.buildGrove();
@@ -220,78 +171,6 @@ export class World {
     mesh.receiveShadow = m !== this.lit;
     mesh.renderOrder = m === this.lit ? 5 : 4;
     return mesh;
-  }
-
-  private buildGuards(): void {
-    const rows = [[9.3, 2.45], [10.2, 2.72]] as const;
-    const perRow = Math.floor((LONG - 14) / SEAT);
-    const count = perRow * rows.length * 2;
-    const g = new THREE.InstancedBufferGeometry();
-    // The feet are always behind the rail, so they are not drawn.
-    const plane = new THREE.PlaneGeometry(2.5, 2).translate(0, 0.1, 0);
-    const uv = plane.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setY(i, 0.02 + uv.getY(i) * 0.98);
-    g.index = plane.index;
-    g.setAttribute('position', plane.getAttribute('position'));
-    g.setAttribute('uv', plane.getAttribute('uv'));
-    // Near ones have real bodies. Far away nobody can tell, so there the drawing is enough.
-    const near: { matrix: THREE.Matrix4; robe: number; beat: number }[][] = [[], [], [], []], turn = new THREE.Object3D();
-    const at = new Float32Array(count * 3), who = new Float32Array(count * 2);
-    let n = 0;
-    for (const s of [-1, 1]) rows.forEach(([x, y], r) => { for (let i = 0; i < perRow; i++, n++) {
-      // The pattern repeats every eight places, so sliding back by eight is invisible.
-      const k = (i % 8) * 5 + r * 3 + (s > 0 ? 4 : 0);
-      const px = s * x + Math.sin(k * 7.7) * 0.25, pz = 12 - i * SEAT - (r % 2) * 0.95, beat = ((k * 0.37) % 1) * 6.28;
-      if (i < NEAR) {
-        turn.position.set(px, y, pz);
-        turn.rotation.y = -s * (0.75 + Math.sin(k * 3.1) * 0.35);
-        turn.scale.setScalar(1.06 + Math.sin(k * 5.3) * 0.06);
-        turn.updateMatrix();
-        near[[0, 1, 2, 3, 1, 0, 3, 2][k % 8]!]!.push({ matrix: turn.matrix.clone(), robe: k % 4, beat });
-        n--;
-        continue;
-      }
-      at.set([px, y, pz], n * 3);
-      who.set([k % 8, beat], n * 2);
-    } });
-    const cheer = paintOf('crowd', 1, { crowd: { colours: INKS, hop: this.guards.uHop }, air: 1 });
-    near.forEach((list, kind) => {
-      for (const { geometry } of piecesOf(`guard${kind}`)) {
-        geometry.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((g3) => [g3.robe, g3.beat])), 2));
-        const mesh = new THREE.InstancedMesh(geometry, cheer, list.length);
-        list.forEach((g3, i) => mesh.setMatrixAt(i, g3.matrix));
-        mesh.frustumCulled = false;
-        this.seats.add(mesh);
-      }
-    });
-    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 3));
-    g.setAttribute('aWho', new THREE.InstancedBufferAttribute(who, 2));
-    g.instanceCount = n;
-    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uFans: { value: canvasTexture(1024, 512, drawGuards) }, uHaze: press.uHaze, ...this.guards }, alphaToCoverage: true,
-      vertexShader: /* glsl */ `
-        attribute vec3 aAt; attribute vec2 aWho; uniform float uTime, uHop; varying vec2 vUv; varying float vFar;
-        void main() {
-          float jump = abs(sin(uTime * (3.0 + uHop * 5.0) + aWho.y));
-          vec3 p = position * vec3(1.0, 0.95 + jump * 0.1, 1.0) + aAt;
-          p.y += jump * (0.05 + uHop * 0.6);
-          vec4 v = modelViewMatrix * vec4(p, 1.0);
-          vFar = -v.z;
-          vUv = (uv + vec2(mod(aWho.x, 4.0), 1.0 - floor(aWho.x / 4.0))) / vec2(4.0, 2.0);
-          gl_Position = projectionMatrix * v;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uFans; uniform vec3 uHaze; varying vec2 vUv; varying float vFar;
-        void main() {
-          vec4 c = texture2D(uFans, vUv);
-          float a = clamp((c.a - 0.5) / max(fwidth(c.a), 0.0001) + 0.5, 0.0, 1.0);
-          if (a < 0.02) discard;
-          gl_FragColor = vec4(mix(c.rgb, uHaze, smoothstep(40.0, 150.0, vFar) * 0.5), a);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    mesh.frustumCulled = false;
-    this.seats.add(mesh);
   }
 
   shadows(size: number): void {
@@ -478,6 +357,7 @@ export class World {
     this.to = next;
     this.blend = now ? 1 : 0;
     this.paint(this.blend);
+    if (now) this.audience.relight();
   }
 
   private paint(k: number): void {
@@ -497,19 +377,35 @@ export class World {
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt * 2.4);
       this.paint(this.blend);
+      if (this.blend === 1) this.audience.relight();
     }
-    this.hop += (this.heat - this.hop) * Math.min(1, dt * 4);
-    this.guards.uHop.value = still ? 0 : this.hop;
+    this.hop += (this.heat - this.hop) * Math.min(1, dt * (this.hop > this.heat ? 1.3 : 4));
+    this.audience.hop.value = still ? 0 : this.hop;
     this.cloud.visible = !still;
     if (!still) air.uTime.value += dt;
     // Every sliding pattern repeats within this distance, so the number can stay small and exact.
     air.uAlong.value = distance % 27540;
     this.motes.uAlong.value = distance * 0.6;
-    this.seats.position.z = distance % (SEAT * 8);
+    this.audience.slide(distance);
     this.bays.position.z = distance % BAY;
     this.lanterns.position.z = distance % 9;
     this.grove.position.z = distance % GROVE;
     this.screens.offset.x = -((distance / 13.5) % 1);
+  }
+
+  /** Everybody cheers at once, and then calms down again. */
+  cheer(): void {
+    this.hop = 1;
+  }
+
+  /** The graphics chip was taken away and given back, so everything drawn earlier is gone. */
+  restore(): void {
+    this.audience.relight();
+  }
+
+  /** What has to be drawn before the picture itself. */
+  prepare(gl: THREE.WebGLRenderer): void {
+    this.audience.photograph(gl);
   }
 
   /** Where the picture is taken from, and how tall it is in pixels. */

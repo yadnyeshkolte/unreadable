@@ -3,7 +3,7 @@ import url from './cast.bin?url';
 import { getSkins, matter, type MatterOptions } from './matter.ts';
 
 /**
- * The ninja, the giant and the guards. They are shaped by the scripts in `models/`, which run in Blender,
+ * The ninja, the giant and the audience. They are shaped by the scripts in `models/`, which run in Blender,
  * and arrive here as one packed file: 16-bit places, 8-bit normals and baked light.
  */
 interface Entry { group: string; material: Cloth | typeof BLANK; at: number; count: number; index: number; size: number; uv: number; bends?: true }
@@ -70,6 +70,9 @@ export async function loadCast(): Promise<void> {
 }
 
 export const piecesOf = (name: string): readonly Piece[] => cast.get(name) ?? [];
+
+/** Where the joints of a figure are. */
+export const placesOf = (name: string): THREE.Vector3[] => (bones.get(name) ?? []).map(([, x, y, z]) => new THREE.Vector3(x, y, z));
 
 const paints = new Map<string, THREE.Material>();
 /** `size` is how large one unit of the model ends up, so thread and scratches keep their own size. */
