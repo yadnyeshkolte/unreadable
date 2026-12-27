@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIR, air } from './air.ts';
 import { NOISE } from './ink.ts';
 import { erode } from './land.ts';
+import { buildLeaves, type Leaf } from './leaves.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
 import { bake, dice, matter, noiseTile, shaded, wrapped, type MatterOptions } from './matter.ts';
 import { Place, type Look } from './place.ts';
@@ -509,6 +510,22 @@ function parapet(stone: Parts, iron: Parts, coals: Parts, flames: Parts): void {
   }
 }
 
+/** Frozen tussocks rooted in the joints along the edge of the bridge, pressed flat by the wind. */
+function tussocks(): THREE.Mesh {
+  const roll = dice(4127), tufts: Leaf[] = [];
+  const bunch = Array.from({ length: 26 }, () => [roll() < 0.5 ? -1 : 1, roll() * GAP, 2 + Math.floor(roll() * 5)] as const);
+  for (let span = 0; span < 4; span++) for (const [s, along, many] of bunch) for (let k = 0; k < many; k++) {
+    const x = s * (6.62 + ((k * 0.37 + along) % 1) * 0.8), size = 0.62 + ((k * 0.61 + along * 1.7) % 1) * 0.66;
+    tufts.push({ x, y: -0.04, z: FRONT - span * GAP - along - k * 0.24, size, tone: (k * 0.43 + along) % 1, nx: -s * 0.3, ny: 0.95, nz: 0.1, deep: 0 });
+  }
+  const mesh = buildLeaves(tufts, 0x4c3d36, 0xc9b994, true), m = mesh.material as THREE.ShaderMaterial;
+  // A harder wind than in the castle, blowing one way. Far tufts shrink into the spray before the pattern starts again.
+  m.vertexShader = m.vertexShader.replace('gust * 0.34 + shake * 0.05', '0.34 + gust * 0.42 + shake * 0.09')
+    .replace('vec2 q = position.xy;', 'vec2 q = position.xy * smoothstep(-58.0, -46.0, root.z);');
+  mesh.renderOrder = 4.5;
+  return mesh;
+}
+
 function fire(hop: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -790,7 +807,7 @@ export class Storm extends Place {
     posts.receiveShadow = rail.receiveShadow = true;
     const hot = this.coals;
     hot.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink); };
-    this.spans.add(posts, rail, repeat(coals, hot, 4), repeat(flames, fire(this.heatOfFire), 12));
+    this.spans.add(posts, rail, repeat(coals, hot, 4), repeat(flames, fire(this.heatOfFire), 12), tussocks());
   }
 
   wall(): THREE.Object3D[] {

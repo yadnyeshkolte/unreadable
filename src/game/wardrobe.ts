@@ -12,6 +12,8 @@ export interface Outfit {
   figure: string;
   /** The loose cloth that grows with the streak. */
   ribbon: Cloth;
+  /** How far the thing on the back swings with every step: a sword hardly, a full sack a lot. */
+  swing: number;
 }
 
 /** Who and what one game is made of. */
@@ -30,9 +32,9 @@ export interface Wardrobe {
   dust: readonly [number, number];
 }
 
-const castle: Wardrobe = { place: () => new World(), runner: { figure: 'ninja', ribbon: 'silk' }, head: 'head', body: 'body', hand: 'hand', light: 'fire', door: 'paper', dust: [0xffc43d, 0xff7d3c] };
-const heist: Wardrobe = { place: () => new Heist(), runner: { figure: 'thief', ribbon: 'amber' }, head: 'constable', body: 'constable-body', hand: 'constable-hand', light: 'lamp', door: 'glass', dust: [0xffc43d, 0xff7d3c] };
-const storm: Wardrobe = { place: () => new Storm(), runner: { figure: 'stormer', ribbon: 'gale' }, head: 'rime', body: 'rime-body', hand: 'rime-hand', light: 'ice', door: 'ice', dust: [0xe6f8ff, 0x5fb4ff] };
+const castle: Wardrobe = { place: () => new World(), runner: { figure: 'ninja', ribbon: 'silk', swing: 0.05 }, head: 'head', body: 'body', hand: 'hand', light: 'fire', door: 'paper', dust: [0xffc43d, 0xff7d3c] };
+const heist: Wardrobe = { place: () => new Heist(), runner: { figure: 'thief', ribbon: 'amber', swing: 0.17 }, head: 'constable', body: 'constable-body', hand: 'constable-hand', light: 'lamp', door: 'glass', dust: [0xffc43d, 0xff7d3c] };
+const storm: Wardrobe = { place: () => new Storm(), runner: { figure: 'stormer', ribbon: 'gale', swing: 0.09 }, head: 'rime', body: 'rime-body', hand: 'rime-hand', light: 'ice', door: 'ice', dust: [0xe6f8ff, 0x5fb4ff] };
 
 const WARDROBE: Partial<Record<Level, Wardrobe>> = { castle, heist, storm };
 

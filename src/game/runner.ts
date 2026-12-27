@@ -8,8 +8,8 @@ import { Ribbon } from './ribbon.ts';
 
 /** Bones, in the order `models/ninja.py` lists them. Each joint is a helper followed by the joint itself. */
 const PELVIS = 0, SPINE = 1, NECK = 3, HEAD = 4;
-const HIP = [5, 11], KNEE = [7, 13], ANKLE = [9, 15], SHOULDER = [17, 23], ELBOW = [19, 25], WRIST = [21, 27];
-const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+const HIP = [5, 11], KNEE = [7, 13], ANKLE = [9, 15], SHOULDER = [17, 23], ELBOW = [19, 25], WRIST = [21, 27], GEAR = 29;
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /** Height the body turns about in a somersault. */
 const PIVOT = 1.5;
@@ -62,6 +62,7 @@ export class Runner {
   private body = new THREE.Group();
   private middlePart = new THREE.Group();
   private readonly joints: Joints;
+  private readonly swing: number;
   private readonly ground = contact();
   private readonly shirt: THREE.CanvasTexture;
   private shown = '';
@@ -80,6 +81,7 @@ export class Runner {
 
   constructor(outfit: Outfit) {
     const { figure } = outfit;
+    this.swing = outfit.swing;
     this.joints = new Joints(figure, this.body);
     dressUp(figure, { skin: this.body }, 1, { air: 0 }, true, this.joints);
 
@@ -173,6 +175,10 @@ export class Runner {
     j.bend(SPINE, -0.1 * run - give * 0.05 - tuck * 0.75 + dive * 0.3 - limp * 0.22, twist * mix(0.36, 0.5, sprint), Y);
     j.bend(NECK, 0.26 * run + give * 0.05 - tuck * 0.5 + dive * 0.55 - limp * 0.62, -twist * mix(0.2, 0.27, sprint) + lean * 0.3 + limp * 0.18, Y);
 
+    // What hangs on the back lags behind: it lifts off as the body drops, and slaps back a moment after the foot lands.
+    const late = 0.11 + sprint * 0.05, slap = 0.5 - 0.5 * Math.cos((at - pace.stand / 2 - late) * Math.PI * 4), { swing } = this;
+    j.bend(GEAR, -swing * (slap * run + tuck * 1.6 + dive * 0.8 + limp * 0.4), Math.cos((at - 0.78 - late) * Math.PI * 2) * swing * 0.55 * run + lean * swing, Z);
+
     // Hips ride at the height the standing leg asks for.
     const stand = hipHeight(at, pace) - 0.17 * Math.cos(tilt);
     this.middlePart.rotation.set(tilt + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
@@ -201,7 +207,7 @@ export class Runner {
     this.length += (want - this.length) * Math.min(1, dt * (want < this.length ? 14 : 4));
     const wind = (still ? 0.35 : 1) * (0.12 + 0.88 * this.fight), bones = this.joints.skeleton.bones;
     bones[HEAD]!.updateWorldMatrix(true, false);
-    for (const r of this.band) r.fly(dt, bones[HEAD]!.localToWorld(this.sewn.set(r.side * 0.05, 0.38, 0.29)), this.length * (r.side > 0 ? 0.76 : 1), wind);
+    for (const r of this.band) r.fly(dt, bones[HEAD]!.localToWorld(this.sewn.set(r.side * 0.046, 0.352, 0.268)), this.length * (r.side > 0 ? 0.76 : 1), wind);
     for (const r of this.sash) r.fly(dt, bones[PELVIS]!.localToWorld(this.sewn.set(0.2 + r.side * 0.03, 0.17, 0.27)), r.side > 0 ? 0.72 : 0.9, wind * 0.7);
   }
 }

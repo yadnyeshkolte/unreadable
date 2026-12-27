@@ -1,7 +1,7 @@
 """The storm runner: hooded, in blue wool and pale fur, with an oval shield on the back and a copper lightning rod behind it.
 The bones are the ninja's, so it runs the same way."""
 from kit import *
-from ninja import ANKLE, ELBOW, FORE, HEAD, KNEE, SHOULDER, WRIST, body, bones, fist, fists, leg, number, pull, stuck, trousers, unit, wound
+from ninja import ANKLE, ELBOW, FORE, GEAR, HEAD, KNEE, SHOULDER, WRIST, body, bones, eyes, fist, fists, grime, leg, number, pull, smaller, socketed, stuck, trousers, unit, wound
 
 
 def fur(f, long, size=0.075):
@@ -16,13 +16,13 @@ def fur(f, long, size=0.075):
 
 
 def coat(fig, base):
-    arm = lambda s: melt(0.05, rod(SHOULDER(s), ELBOW(s), 0.16, 0.135), rod(ELBOW(s), ELBOW(s) + FORE(s) * 0.3, 0.13, 0.095))
-    wool = melt(0.1, body(0.045), arm(1), arm(-1), ball((0, 2.14, 0.03), (0.31, 0.26, 0.22)))
+    arm = lambda s: melt(0.05, rod(SHOULDER(s), ELBOW(s), 0.152, 0.128), rod(ELBOW(s), ELBOW(s) + FORE(s) * 0.3, 0.13, 0.095))
+    wool = melt(0.1, body(0.045), arm(1), arm(-1), ball((0, 2.12, 0.03), (0.285, 0.24, 0.2)))
     cuff = lambda s: ELBOW(s) + FORE(s) * 0.24
-    shape = sliced(mould(wool, (-1.05, 1.7, -0.6), (1.05, 3.0, 0.5), 0.0265), ((0, 1.93, 0), (0, -1, 0), None), ((0, 2.95, 0.0), (0, 1, 0.12), None),
+    shape = sliced(mould(wool, (-1.05, 1.7, -0.6), (1.05, 3.0, 0.5), 0.0225), ((0, 1.93, 0), (0, -1, 0), None), ((0, 2.95, 0.0), (0, 1, 0.12), None),
                    *[(cuff(s), tuple(FORE(s)), lambda c, s=s: c.x * s > 0.45) for s in (1, -1)])
     held = lambda p: np.maximum.reduce([ease(2.0, 1.95, p[:, 1]), ease(2.86, 2.92, p[:, 1]), *[ease(-0.045, -0.012, (p - cuff(s)) @ unit(FORE(s))) * (p[:, 0] * s > 0.45) for s in (1, -1)]])
-    fig.add('skin', 'wool', drape(shape, base, held, slack=0.09, stiff=1.0), tris=2400, angle=180, wear=0, skin=pull)
+    fig.add('skin', 'wool', drape(shape, base, held, slack=0.14, stiff=0.45), tris=5600, angle=180, wear=0, tag=grime, skin=pull)
     # Four tails of leather and wool over the thighs, each with a copper edge.
     hips = melt(0.1, body(0.06), leg(1), leg(-1))
     for k in range(6):
@@ -31,9 +31,9 @@ def coat(fig, base):
 
         def tail(u, v, a0=a0, a1=a1, k=k):
             a = a0 + (a1 - a0) * u
-            return hug(hips, 1.95 - v * (0.52 + 0.05 * (k % 2)) - 0.05 * np.sin(np.pi * u) * v, a, 0.02 + 0.1 * v, far=0.6)
-        on = lambda p: pull(p, arms=False, legs=0.72)
-        fig.add('skin', 'wool' if k % 2 else 'hide', sheet(tail, 7, 7), thick=0.018, tris=230, angle=180, wear=0.3, skin=on)
+            return hug(hips, 1.95 - v * (0.52 + 0.05 * (k % 2)) - 0.05 * np.sin(np.pi * u) * v, a, 0.02 + 0.055 * v, far=0.6)
+        on = lambda p: pull(p, arms=False, legs=0.92)
+        fig.add('skin', 'wool' if k % 2 else 'hide', sheet(tail, 7, 7), thick=0.018, tris=230, angle=180, wear=0.3, tag=grime if k % 2 else 0.0, skin=on)
         fig.add('skin', 'copper', tube([tail(u, 1.0) for u in np.linspace(0, 1, 9)], 0.012, 4), angle=180, wear=0, skin=on)
     belt = lambda u, v: hug(body(0.05), 1.87 + v * 0.115, u * TAU, 0.05 + 0.012 * np.sin(np.pi * v), far=0.6)
     fig.add('skin', 'hide', sheet(belt, 36, 3, round_u=True), angle=180, wear=0.6, skin=lambda p: pull(p, arms=False, legs=0))
@@ -75,13 +75,12 @@ def head(fig):
     trim = bent(ring, [0.043] * 29)
     trim = creased(trim, lambda p: 0.016 * np.sin(np.arctan2(p[:, 0], p[:, 1] - HEAD[1]) * 31) + 0.01 * ripple(p, 0.02))
     fig.add('skin', 'pelt', mould(trim, (-0.32, 2.8, -0.36), (0.32, 3.52, -0.06), 0.0145), tris=1100, angle=180, wear=0, skin=on)
-    face = melt(0.02, skull, bent([HEAD + A([0, 0.05, -0.235]), HEAD + A([0, -0.05, -0.275])], [0.02, 0.034]))
-    fig.add('skin', 'skin', mould(face, (-0.24, 2.95, -0.42), (0.24, 3.45, -0.02), 0.018), tris=500, angle=180, wear=0, skin=on)
-    # A scarf over the mouth, and eyes with a spark in them.
+    face = socketed(melt(0.02, skull, bent([HEAD + A([0, 0.05, -0.235]), HEAD + A([0, -0.05, -0.275])], [0.02, 0.034])))
+    fig.add('skin', 'skin', mould(face, (-0.24, 2.95, -0.42), (0.24, 3.45, -0.02), 0.012), tris=1500, angle=180, wear=0, skin=on)
+    # A scarf over the mouth, and two eyes.
     wrap = lambda u, v: hug(lambda p: skull(p + HEAD), -0.17 + v * 0.14, (u - 0.5) * 2.6 + np.pi, 0.02 + 0.01 * np.sin(v * 9 + u * 6), far=0.5) + HEAD
     fig.add('skin', 'gale', sheet(wrap, 16, 5), angle=180, wear=0, skin=on)
-    for s in (1, -1):
-        fig.add('skin', 'spark', bead(HEAD + A([s * 0.076, 0.04, -0.228]), (0.032, 0.014, 0.016), 10), angle=180, wear=0, skin=on)
+    eyes(fig)
     # The loose cloth is tied to this knot.
     knot = melt(0.015, ball((0, 3.215, 0.335), (0.04, 0.04, 0.035)), ball((0.055, 3.225, 0.33), (0.05, 0.032, 0.024)), ball((-0.055, 3.22, 0.33), (0.05, 0.032, 0.024)))
     fig.add('skin', 'gale', mould(knot, (-0.15, 3.13, 0.25), (0.15, 3.31, 0.41), 0.0115), tris=300, angle=180, wear=0, skin=on)
@@ -91,7 +90,7 @@ SHIELD = A([0.0, 2.33, 0.4])
 
 
 def shield(fig):
-    on = stuck(2)
+    on = stuck(GEAR)
     lean = [('x', 0.07)]
     lay = lambda shape: moved(shape, SHIELD, lean)
     dish = lambda x, y: 0.075 * (1 - (x / 0.37) ** 2 - (y / 0.52) ** 2)
@@ -154,13 +153,15 @@ def limbs(fig):
 
 def runner():
     fig = Figure('stormer', 0.4)
-    fig.bones = bones()
+    fig.bones = bones((0.0, 2.72, 0.24), 2)
     base = mould(body(), (-1.1, 0.1, -0.65), (1.1, 3.2, 0.5), 0.035)
     coat(fig, base)
     trousers(fig, base, 'pitch')
     mantle(fig)
     rod_(fig)
-    number(fig, shield(fig), 2.6, 0.54, stuck(2))
+    number(fig, shield(fig), 2.6, 0.54, stuck(GEAR))
+    first = len(fig.parts)
     head(fig)
+    smaller(fig, first)
     limbs(fig)
     return fig

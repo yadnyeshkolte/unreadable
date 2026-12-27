@@ -1,6 +1,23 @@
 import * as THREE from 'three';
 
 const STEP = 1 / 120;
+/** Drawn finer than it is worked out: this many pieces between two points along the strip, and this many across all of it. */
+const FINE = 3, ACROSS = 7;
+
+/** Where a smooth curve passes between points: for each place on it, four points and how much each one counts. The curve starts and ends on the first and the last. */
+function curve(points: number, places: number): { from: Int16Array; share: Float32Array } {
+  const from = new Int16Array(places), share = new Float32Array(places * 4);
+  for (let n = 0; n < places; n++) {
+    const x = (n / (places - 1)) * (points - 1), i = Math.min(points - 2, Math.floor(x)), t = x - i, u = 1 - t;
+    const w = [u * u * u / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, t * t * t / 6];
+    // Outside the strip there is no point: it is guessed by going straight on.
+    if (i === 0) { w[1]! += 2 * w[0]!; w[2]! -= w[0]!; w[0] = 0; }
+    if (i === points - 2) { w[2]! += 2 * w[3]!; w[1]! -= w[3]!; w[3] = 0; }
+    from[n] = i - 1;
+    share.set(w, n * 4);
+  }
+  return { from, share };
+}
 
 /**
  * A strip of cloth, simulated: every point keeps its speed, air pushes on whatever faces it, and threads hold neighbours at their distance.
@@ -14,6 +31,11 @@ export class Ribbon {
   private readonly long: number;
   private readonly wide: number;
   private readonly geometry = new THREE.BufferGeometry();
+  private readonly drawn: Float32Array;
+  private readonly faces: Float32Array;
+  private readonly rows: Float32Array;
+  private readonly alongIt: ReturnType<typeof curve>;
+  private readonly acrossIt: ReturnType<typeof curve>;
   private readonly pin = new THREE.Vector3(NaN);
   private left = 0;
   private time = 0;
@@ -30,13 +52,20 @@ export class Ribbon {
     this.side = side;
     this.half = half;
     this.spread = spread;
-    const LONG = long, WIDE = wide, count = LONG * WIDE, uv = new Float32Array(count * 2), color = new Float32Array(count * 3), index: number[] = [];
+    const LONG = (long - 1) * FINE + 1, WIDE = ACROSS, count = LONG * WIDE;
+    this.drawn = new Float32Array(count * 3);
+    this.faces = new Float32Array(count * 3);
+    this.rows = new Float32Array(LONG * wide * 3);
+    this.alongIt = curve(long, LONG);
+    this.acrossIt = curve(wide, WIDE);
+    const uv = new Float32Array(count * 2), color = new Float32Array(count * 3), index: number[] = [];
     for (let i = 0; i < LONG; i++) for (let k = 0; k < WIDE; k++) {
       const n = i * WIDE + k;
-      uv[n * 2] = k * 0.13; uv[n * 2 + 1] = i * 0.17; color[n * 3] = 1;
+      uv[n * 2] = k * 0.065; uv[n * 2 + 1] = i * 0.17 / FINE; color[n * 3] = 1;
       if (i < LONG - 1 && k < WIDE - 1) index.push(n, n + 1, n + WIDE, n + 1, n + WIDE + 1, n + WIDE);
     }
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.now, 3));
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.drawn, 3));
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.faces, 3));
     this.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     this.geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
     this.geometry.setIndex(index);
@@ -76,8 +105,29 @@ export class Ribbon {
     this.left -= steps * STEP;
     for (let n = 1; n <= steps; n++) this.step(from.lerp(sewn, 1 / (steps - n + 1)), length, wind);
     d.copy(steps ? sewn : from);
-    this.geometry.getAttribute('position').needsUpdate = true;
-    this.geometry.computeVertexNormals();
+    this.draw();
+  }
+
+  /** Lays a smooth surface through the points, so the cloth shows folds and not triangles. */
+  private draw(): void {
+    const { now, rows: h, drawn: d, faces: f, alongIt: a, acrossIt: c, wide } = this, LONG = a.from.length;
+    for (let i = 0; i < LONG; i++) for (let m = 0; m < wide * 3; m++) {
+      let sum = 0;
+      for (let q = 0; q < 4; q++) { const w = a.share[i * 4 + q]!; if (w) sum += w * now[(a.from[i]! + q) * wide * 3 + m]!; }
+      h[i * wide * 3 + m] = sum;
+    }
+    for (let i = 0; i < LONG; i++) for (let k = 0; k < ACROSS; k++) for (let m = 0; m < 3; m++) {
+      let sum = 0;
+      for (let q = 0; q < 4; q++) { const w = c.share[k * 4 + q]!; if (w) sum += w * h[(i * wide + c.from[k]! + q) * 3 + m]!; }
+      d[(i * ACROSS + k) * 3 + m] = sum;
+    }
+    for (let i = 0; i < LONG; i++) for (let k = 0; k < ACROSS; k++) {
+      const n = (i * ACROSS + k) * 3, l = k ? n - 3 : n, r = k < ACROSS - 1 ? n + 3 : n, up = i ? n - ACROSS * 3 : n, down = i < LONG - 1 ? n + ACROSS * 3 : n;
+      const ax = d[r]! - d[l]!, ay = d[r + 1]! - d[l + 1]!, az = d[r + 2]! - d[l + 2]!, bx = d[down]! - d[up]!, by = d[down + 1]! - d[up + 1]!, bz = d[down + 2]! - d[up + 2]!;
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, size = Math.hypot(x, y, z) || 1;
+      f[n] = x / size; f[n + 1] = y / size; f[n + 2] = z / size;
+    }
+    this.geometry.getAttribute('position').needsUpdate = this.geometry.getAttribute('normal').needsUpdate = true;
   }
 
   private step(sewn: THREE.Vector3, length: number, wind: number): void {

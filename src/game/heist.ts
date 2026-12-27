@@ -403,6 +403,28 @@ function doorway(p: House, x: number, h: number, roll: () => number): void {
   p.flag.push(box(1.96, 0.23, 0.43, x, 0.56 + h, 0.14));
 }
 
+/** Cloth held along its upper edge. The green corner colour says how far each place may swing. */
+function hung(g: THREE.BufferGeometry, tone: number, loose: (y: number) => number): THREE.BufferGeometry {
+  const made = solid(g, tone), p = made.getAttribute('position'), c = made.getAttribute('color');
+  for (let i = 0; i < p.count; i++) c.setY(i, clamp(loose(p.getY(i))));
+  return made;
+}
+
+/** Gusts roll down the street, and each piece of cloth shivers in its own time on top of them. One row is a whole number of waves long. */
+function windy(m: THREE.MeshLambertMaterial): THREE.Material {
+  const setup = m.onBeforeCompile;
+  m.onBeforeCompile = (s, gl) => {
+    setup.call(m, s, gl);
+    s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      float gust = sin(uTime * 1.35 + position.z * 0.174533 + position.x * 0.3), shiver = sin(uTime * 5.3 - position.y * 4.0 + position.z * 2.792527);
+      transformed.x -= sign(position.x) * color.g * color.g * (0.1 + gust * 0.17 + shiver * 0.05);
+      transformed.z += color.g * (gust * 0.07 + shiver * 0.045);`);
+  };
+  m.customProgramCacheKey = () => 'windyCloth';
+  return m;
+}
+
 function awning(p: House, x: number, y: number, w: number): void {
   for (let i = 0; i < 9; i++) {
     const at = x + (i - 4) * w / 9, cloth = i % 2 ? p.white : p.blue;
@@ -412,7 +434,7 @@ function awning(p: House, x: number, y: number, w: number): void {
       v.setXYZ(k, at + v.getX(k), y - 0.67 * t - 0.17 * Math.sin(t * Math.PI), t * 1.39);
     }
     fold.computeVertexNormals();
-    cloth.push(solid(fold), solid(new THREE.PlaneGeometry(w / 9, 0.22).translate(at, y - 0.78, 1.39), 0.85));
+    cloth.push(hung(fold, 1, () => 0), hung(new THREE.PlaneGeometry(w / 9, 0.26, 1, 2).translate(at, y - 0.8, 1.39), 0.85, (v) => (y - 0.67 - v) * 3));
   }
   p.iron.push(box(w + 0.13, 0.064, 0.077, x, y - 0.73, 1.35));
   for (const s of [-1, 1]) p.iron.push(box(0.06, 0.06, 1.55, 0, 0, 0).rotateX(-0.45).translate(x + s * w * 0.48, y - 1.04, 0.66));
@@ -443,7 +465,8 @@ function balcony(p: House, x: number, y: number, w: number, wash: boolean, roll:
       v.setXYZ(j, x + w * (t - 0.5) + u + down * 0.08, line(t + u / w) - down, 1.05 + down * (0.23 + 0.1 * Math.sin(u * 15 + phase)));
     }
     sheet.computeVertexNormals();
-    (i % 3 ? p.white : p.blue).push(solid(sheet, 0.75 + 0.25 * roll()));
+    const top = line(t);
+    (i % 3 ? p.white : p.blue).push(hung(sheet, 0.75 + 0.25 * roll(), (v) => (top - v) / len));
   }
 }
 
@@ -505,7 +528,7 @@ function winter(row: THREE.Group, skins: Skins) {
     const trailing = style === 1 || style === 4 || style === 6;
     // The stems turn at each leaf joint and taper towards the growing end.
     function vine(x: number, y: number, z: number, reach: number, rise: number, count: number, strong: boolean) {
-      const stem = new THREE.CylinderGeometry(0.007, strong ? 0.043 : 0.019, 1, 4, count, true);
+      const stem = new THREE.CylinderGeometry(0.007, strong ? 0.052 : 0.03, 1, 4, count, true);
       const at = stem.getAttribute('position');
       let drift = 0;
       for (let k = 0; k <= count; k++) {
@@ -618,8 +641,8 @@ function houses(row: THREE.Group, skins: Skins, windows: THREE.Material, lightin
   });
   plants.finish();
   repeat(row, all.iron, matter(skins.metal, { tint: 0x485070, baked: true, metal: 0.39 }), 4);
-  repeat(row, all.white, matter(skins.linen, { tint: 0xe3c9a6, baked: true, side: THREE.DoubleSide }), 4);
-  repeat(row, all.blue, matter(skins.linen, { tint: 0x45548a, baked: true, side: THREE.DoubleSide }), 4);
+  repeat(row, all.white, windy(matter(skins.linen, { tint: 0xe3c9a6, baked: true, side: THREE.DoubleSide, through: 1.1 })), 4);
+  repeat(row, all.blue, windy(matter(skins.linen, { tint: 0x45548a, baked: true, side: THREE.DoubleSide, through: 1.1 })), 4);
   repeat(row, all.windows, windows, 4.1);
   repeat(row, all.wood, gaslight(matter(skins.plaster, { tint: 0x725262, baked: true, scale: [0.6, 0.2] }), lighting), 4.2);
   repeat(row, all.flag, gaslight(matter(skins.flag, { tint: 0xd2bec0, scale: [0.29, 0.29], baked: true }), lighting), 4.3);

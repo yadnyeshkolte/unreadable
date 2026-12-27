@@ -1,6 +1,6 @@
 """The burglar: a striped jersey, a flat cap and a sack that is much too full. The bones are the ninja's, so it runs the same way."""
 from kit import *
-from ninja import ANKLE, ELBOW, FORE, HEAD, HIP, KNEE, SHOULDER, WRIST, body, bones, fist, fists, number, pull, stuck, trousers, unit
+from ninja import ANKLE, ELBOW, EYE, FORE, GEAR, HEAD, HIP, KNEE, SHOULDER, WRIST, body, bones, eyes, fist, fists, number, pull, smaller, socketed, stuck, trousers, unit
 
 
 def stripes(p):
@@ -18,13 +18,13 @@ def stripes(p):
 
 def jersey(fig, base):
     arm = lambda s: melt(0.05, rod(SHOULDER(s), ELBOW(s), 0.148, 0.115), rod(ELBOW(s), ELBOW(s) + FORE(s) * 0.44, 0.112, 0.082))
-    wool = melt(0.09, body(0.035), arm(1), arm(-1), ball((0, 2.12, 0.03), (0.29, 0.26, 0.21)))
+    wool = melt(0.09, body(0.035), arm(1), arm(-1), ball((0, 2.1, 0.03), (0.27, 0.24, 0.19)))
     cuff = lambda s: ELBOW(s) + FORE(s) * 0.42
-    shape = sliced(mould(wool, (-1.05, 1.7, -0.6), (1.05, 3.0, 0.5), 0.0265), ((0, 1.88, 0), (0, -1, 0), None), ((0, 2.95, 0.0), (0, 1, 0.12), None),
+    shape = sliced(mould(wool, (-1.05, 1.7, -0.6), (1.05, 3.0, 0.5), 0.0225), ((0, 1.88, 0), (0, -1, 0), None), ((0, 2.95, 0.0), (0, 1, 0.12), None),
                    *[(cuff(s), tuple(FORE(s)), lambda c, s=s: c.x * s > 0.45) for s in (1, -1)])
     held = lambda p: np.maximum.reduce([ease(1.96, 1.9, p[:, 1]), ease(2.86, 2.92, p[:, 1]), *[ease(-0.045, -0.012, (p - cuff(s)) @ unit(FORE(s))) * (p[:, 0] * s > 0.45) for s in (1, -1)]])
-    knit = drape(shape, base, held, slack=0.07, stiff=1.2)
-    fig.add('skin', 'jersey', knit, tris=3000, angle=180, wear=0, tag=stripes, skin=pull)
+    knit = drape(shape, base, held, slack=0.11, stiff=0.6)
+    fig.add('skin', 'jersey', knit, tris=6400, angle=180, wear=0, tag=stripes, skin=pull)
     # Ribbed hem and cuffs, rolled once.
     hem = lambda u, v: hug(body(0.06), 1.86 + v * 0.1, u * TAU, 0.012 + 0.016 * np.sin(np.pi * v) + 0.005 * np.cos(u * TAU * 34), far=0.6)
     fig.add('skin', 'pitch', sheet(hem, 102, 4, round_u=True), tris=1100, angle=180, wear=0, skin=lambda p: pull(p, arms=False, legs=0))
@@ -39,7 +39,7 @@ SACK = A([0.0, 2.36, 0.43])
 
 def sack(fig):
     """Tied at the neck and slung over one shoulder. Gold has worked its way out at the top."""
-    on = stuck(2)
+    on = stuck(GEAR)
     belly = melt(0.16, ball(SACK, (0.36, 0.36, 0.27)), ball(SACK + A([0.06, -0.13, 0.04]), (0.34, 0.26, 0.27)), ball(SACK + A([-0.12, -0.16, 0.05]), (0.23, 0.2, 0.22)), ball(SACK + A([0.02, 0.34, -0.07]), (0.13, 0.14, 0.11)))
     neck = SACK + A([0.03, 0.5, -0.12])
     bag = melt(0.07, belly, rod(SACK + A([0.02, 0.36, -0.08]), neck, 0.1, 0.075), ball(neck + A([0.0, 0.09, 0]), (0.16, 0.08, 0.13)))
@@ -54,7 +54,8 @@ def sack(fig):
     fig.add('skin', 'burlap', shape, tris=2700, angle=180, wear=0, skin=on)
     cord = [tube([neck + A([np.sin(a) * 0.093, dy + 0.012 * np.sin(a * 2), np.cos(a) * 0.083]) for a in np.arange(20) / 20 * TAU], 0.019, 5, closed=True) for dy in (-0.02, 0.018)]
     strap = through([neck, (0.2, 2.83, 0.2), (0.27, 2.86, 0.0), (0.2, 2.68, -0.2), (0.0, 2.35, -0.25), (-0.24, 2.05, -0.14), (-0.3, 2.02, 0.1), SACK + A([-0.2, -0.28, 0.0])], 40)
-    fig.add('skin', 'rope', [*cord, tube(strap, 0.028, 6, flat=0.8)], angle=180, wear=0, skin=on)
+    fig.add('skin', 'rope', cord, angle=180, wear=0, skin=on)
+    fig.add('skin', 'rope', tube(strap, 0.028, 6, flat=0.8), angle=180, wear=0, skin=stuck(2))
     loot = []
     roll = np.random.default_rng(8)
     for k in range(7):
@@ -74,20 +75,24 @@ def head(fig):
     skull = melt(0.06, ball(HEAD, (0.2, 0.255, 0.235)), ball(HEAD + A([0, -0.13, -0.05]), (0.15, 0.15, 0.17)))
     nose = bent([HEAD + A([0, 0.05, -0.235]), HEAD + A([0, -0.05, -0.29])], [0.022, 0.042])
     ears = [ball(HEAD + A([s * 0.2, -0.0, 0.015]), (0.026, 0.062, 0.042)) for s in (1, -1)]
-    face = carve(0.01, melt(0.02, skull, nose, *ears, rod((0, 2.82, 0.04), (0, 3.02, 0.0), 0.115, 0.115)), lambda p: p[:, 1] - 2.86)
-    fig.add('skin', 'skin', mould(face, (-0.3, 2.8, -0.42), (0.3, 3.5, 0.3), 0.017), tris=1200, angle=180, wear=0, skin=on)
+    # Cheekbones, a chin, and a mouth that is not worried yet.
+    bones_ = [*[ball(HEAD + A([s * 0.105, -0.045, -0.17]), (0.06, 0.042, 0.06)) for s in (1, -1)], ball(HEAD + A([0, -0.215, -0.19]), (0.062, 0.045, 0.05)), rod(HEAD + A([-0.04, -0.128, -0.222]), HEAD + A([0.046, -0.124, -0.22]), 0.019, 0.018)]
+    smile = bent([HEAD + A([-0.055, -0.124, -0.238]), HEAD + A([0.0, -0.133, -0.25]), HEAD + A([0.064, -0.112, -0.23])], [0.005, 0.007, 0.005])
+    face = carve(0.01, socketed(melt(0.03, skull, nose, *ears, *bones_, rod((0, 2.82, 0.04), (0, 3.02, 0.0), 0.115, 0.115))), lambda p: p[:, 1] - 2.86, smile)
+    fig.add('skin', 'skin', mould(face, (-0.3, 2.8, -0.42), (0.3, 3.5, 0.3), 0.012), tris=3000, angle=180, wear=0, skin=on)
     # Hair, short at the neck.
     hair = creased(lambda p: skull(p) - 0.022, lambda p: 0.01 * np.sin(np.arctan2(p[:, 0], p[:, 2] + 0.02) * 26 + p[:, 1] * 16))
     hair = carve(0.012, hair, lambda p: p[:, 1] - 3.0 - 0.85 * np.maximum(0.1 - p[:, 2], 0), above(3.36), lambda p: p[:, 2] + 0.08)
     fig.add('skin', 'pitch', mould(hair, (-0.3, 2.9, -0.2), (0.3, 3.45, 0.32), 0.016), tris=700, angle=180, wear=0, skin=on)
     # The mask is a strip of cloth tied behind the head.
-    band = lambda u, v: hug(lambda p: skull(p + HEAD) - 0.02, 0.045 + (v - 0.5) * (0.075 + 0.045 * np.maximum(-np.cos(u * TAU), 0)), u * TAU, 0.012, far=0.5) + HEAD
-    fig.add('skin', 'amber', sheet(band, 40, 4, round_u=True), angle=180, wear=0, skin=on)
+    def strip(p):
+        near = skull(p)
+        return np.maximum(np.maximum(near - 0.036, 0.012 - near), np.abs(p[:, 1] - HEAD[1] - 0.042) - 0.038 - 0.026 * np.clip(-(p[:, 2] - HEAD[2]) / 0.24, 0, 1))
+    mask = carve(0.008, strip, *[ball(EYE(s) + A([0, 0, -0.05]), (0.052, 0.031, 0.09)) for s in (1, -1)])
+    fig.add('skin', 'amber', mould(mask, (-0.3, 3.05, -0.34), (0.3, 3.36, 0.32), 0.0105), tris=1500, angle=180, wear=0, skin=on)
     knot = melt(0.015, ball((0, 3.215, 0.285), (0.045, 0.045, 0.035)), ball((0.065, 3.225, 0.28), (0.06, 0.036, 0.024)), ball((-0.065, 3.22, 0.28), (0.06, 0.036, 0.024)))
     fig.add('skin', 'amber', mould(knot, (-0.17, 3.12, 0.2), (0.17, 3.32, 0.36), 0.011), tris=380, angle=180, wear=0, skin=on)
-    for s in (1, -1):
-        fig.add('skin', 'linen', bead(HEAD + A([s * 0.078, 0.045, -0.236]), (0.042, 0.027, 0.02), 12), angle=180, wear=0, skin=on)
-        fig.add('skin', 'pitch', bead(HEAD + A([s * 0.074, 0.043, -0.256]), (0.016, 0.019, 0.009), 10), angle=180, wear=0, skin=on)
+    eyes(fig)
     # A flat cap: eight wedges of tweed pulled forward over a short peak.
     top = HEAD + A([0, 0.12, 0.0])
 
@@ -129,15 +134,17 @@ def limbs(fig):
 
 def runner():
     fig = Figure('thief', 0.4)
-    fig.bones = bones()
+    fig.bones = bones((0.08, 2.86, 0.2), 2)
     base = mould(body(), (-1.1, 0.1, -0.65), (1.1, 3.2, 0.5), 0.035)
     jersey(fig, base)
     trousers(fig, base, 'pitch')
-    number(fig, sack(fig), 2.56, 0.56, stuck(2))
+    number(fig, sack(fig), 2.56, 0.56, stuck(GEAR))
     # A crowbar through the belt.
     on = stuck(1)
     bar = through([(-0.33, 1.98, 0.14), (-0.34, 1.7, 0.16), (-0.345, 1.42, 0.17), (-0.35, 1.3, 0.2), (-0.35, 1.27, 0.28)], 16)
     fig.add('skin', 'steel', tube(bar, [0.021] * 13 + [0.022, 0.024, 0.012], 7), angle=50, skin=on)
+    first = len(fig.parts)
     head(fig)
+    smaller(fig, first)
     limbs(fig)
     return fig
