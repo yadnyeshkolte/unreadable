@@ -165,34 +165,94 @@ export class ScoutHead {
   }
 }
 
-/** Each joint from open to shut, measured from the half closed pose the hand was shaped in. */
-const FINGER = [[-0.42, 0.95], [-0.2, 1.05], [-0.1, 0.55]] as const, THUMB = [[-0.22, 0.5], [-0.2, 0.42], [-0.3, 0.45]] as const;
-const PALM_WAY = new THREE.Vector3(0, 0, 1);
+type Finger = readonly [knuckle: number, middle: number, tip: number, swing: number];
+/**
+ * What the hand can do: first finger to little finger, then the thumb. Angles are measured from the half closed pose the
+ * hand was shaped in, and the last one swings a finger sideways.
+ */
+const GRIPS = {
+  /** Punching through the paper. */
+  fist: [[0.95, 1.1, 0.7, 0], [1, 1.1, 0.7, 0], [1.02, 1.1, 0.7, 0], [1.05, 1.05, 0.7, 0], [0.5, 0.5, 0.55, 0.25]],
+  /** Reaching: knuckles back, fingertips hooked. */
+  claw: [[-0.5, 0.35, 0.35, -0.17], [-0.42, 0.42, 0.4, -0.05], [-0.4, 0.45, 0.4, 0.07], [-0.44, 0.4, 0.4, 0.22], [-0.2, 0.05, 0.25, -0.1]],
+  /** The moment before it closes. */
+  wide: [[-0.52, -0.22, -0.02, -0.2], [-0.5, -0.24, -0.04, -0.06], [-0.5, -0.24, -0.04, 0.08], [-0.52, -0.2, -0.02, 0.26], [-0.34, -0.2, -0.15, -0.2]],
+  /** Wrapped around somebody. */
+  hold: [[0.42, 0.72, 0.42, 0.03], [0.5, 0.76, 0.46, 0], [0.56, 0.8, 0.5, 0], [0.66, 0.84, 0.5, 0], [0.42, 0.42, 0.45, 0.3]],
+  /** Letting go, and at ease. */
+  loose: [[-0.3, -0.05, 0.05, -0.1], [-0.2, 0.05, 0.1, -0.03], [-0.14, 0.1, 0.12, 0.04], [-0.1, 0.12, 0.14, 0.14], [-0.15, -0.05, 0, 0]],
+} as const satisfies Record<string, readonly [Finger, Finger, Finger, Finger, Finger]>;
+export type Grip = keyof typeof GRIPS;
+/** Seconds between one finger and the next. The first finger leads, and the thumb locks over them last. */
+const RIPPLE = 0.014;
+const PALM_WAY = new THREE.Vector3(0, 0, 1), WRIST = new THREE.Vector3(-0.016, -0.885, -0.047);
 
 /** The giant's hand. It punches through the paper of the gate the scout chose, looking for you. */
 export class Hand {
   readonly root = new THREE.Group();
   /** The glove and its plate without the sleeve: the part that must stay clear of the green gate. */
   readonly fist = new THREE.Group();
+  /** 1 for a right hand, -1 for a left one. */
+  side = 1;
+  /** How far the wrist is bent forwards. */
+  wrist = 0;
   private readonly joints: Joints;
+  private grip: Grip = 'loose';
+  private readonly from = new Float32Array(20);
+  private readonly now = new Float32Array(20);
+  private since = 9;
+  private takes = 0;
+  private restless = 0;
 
   constructor() {
     this.root.add(this.fist);
     this.joints = new Joints('hand', this.fist);
     dressUp('hand', { arm: this.root, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
+    this.be('loose');
   }
 
-  /** `curl` is 0 for a wide open hand and 1 for a fist. `nervous` makes the fingers tremble. */
-  shape(curl: number, clock: number, nervous: number): void {
+  /** Starts to change from whatever the fingers are doing now. Asking for the same thing twice changes nothing. */
+  to(grip: Grip, seconds: number): void {
+    if (grip === this.grip) return;
+    this.grip = grip;
+    this.from.set(this.now);
+    this.since = 0;
+    this.takes = seconds;
+  }
+
+  /** Is there at once. */
+  be(grip: Grip): void {
+    this.grip = grip;
+    this.now.set(GRIPS[grip].flat());
+    this.from.set(this.now);
+    this.since = 9;
+    this.restless = 0;
+    this.pose(0, 0, true);
+  }
+
+  pose(dt: number, clock: number, still: boolean): void {
+    this.since += dt;
+    const want = GRIPS[this.grip], shutting = this.grip === 'hold' || this.grip === 'fist';
+    // While it reaches, the fingers feel for the runner one after the other.
+    this.restless += ((this.grip === 'claw' && !still ? 1 : 0) - this.restless) * Math.min(1, dt * 14);
     for (let i = 0; i < 5; i++) {
-      const thumb = i === 4, wiggle = Math.sin(clock * 26 + i * 1.7) * 0.1 * nervous;
-      // The little finger leads and the first finger follows, as in a real grip.
-      const k = Math.max(0, Math.min(1.1, curl * (1 + (i - 1.5) * 0.06))) + wiggle, first = 1 + i * 6;
-      const [a, b, c] = thumb ? THUMB : FINGER;
-      this.joints.bend(first, a[0] + (a[1] - a[0]) * k, thumb ? 0 : (i - 1.4) * 0.09 * (1 - k * 1.3), PALM_WAY);
-      this.joints.bend(first + 2, b[0] + (b[1] - b[0]) * k);
-      this.joints.bend(first + 4, c[0] + (c[1] - c[0]) * k);
+      const thumb = i === 4, feel = Math.sin(clock * 7 - i * 0.95) * this.restless, first = 1 + i * 6;
+      for (let j = 0; j < 4; j++) {
+        // The tips follow the knuckles a little later, as in a real hand.
+        const t = Math.min(1, Math.max(0, (this.since - i * RIPPLE - (j === 2 ? RIPPLE : 0)) / Math.max(0.001, this.takes)));
+        // Shutting, it squeezes a little too hard and then settles.
+        const k = shutting ? 1 - (1 - t) ** 3 + Math.sin(Math.min(1, Math.max(0, (this.since - this.takes * 0.7) / 0.16)) * Math.PI) * 0.09 : t * t * (3 - 2 * t);
+        const at = i * 4 + j;
+        this.now[at] = this.from[at]! + (want[i]![j]! - this.from[at]!) * k;
+      }
+      const [a, b, c, swing] = this.now.subarray(i * 4, i * 4 + 4) as unknown as Finger, bend = thumb ? 0.07 : 0.14;
+      this.joints.bend(first, a + feel * bend * 0.6, swing, PALM_WAY);
+      this.joints.bend(first + 2, b + feel * bend);
+      this.joints.bend(first + 4, c + feel * bend * 0.7);
     }
+    // The hand turns about the wrist, not about the middle of the palm.
+    this.fist.rotation.x = this.wrist;
+    this.fist.position.copy(WRIST).applyEuler(this.fist.rotation).negate().add(WRIST);
   }
 }
 

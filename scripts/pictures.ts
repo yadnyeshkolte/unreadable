@@ -52,7 +52,7 @@ try {
   await shoot('giant-dizzy', giant('dizzy', 'gasp', -1.2, 0, 0.1));
 
   // Its hand, for the gate it reached through.
-  for (const [name, curl, mood] of [['open', 0.12, 0], ['fist', 0.8, 2]] as const) await shoot(`hand-${name}`, `only(s.hand.root); world.mood(${mood}, true); const h = s.hand.root; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0.06); h.scale.setScalar(1); s.hand.shape(${curl}, 0, 0); look(520, 600, 22, [0.4, 0.6, 10.5], [0, 0.42, 0]); return cut(520, 600, 0.8);`);
+  for (const [name, grip, mood] of [['open', 'wide', 0], ['fist', 'fist', 2]] as const) await shoot(`hand-${name}`, `only(s.hand.root); world.mood(${mood}, true); const h = s.hand.root; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0.06); h.scale.setScalar(1); s.hand.be('${grip}'); look(520, 600, 22, [0.4, 0.6, 10.5], [0, 0.42, 0]); return cut(520, 600, 0.8);`);
 
   // One wall of three gates, straight on, and the street it stands in at each hour.
   await shoot('wall', `only(s.sets[0].root); world.mood(1, true); s.dress(s.sets[0], 0); const r = s.sets[0].root; s.sets[0].coin.visible = s.sets[0].bigCoin.visible = false; r.position.set(0, 0, 0); look(1600, 800, 9.32, [0, 3.75, 46], [0, 3.75, 0]); world.seenFrom(view.position.clone().setZ(9), 800); return cut(1600, 800, 0.8);`);

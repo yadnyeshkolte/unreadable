@@ -639,9 +639,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const seen = await page.evaluate('seen') as { way: Gate; hand: { x: number; y: number; width: number; height: number }; green: { x: number; y: number; size: number }; ms: number }[];
       assert.ok(seen.length > 10, `the hand or green gate was not measurable at ${width}x${height}`);
       for (const { hand, green, way, ms } of seen) {
-        const half = green.size * 0.34, sameHeight = hand.y + hand.height > green.y - green.size && hand.y < green.y;
+        // The whole door, from post to post and from the lintel to the floor: `size` is only half its height.
+        const half = green.size * 0.66, sameHeight = hand.y + hand.height > green.y - green.size && hand.y < green.y + green.size;
         const covered = sameHeight ? Math.max(0, Math.min(hand.x + hand.width, green.x + half) - Math.max(hand.x, green.x - half)) / (half * 2) : 0;
-        assert.ok(covered <= (ms <= 450 ? 0 : 0.34), `the hand covers ${Math.round(covered * 100)}% of the green gate after ${ms} ms at ${width}x${height}: ${JSON.stringify({ hand, green, way })}`);
+        assert.ok(covered <= (ms <= 450 ? 0 : 0.2), `the hand covers ${Math.round(covered * 100)}% of the green gate after ${ms} ms at ${width}x${height}: ${JSON.stringify({ hand, green, way })}`);
       }
     }));
     return sizes.map(([width, height]) => `${width}x${height}`).join(', ');

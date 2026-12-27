@@ -31,6 +31,8 @@ const PALM = 1.95;
 const NEAR = 0.5;
 /** Share of the throw after which the hand lets go. */
 const LET_GO = 0.3;
+/** Share of its way after which the hand stops creeping, opens wide and pounces. */
+const POUNCE = 0.74;
 /** The tips of the horns, in head sizes from the middle of the face. */
 const HORNS = 2.05;
 /** Size and height of the giant during a run. */
@@ -117,6 +119,9 @@ interface GateParts { papers: THREE.Material[]; torn: THREE.Material; open: THRE
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; life: number; size: number; fall: number }
 
 const outCubic = (t: number) => 1 - (1 - Math.min(1, t)) ** 3;
+const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+/** How far along its way the hand is: a slow creep, a short breath back, and a jump. */
+const stalk = (t: number) => 0.66 * ease(t / POUNCE) - 0.07 * Math.sin(Math.min(1, Math.max(0, (t - POUNCE) / 0.16)) * Math.PI) + 0.34 * ease((t - 0.84) / 0.16);
 const backOut = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
 /** Draws the run. It holds no rules: `play.ts` tells it what happened. */
@@ -204,9 +209,12 @@ export class Stage {
   private palm = new THREE.Vector3();
   private palmFrom = new THREE.Vector3();
   private snatch = 0;
-  private grip = 0;
-  private flare = 1;
   private held = false;
+  /** Seconds since it got hold of the runner. */
+  private heldFor = 0;
+  /** How far the hand has turned on its arm, and how big it is. */
+  private twist = 0;
+  private bulk = 1;
   private dark = false;
   private darkAt = 0;
   private openPaint: THREE.MeshBasicMaterial[] = [];
@@ -406,15 +414,19 @@ export class Stage {
     const set = this.setFor(index);
     this.missAt = index;
     this.missGate = guess;
-    this.show(guess, index);
+    this.show(guess, index, guess === 2 ? -1 : 1);
     if (!set) return;
     // A coin at the guarded gate must not hide the hand.
     if (set.coin.position.x === LANES[guess]) set.coin.visible = set.bigCoin.visible = false;
     this.tear(set, guess, 14);
   }
 
-  private show(gate: Gate, index: number): void {
-    this.handFor = 0;
+  /** `clear` is the side that the fingers keep away from: they wrap around from the other one. */
+  private show(gate: Gate, index: number, clear: number): void {
+    this.hand.side = clear;
+    this.handFor = this.twist = this.hand.wrist = 0;
+    this.bulk = 1;
+    this.hand.be('fist');
     this.hand.root.visible = this.cracks.visible = this.ring.visible = true;
     this.cracks.rotation.z = index * 1.3;
     this.giant.use(gate === 0 ? 0 : 1);
@@ -430,10 +442,9 @@ export class Stage {
     this.strikeGate = gate;
     this.strikeWay = way;
     this.missAt = -1;
-    this.grip = 0;
     this.held = false;
     this.dark = true;
-    this.show(gate, index);
+    this.show(gate, index, way === null ? (gate === 0 ? -1 : 1) : Math.sign(LANES[way] - LANES[gate]));
     this.shake = 0.75;
     this.kick = 0.9;
     this.giant.pounce();
@@ -455,15 +466,17 @@ export class Stage {
   }
 
   /**
-   * `out` runs 0 to 1 while the hand bursts through the paper, then `close` 0 to 1 while it closes in.
+   * `out` runs 0 to 1 while the hand bursts through the paper, then `close` 0 to 1 while it closes in: it creeps up on
+   * the runner with hooked fingers, draws back a little with the hand wide open, and pounces.
    * `direct` sends it straight at a runner who never chose a gate.
    */
   reach(out: number, close: number, direct: boolean): void {
     const wall = (this.strikeAt + 1) * GAP, gate = LANES[this.strikeGate];
     const punch = this.calm ? out : backOut(out);
     if (direct) this.palm.set(gate + (this.lane - gate) * out, PALM, wall + 2.4 + (this.distance + 1.5 - wall - 2.4) * out);
-    else this.palm.set(gate, PALM, wall + 2.4 - punch * 4.6 + (this.distance + NEAR - wall + 2.2) * close ** 1.5);
-    this.flare = Math.min(1, out * 1.5);
+    else this.palm.set(gate, PALM, wall + 2.4 - punch * 4.6 + (this.distance + NEAR - wall + 2.2) * (this.calm ? close ** 1.5 : stalk(close)));
+    if (close > POUNCE || (direct && out > 0.5)) this.hand.to('wide', 0.09);
+    else if (out > 0.55) this.hand.to('claw', 0.13);
     this.near = close;
     const down = 1 - (1 - out) ** 3;
     for (const shutter of this.setFor(this.strikeAt)?.shutters ?? []) if (shutter.visible) shutter.scale.y = Math.max(0.02, down);
@@ -477,6 +490,7 @@ export class Stage {
     this.kick = 1 + big * 0.7;
     this.giant.react('escaped', true);
     this.palmFrom.copy(this.palm);
+    this.hand.to('wide', 0.05);
     this.snatch = this.distance + 0.7;
     this.impact = 0.055;
     if (this.strikeWay !== null) {
@@ -497,7 +511,8 @@ export class Stage {
   slip(k: number): void {
     const wall = (this.strikeAt + 1) * GAP;
     const grab = Math.min(1, k / 0.35), back = Math.max(0, (k - 0.45) / 0.55);
-    this.grip = grab;
+    if (back > 0.4) this.hand.to('loose', 0.2);
+    else if (grab > 0.55) this.hand.to('fist', 0.09);
     const at = this.palmFrom.z + (this.snatch - this.palmFrom.z) * grab;
     this.palm.z = at + (wall + 3 - at) * back * back;
   }
@@ -505,7 +520,8 @@ export class Stage {
   /** The hand has the runner. */
   seize(): void {
     this.held = true;
-    this.grip = 1;
+    this.heldFor = 0;
+    this.palmFrom.copy(this.palm);
     this.dark = false;
     this.shake = 1;
     this.flash = 1;
@@ -524,9 +540,10 @@ export class Stage {
     if (this.held) {
       this.held = false;
       this.palmFrom.copy(this.palm);
+      this.hand.to('wide', 0.1);
     }
     const back = (k - LET_GO) / (1 - LET_GO);
-    this.grip = Math.max(0, 1 - back * 2.5);
+    if (back > 0.45) this.hand.to('loose', 0.25);
     this.palm.set(
       this.palmFrom.x + (LANES[this.strikeGate] - this.palmFrom.x) * back,
       this.palmFrom.y + (PALM - this.palmFrom.y) * back,
@@ -538,7 +555,7 @@ export class Stage {
   release(): void {
     this.strikeAt = this.missAt = -1;
     this.held = this.dark = false;
-    this.grip = this.near = 0;
+    this.near = 0;
     this.hand.root.visible = this.cracks.visible = this.ring.visible = false;
     this.giant.use(-1);
   }
@@ -707,7 +724,7 @@ export class Stage {
     this.runner.pose(this.distance, this.flip, this.leap, this.strikeAt < 0 ? lean : 0, this.roll, this.lift, this.held ? this.clock : 0);
     this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
-    this.moveHand(real);
+    this.moveHand(real, dt);
     this.bangFor -= slowed;
     this.bang.visible = this.bangFor > 0;
     if (this.bang.visible) {
@@ -723,30 +740,45 @@ export class Stage {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** `dt` is real time: the hand is the one thing that slow motion does not slow. */
-  private moveHand(dt: number): void {
-    const h = this.hand.root, missed = this.missAt >= 0;
+  /** `dt` is real time: the hand is the one thing that slow motion does not slow. `always` runs on while the picture is held still, so that is when the fingers shut. */
+  private moveHand(dt: number, always: number): void {
+    const h = this.hand.root, missed = this.missAt >= 0, hand = this.hand;
     this.handFor += dt;
     const t = this.handFor, wall = this.zOf(missed ? this.missAt : this.strikeAt), gate = LANES[missed ? this.missGate : this.strikeGate];
     h.rotation.set(0, 0, 0);
     if (missed) {
       // Out, snatch, and it is behind the runner already.
       h.position.set(gate, PALM, wall - 1.4 + outCubic(t / 0.14) * 3.1);
-      h.scale.setScalar(1.15);
-      this.hand.shape(t < 0.1 ? 0.15 : Math.min(1, 0.15 + (t - 0.1) * 12), this.clock, 0);
+      h.scale.set(1.15 * hand.side, 1.15, 1.15);
+      hand.to(t < 0.07 ? 'wide' : 'fist', t < 0.07 ? 0.05 : 0.08);
+      this.twist = 0.35 + 0.6 * ease((t - 0.05) / 0.12);
+      h.rotateZ(this.twist * hand.side);
       if (wall > 2.6) this.release();
     } else if (this.strikeAt >= 0) {
-      // In the fist the runner sits against the palm.
-      if (this.held) this.palm.set(this.lane, this.runner.middle * 0.88 + 0.1, this.distance + 0.75);
+      const follow = (rate: number) => Math.min(1, always * rate);
+      let turn = 0.4, size = 1 + this.near * 0.2, wrist = 0;
+      if (this.held) {
+        this.heldFor += always;
+        // It is on the runner before the fingers shut, and only then are they its prisoner.
+        const k = ease(this.heldFor / 0.07);
+        this.point.set(this.lane, this.runner.middle * 0.88 - 0.22, this.distance + 0.62);
+        this.palm.lerpVectors(this.palmFrom, this.point, k);
+        if (this.heldFor > 0.02) hand.to('hold', 0.1);
+        [turn, size, wrist] = [1.3, 1.36, 0.14];
+      } else if (this.near > POUNCE) [turn, wrist] = [0.75, -0.16];
+      else if (this.near > 0) wrist = -0.08;
+      this.twist += (turn - this.twist) * follow(this.held ? 26 : 9);
+      this.bulk += (size - this.bulk) * follow(this.held ? 30 : 12);
+      hand.wrist += (wrist - hand.wrist) * follow(20);
       h.position.set(this.palm.x, this.palm.y, this.distance - this.palm.z);
       // It swells only a little on the way in: any bigger and it hides the arrow of the green gate.
-      h.scale.setScalar(this.held ? 1.4 : 1 + this.near * 0.2);
+      h.scale.set(this.bulk * hand.side, this.bulk, this.bulk);
       // The sleeve always runs back through the gate the hand came out of.
       this.point.set(gate, PALM, Math.min(wall, h.position.z - 1.5));
       h.lookAt(this.point.sub(h.position).negate().add(h.position));
-      const open = 0.5 * (1 - this.flare) + Math.max(0, this.near - 0.86) * 3;
-      this.hand.shape(this.held ? 0.62 : Math.max(open, this.grip * 0.74), this.clock, this.grip > 0 || this.calm ? 0 : 1);
+      h.rotateZ(this.twist * hand.side);
     }
+    if (h.visible) hand.pose(always, this.clock, this.calm);
     if (this.cracks.visible) {
       this.cracks.position.set(gate, PALM, wall + 0.05);
       this.cracks.scale.setScalar(missed ? 0.72 : outCubic(t / 0.07));
