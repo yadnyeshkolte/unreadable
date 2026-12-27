@@ -3,7 +3,7 @@ import { GATES } from '../engine/types.ts';
 import { dayOf, openBoard } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { onCrowdMessage, type CrowdMessage } from '../shared/channel.ts';
-import { scoutFace, type Look } from '../shared/looks.ts';
+import type { Look } from '../shared/looks.ts';
 import { goOffline } from '../shared/offline.ts';
 import { fmt } from '../shared/reportView.ts';
 
@@ -11,7 +11,14 @@ const $ = (id: string) => document.getElementById(id)!;
 const space = new URLSearchParams(location.search).has('soak') ? 'soak.' : '';
 const board = openBoard(space);
 const seen = new Set(board.day(dayOf(Date.now())).map((e) => e.id));
-const ARROW = ['left', 'up', 'right'].map((d) => `<i class="arrow ${d}"></i>`);
+/** Photographs of the game's own models, made by scripts/pictures.ts. */
+const PICTURES = import.meta.glob<string>('./pictures/*.webp', { eager: true, query: '?url', import: 'default' });
+const picture = (name: string) => `<img src="${PICTURES[`./pictures/${name}.webp`]}" alt="" data-is="${name}" draggable="false" />`;
+const LOOKS: Look[] = ['eye', 'coin', 'heart', 'cross', 'tick', 'swap', 'happy', 'dizzy'];
+// Everything is on the page from the start and only shown or hidden, so no face ever arrives late.
+$('face').innerHTML = LOOKS.map((l) => picture(`giant-${l}`)).join('');
+$('town').innerHTML = [0, 1, 2].map((n) => picture(`street-${n}`)).join('');
+$('wall').innerHTML = picture('wall');
 
 let newest: string | undefined;
 let idleTimer = 0;
@@ -28,10 +35,10 @@ function drawBoard(): void {
 function drawGates(m: CrowdMessage): void {
   $('gates').innerHTML = GATES.map((g) => {
     const coin = open?.coin === g ? `<span class="disc${open.big ? ' big' : ''}"></span>` : '';
-    if (m.type !== 'reveal') return `<div class="gate">${ARROW[g]}${coin}</div>`;
+    if (m.type !== 'reveal') return `<div class="gate">${coin}</div>`;
     const scout = m.guess === g;
     const you = m.choice === g ? `<span class="you ${m.outcome}">${m.outcome === 'caught' ? 'Caught' : m.outcome === 'dodged' ? 'Dodged' : 'Through'}</span>` : '';
-    return `<div class="gate${scout ? ' torn' : ''}">${scout ? scoutFace(m.outcome === 'caught' ? 'happy' : 'eye') : ARROW[g]}${coin}${you}</div>`;
+    return `<div class="gate${scout ? ' torn' : ''}">${scout ? picture(m.outcome === 'caught' ? 'hand-fist' : 'hand-open') : ''}${coin}${you}</div>`;
   }).join('');
 }
 
@@ -40,11 +47,9 @@ function headline(text: string): void {
   $('headline').style.setProperty('--n', String(text.length));
 }
 
-let shown: Look | null = null;
-/** The big face, and the colour of the whole screen, follow what just happened. */
+/** The giant's face, and the hour in the street behind it, follow what just happened. */
 function face(look: Look, mood = ''): void {
-  if (look !== shown) $('face').innerHTML = scoutFace(look);
-  shown = look;
+  for (const img of $('face').children) img.classList.toggle('on', (img as HTMLElement).dataset['is'] === `giant-${look}`);
   document.body.classList.remove('caught', 'escaped');
   if (mood) document.body.classList.add(mood);
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Hint } from '../engine/run.ts';
 import type { Outcome } from '../engine/types.ts';
 import { lookFor, type Look } from '../shared/looks.ts';
-import { dressUp } from './cast.ts';
+import { dressUp, Joints } from './cast.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
 
@@ -165,41 +165,34 @@ export class ScoutHead {
   }
 }
 
-/** Direction and length of each finger. `models/samurai.py` has the same list. */
-const FINGERS = [[2.55, 0.62], [1.95, 0.8], [1.3, 0.84], [0.68, 0.68], [-0.75, 0.6]] as const;
+/** Each joint from open to shut, measured from the half closed pose the hand was shaped in. */
+const FINGER = [[-0.42, 0.95], [-0.2, 1.05], [-0.1, 0.55]] as const, THUMB = [[-0.22, 0.5], [-0.2, 0.42], [-0.3, 0.45]] as const;
+const PALM_WAY = new THREE.Vector3(0, 0, 1);
 
 /** The giant's hand. It punches through the paper of the gate the scout chose, looking for you. */
 export class Hand {
   readonly root = new THREE.Group();
-  /** Palm, fingers and thumb without the sleeve: the part that must stay clear of the green gate. */
+  /** The glove and its plate without the sleeve: the part that must stay clear of the green gate. */
   readonly fist = new THREE.Group();
-  private fingers: { base: THREE.Group; tip: THREE.Group }[] = [];
+  private readonly joints: Joints;
 
   constructor() {
-    const groups: Record<string, THREE.Object3D> = { arm: this.root, fist: this.fist };
     this.root.add(this.fist);
-    // Four fingers over the top and a thumb underneath, all pointing outwards and then in.
-    FINGERS.forEach(([a, len], i) => {
-      const spoke = new THREE.Group(), base = new THREE.Group(), tip = new THREE.Group();
-      spoke.position.set(Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.08);
-      spoke.rotation.z = a - Math.PI / 2;
-      tip.position.y = len + 0.04;
-      base.add(tip);
-      spoke.add(base);
-      this.fist.add(spoke);
-      this.fingers.push({ base, tip });
-      groups[`base${i}`] = base; groups[`tip${i}`] = tip;
-    });
-    dressUp('hand', groups, 1.1, { air: 0 }, true);
+    this.joints = new Joints('hand', this.fist);
+    dressUp('hand', { arm: this.root, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
   }
 
   /** `curl` is 0 for a wide open hand and 1 for a fist. `nervous` makes the fingers tremble. */
   shape(curl: number, clock: number, nervous: number): void {
-    this.fingers.forEach((f, i) => {
-      const wiggle = Math.sin(clock * 26 + i * 1.7) * 0.13 * nervous;
-      f.base.rotation.x = 0.3 + curl * 1.2 + wiggle;
-      f.tip.rotation.x = 0.35 + curl * 1.05 + wiggle;
-    });
+    for (let i = 0; i < 5; i++) {
+      const thumb = i === 4, wiggle = Math.sin(clock * 26 + i * 1.7) * 0.1 * nervous;
+      // The little finger leads and the first finger follows, as in a real grip.
+      const k = Math.max(0, Math.min(1.1, curl * (1 + (i - 1.5) * 0.06))) + wiggle, first = 1 + i * 6;
+      const [a, b, c] = thumb ? THUMB : FINGER;
+      this.joints.bend(first, a[0] + (a[1] - a[0]) * k, thumb ? 0 : (i - 1.4) * 0.09 * (1 - k * 1.3), PALM_WAY);
+      this.joints.bend(first + 2, b[0] + (b[1] - b[0]) * k);
+      this.joints.bend(first + 4, c[0] + (c[1] - c[0]) * k);
+    }
   }
 }
 

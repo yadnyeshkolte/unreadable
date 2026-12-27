@@ -592,8 +592,9 @@ export class Stage {
     this.hand.fist.traverseVisible((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const points = part.geometry.getAttribute('position');
-      for (let i = 0; i < points.count; i++) {
-        this.point.fromBufferAttribute(points, i).applyMatrix4(part.matrixWorld).project(this.camera);
+      // Asks the mesh, because a glove is wherever its bones have taken it. Its corners sit so close that every sixth one will do.
+      for (let i = 0; i < points.count; i += part instanceof THREE.SkinnedMesh ? 6 : 1) {
+        part.getVertexPosition(i, this.point).applyMatrix4(part.matrixWorld).project(this.camera);
         left = Math.min(left, this.point.x); right = Math.max(right, this.point.x);
         top = Math.min(top, -this.point.y); bottom = Math.max(bottom, -this.point.y);
       }
@@ -704,7 +705,7 @@ export class Stage {
     this.lastLane = this.lane;
     this.runner.root.position.x = this.lane;
     this.runner.pose(this.distance, this.flip, this.leap, this.strikeAt < 0 ? lean : 0, this.roll, this.lift, this.held ? this.clock : 0);
-    this.runner.fly(real, this.clock, this.calm, this.strikeAt >= 0);
+    this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
     this.moveHand(real);
     this.bangFor -= slowed;

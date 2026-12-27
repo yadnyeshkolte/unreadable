@@ -1,88 +1,88 @@
 import * as THREE from 'three';
-import { dressUp, paintOf } from './cast.ts';
+import { BLANK, dressUp, Joints, paintOf, piecesOf } from './cast.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
+import { Ribbon } from './ribbon.ts';
 
-const TAIL = 20;
-/** Points across the headband's tails, so they can curl. */
-const WIDE = 5;
+/** Bones, in the order `models/ninja.py` lists them. Each joint is a helper followed by the joint itself. */
+const PELVIS = 0, SPINE = 1, NECK = 3, HEAD = 4;
+const HIP = [5, 11], KNEE = [7, 13], ANKLE = [9, 15], SHOULDER = [17, 23], ELBOW = [19, 25], WRIST = [21, 27];
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
-/** Heights of the joints. `models/ninja.py` has the same numbers. */
-const HIP = 1.42, KNEE = 0.68, SHOULDER = 2.36, ELBOW = 0.5, HEAD = 2.98;
+/** Height the body turns about in a somersault. */
+const PIVOT = 1.5;
 
-/** Two joints: shoulder and elbow, or hip and knee. */
-interface Limb { top: THREE.Group; mid: THREE.Group }
+/**
+ * One leg through one full stride of a sprint: part of the stride, then hip, knee and ankle.
+ * The foot lands at 0, pushes off at 0.28, folds up behind, and the knee drives forward.
+ */
+const STRIDE = [
+  [0, 0.72, 0.38, 0.02], [0.12, 0.34, 0.52, 0.28], [0.28, -0.42, 0.22, -0.6], [0.42, -0.22, 1.35, -0.55],
+  [0.56, 0.62, 2.1, -0.1], [0.72, 1.5, 1.7, 0.12], [0.88, 1.28, 0.7, 0.1],
+] as const;
+const PUSH = 0.28;
 
-function limb(x: number, y: number, upper: number): Limb {
-  const top = new THREE.Group(), mid = new THREE.Group();
-  top.position.set(x, y, 0);
-  mid.position.y = -upper;
-  top.add(mid);
-  return { top, mid };
+/** A smooth curve through the stride, which joins up with itself. */
+function stride(at: number, joint: 1 | 2 | 3): number {
+  const t = at - Math.floor(at), n = STRIDE.length;
+  let i = n - 1;
+  while (STRIDE[i]![0] > t) i--;
+  const key = (k: number) => { const r = STRIDE[((k % n) + n) % n]!; return [r[0] + Math.floor(k / n), r[joint]] as const; };
+  const [t0, a] = key(i - 1), [t1, b] = key(i), [t2, c] = key(i + 1), [t3, d] = key(i + 2);
+  const k = (t - t1) / (t2 - t1), wide = t2 - t1, m1 = ((c - a) / (t2 - t0)) * wide, m2 = ((d - b) / (t3 - t1)) * wide;
+  return (2 * k ** 3 - 3 * k ** 2 + 1) * b + (k ** 3 - 2 * k ** 2 + k) * m1 + (3 * k ** 2 - 2 * k ** 3) * c + (k ** 3 - k ** 2) * m2;
 }
+
+/** How far under the hip joint the lowest part of a foot is, for a body that leans. */
+function reach(lean: number, hip: number, knee: number, ankle: number): number {
+  const down = (y: number, z: number, a: number) => y * Math.cos(a) - z * Math.sin(a);
+  const thigh = lean + hip, shin = thigh - knee, foot = shin + ankle;
+  return -(down(-0.74, -0.06, thigh) + down(-0.74, 0.12, shin) + Math.min(down(-0.19, 0.12, foot), down(-0.19, -0.3, foot)));
+}
+
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const soft = (k: number) => { const t = Math.min(1, Math.max(0, k)); return t * t * (3 - 2 * t); };
 
 export class Runner {
   readonly root = new THREE.Group();
-  /** The headband flies free of the body, so it lives beside it in the scene. */
+  /** Loose cloth flies free of the body, so it lives beside it in the scene. */
   readonly tails = new THREE.Group();
   private body = new THREE.Group();
   private middlePart = new THREE.Group();
-  private head = new THREE.Group();
-  private legs: Limb[];
-  private arms: Limb[];
+  private readonly joints = new Joints('ninja', this.body);
   private readonly shirt: THREE.CanvasTexture;
   private shown = '';
   private streak = 0;
   private length = 1;
-  private ribbons: { geometry: THREE.BufferGeometry; side: number }[] = [];
-  private trail: number[] = Array(TAIL).fill(0);
-  private anchor = new THREE.Vector3();
+  private readonly band: Ribbon[];
+  private readonly sash: Ribbon[];
+  private sewn = new THREE.Vector3();
 
   constructor() {
-    this.head.position.y = HEAD;
-    this.legs = [-1, 1].map((s) => limb(s * 0.17, HIP, KNEE));
-    this.arms = [-1, 1].map((s) => limb(s * 0.46, SHOULDER, ELBOW));
-    this.body.add(this.head, ...this.legs.map((l) => l.top), ...this.arms.map((l) => l.top));
-    dressUp('ninja', {
-      body: this.body, head: this.head, thigh0: this.legs[0]!.top, thigh1: this.legs[1]!.top, shin0: this.legs[0]!.mid, shin1: this.legs[1]!.mid,
-      upper0: this.arms[0]!.top, upper1: this.arms[1]!.top, fore0: this.arms[0]!.mid, fore1: this.arms[1]!.mid,
-    }, 1, { air: 0 }, true);
+    dressUp('ninja', { skin: this.body }, 1, { air: 0 }, true, this.joints);
 
-    // The number is sewn on, so it bends with the back.
+    // The number is a panel of its own on the back of the jacket, so it folds with the cloth.
     this.shirt = canvasTexture(256, 256, () => {});
-    const cloth = new THREE.PlaneGeometry(0.62, 0.62, 14, 10), at = cloth.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      const x = at.getX(i), y = at.getY(i);
-      at.setZ(i, 0.292 * Math.sqrt(Math.max(0.05, 1 - (x / 0.46) ** 2)) - 0.16 * Math.max(0, -y) - 0.3 * Math.max(0, y - 0.12) ** 1.5);
+    const ink = new THREE.MeshLambertMaterial({ map: this.shirt, emissive: 0xffffff, emissiveMap: this.shirt, emissiveIntensity: 0.5, transparent: true });
+    for (const { geometry } of piecesOf('ninja').filter((p) => p.material === BLANK)) {
+      const at = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox!;
+      for (let i = 0; i < at.count; i++) uv.setXY(i, (at.getX(i) - min.x) / (max.x - min.x), (at.getY(i) - min.y) / (max.y - min.y));
+      const back = new THREE.SkinnedMesh(geometry, ink);
+      back.frustumCulled = false;
+      back.bind(this.joints.skeleton, new THREE.Matrix4());
+      this.body.add(back);
     }
-    const back = new THREE.Mesh(cloth, new THREE.MeshBasicMaterial({ map: this.shirt, transparent: true }));
-    back.position.set(0, 2.03, 0.012);
-    this.body.add(back);
-    // Turn about the middle of the body when flipping, not about the feet.
-    this.body.position.y = -1.5;
-    this.middlePart.position.y = 1.5;
+    this.body.position.y = -PIVOT;
+    this.middlePart.position.y = PIVOT;
     this.middlePart.add(this.body);
     this.root.add(this.middlePart);
 
     const silk = paintOf('silk', 1, { air: 0, through: 1.6, side: THREE.DoubleSide });
-    for (const side of [-1, 1]) {
-      const geometry = new THREE.BufferGeometry(), count = TAIL * WIDE, uv = new Float32Array(count * 2), color = new Float32Array(count * 3);
-      const index: number[] = [];
-      for (let i = 0; i < TAIL; i++) for (let k = 0; k < WIDE; k++) {
-        const n = i * WIDE + k;
-        uv[n * 2] = k * 0.1; uv[n * 2 + 1] = i * 0.14; color[n * 3] = 1;
-        if (i < TAIL - 1 && k < WIDE - 1) index.push(n, n + 1, n + WIDE, n + 1, n + WIDE + 1, n + WIDE);
-      }
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-      geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-      geometry.setIndex(index);
-      const mesh = new THREE.Mesh(geometry, silk);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      this.ribbons.push({ geometry, side });
-      this.tails.add(mesh);
-    }
+    this.band = [-1, 1].map((s) => new Ribbon(silk, s, 0.13, 0.66));
+    this.sash = [-1, 1].map((s) => new Ribbon(silk, s, 0.085, 0.4));
+    this.tails.add(...[...this.band, ...this.sash].map((r) => r.mesh));
     this.wear(0);
   }
 
@@ -116,58 +116,48 @@ export class Runner {
    * `kick` is time spent in the giant's fist, where the legs run on nothing.
    */
   pose(distance: number, flip: number, leap: number, lean: number, roll = 0, lift = 0, kick = 0): void {
-    const phase = distance * 0.92 + kick * 38;
-    const air = Math.max(flip > 0 ? 1 : 0, kick > 0 ? 0 : leap);
-    for (const [i, l] of this.legs.entries()) {
-      const a = phase + i * Math.PI;
-      const hip = Math.sin(a) * 1.05 + 0.18, knee = -Math.max(0, Math.cos(a + 0.5)) * 1.75 - 0.15;
-      const tuck = flip > 0 ? 1.9 : i ? 0.9 : -0.75, bend = flip > 0 ? -2.1 : i ? -1.5 : -0.35;
-      l.top.rotation.x = hip + (tuck - hip) * air;
-      l.mid.rotation.x = knee + (bend - knee) * air;
+    const at = (distance * 0.92 + kick * 24) / (Math.PI * 2), held = kick > 0;
+    const tuck = flip > 0 ? soft(flip / 0.16) * soft((1 - flip) / 0.2) : 0, dive = held ? 0 : leap * (1 - tuck), run = 1 - Math.max(tuck, dive);
+    const tilt = -0.24 - dive * 0.46;
+    const j = this.joints;
+
+    let low = 0;
+    for (const i of [0, 1] as const) {
+      const t = at + i * 0.5, s = i ? 1 : -1;
+      const hip = mix(mix(stride(t, 1), 2.05, tuck), i ? 0.95 : -0.4, dive), knee = mix(mix(stride(t, 2), 2.2, tuck), i ? 1.6 : 0.3, dive), ankle = mix(stride(t, 3), -0.5, Math.max(tuck, dive));
+      j.bend(HIP[i]!, hip);
+      j.bend(KNEE[i]!, knee);
+      j.bend(ANKLE[i]!, ankle);
+      low = Math.max(low, reach(tilt, hip, knee, ankle));
+
+      // Each arm goes with the other leg. The elbow opens behind and shuts in front.
+      const swing = Math.cos((t + 0.5 - 0.77) * Math.PI * 2);
+      j.bend(SHOULDER[i]!, mix(mix(0.42, 0.2, tuck), -0.1, dive), mix(mix(swing * 0.88 - 0.22, 1.25, tuck), 2.35, dive), X);
+      j.bend(ELBOW[i]!, mix(mix(1.02 + swing * 0.38, 0.85, tuck), -0.25, dive));
+      j.bend(WRIST[i]!, mix(-0.12 * swing, 0, 1 - run), s * 0.1, Y);
     }
-    for (const [i, l] of this.arms.entries()) {
-      const s = i ? 1 : -1;
-      const swing = -Math.sin(phase + i * Math.PI) * 1.05;
-      const up = flip > 0 ? 2.5 : 2.75;
-      l.top.rotation.set(swing + (up - swing) * air, 0, s * (0.2 + air * 0.42));
-      l.mid.rotation.x = 1.55 * (1 - air) + 0.25 * air;
-    }
-    const bob = Math.abs(Math.cos(phase));
-    this.middlePart.rotation.set(-0.2 - leap * 0.5 + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
-    this.middlePart.position.y = 1.5 + bob * 0.18 * (1 - air) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
-    const squash = 1 + (bob - 0.5) * 0.09 * (1 - air) + leap * 0.12;
-    this.body.scale.set(2 - squash, squash, 2 - squash);
-    this.head.rotation.set(0.12, lean * 0.3, Math.sin(phase) * 0.05);
+
+    // The hips turn with the leading leg, the shoulders turn against them, and the head stays on the gates.
+    const twist = Math.cos((at - 0.75) * Math.PI * 2) * run, sink = Math.sin((at - 0.02) * Math.PI * 2) * run;
+    j.skeleton.bones[PELVIS]!.rotation.set(0, -twist * 0.2, sink * 0.07);
+    j.bend(SPINE, -0.1 * run - tuck * 0.75 + dive * 0.3, twist * 0.5, Y);
+    j.bend(NECK, 0.3 * run - tuck * 0.5 + dive * 0.55, -twist * 0.27 + lean * 0.3, Y);
+
+    // One foot stands on the walkway while it pushes. Between pushes the runner is in the air.
+    const step = (at * 2 - Math.floor(at * 2)) / 2;
+    const hop = step > PUSH ? Math.sin(((step - PUSH) / (0.5 - PUSH)) * Math.PI) * 0.2 : 0;
+    const stand = low - 0.17 * Math.cos(tilt) + hop;
+    this.middlePart.rotation.set(tilt + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
+    this.middlePart.position.y = PIVOT + (held ? 0 : (stand - PIVOT) * run) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
   }
 
-  /** The cloth remembers where the runner was a moment ago. `short` tucks it in, so it cannot hide the green gate. */
-  fly(dt: number, clock: number, still: boolean, short = false): void {
+  /** Moves the loose cloth. `short` tucks it in, so it cannot hide the green gate. */
+  fly(dt: number, still: boolean, short = false): void {
     const want = short ? 0.6 : 0.75 + Math.min(12, this.streak) * 0.24;
     this.length += (want - this.length) * Math.min(1, dt * (want < this.length ? 14 : 4));
-    this.head.updateWorldMatrix(true, false);
-    this.anchor.set(0, 0.1, 0.46).applyMatrix4(this.head.matrixWorld);
-    this.trail.unshift(this.anchor.x);
-    this.trail.length = TAIL;
-    // It lags behind a sidestep, but never far enough to cover a gate.
-    for (let i = 1; i < TAIL; i++) this.trail[i] = Math.max(this.trail[i - 1]! - 0.1, Math.min(this.trail[i - 1]! + 0.1, this.trail[i]!));
-    const wind = still ? 0.25 : 1;
-    for (const r of this.ribbons) {
-      const at = r.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < TAIL; i++) {
-        const k = i / (TAIL - 1);
-        const wave = Math.sin(clock * 15 - i * 0.75 + r.side) * 0.24 * k * wind;
-        const x = this.trail[i]! + r.side * (0.1 + k * this.length * 0.62) + wave * 0.6;
-        const y = this.anchor.y + k * this.length * 0.42 + Math.sin(clock * 12 - i * 0.6 + r.side * 2) * 0.2 * k * wind;
-        const z = this.anchor.z + k * this.length * 0.5;
-        // It widens, thins out to a point, and curls across its width like a real strip of cloth.
-        const half = (0.075 + 0.1 * Math.sin(Math.min(1, k * 1.5) * Math.PI * 0.5)) * (k > 0.86 ? 1 - (k - 0.86) * 5.5 : 1), curl = Math.sin(clock * 10 - i * 0.55 + r.side) * 0.9 * wind;
-        for (let j = 0; j < WIDE; j++) {
-          const c = (j / (WIDE - 1)) * 2 - 1;
-          at.setXYZ(i * WIDE + j, x - c * half * 0.25 * r.side, y - c * half * Math.cos(curl * 0.5), z + c * half * Math.sin(curl * 0.5) + (1 - c * c) * 0.05 * Math.sin(clock * 8 - i * 0.7));
-        }
-      }
-      at.needsUpdate = true;
-      r.geometry.computeVertexNormals();
-    }
+    const wind = still ? 0.35 : 1, bones = this.joints.skeleton.bones;
+    bones[HEAD]!.updateWorldMatrix(true, false);
+    for (const r of this.band) r.fly(dt, bones[HEAD]!.localToWorld(this.sewn.set(r.side * 0.05, 0.38, 0.29)), this.length * (r.side > 0 ? 0.76 : 1), wind);
+    for (const r of this.sash) r.fly(dt, bones[PELVIS]!.localToWorld(this.sewn.set(0.2 + r.side * 0.03, 0.17, 0.27)), r.side > 0 ? 0.72 : 0.9, wind * 0.7);
   }
 }

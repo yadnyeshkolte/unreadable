@@ -87,6 +87,8 @@ export interface MatterOptions {
   alive?: boolean;
   /** Paint rubbed off along the edges, down to this colour. Needs the edges baked into the green vertex colour. */
   worn?: number;
+  /** A second colour of leather, sewn on where the blue vertex colour is over 0.6. Below that it is dirt. */
+  stain?: number;
   /** How much sunlight comes through from behind: cloth, paper, thin leather. */
   through?: number;
   /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
@@ -116,6 +118,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
     uGrain: { value: new THREE.Vector3(o.bump ?? 1, o.rough ?? 1, o.metal ?? 0) },
     ...(o.dapple ? { uLeaves: { value: leaves() } } : {}),
     ...(o.crowd ? { uInks: { value: o.crowd.colours }, uHop: o.crowd.hop } : {}),
+    ...(o.stain === undefined ? {} : { uStain: { value: new THREE.Color(o.stain) } }),
     ...(o.alive ? { uWorn: { value: new THREE.Color(o.worn ?? 0) }, uAlive: { value: new THREE.Vector3(o.worn === undefined ? 0 : 1, o.through ?? 0, o.air ?? 1) } } : {}),
   };
   m.userData.tint = own.uTint.value;
@@ -146,6 +149,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         uniform sampler2D uColor, uForm; uniform vec3 uTint, uGrain; varying vec2 vSkin; varying vec3 vAt;
         ${o.dapple ? 'uniform sampler2D uLeaves;' : ''}
         ${o.alive ? 'uniform vec3 uWorn, uAlive;' : ''}
+        ${o.stain === undefined ? '' : 'uniform vec3 uStain;'}
         ${o.crowd ? 'uniform vec3 uInks[11]; varying vec2 vWho;' : ''}
         void main() {`)
       // Vertex colours carry baked openness, not colour.
@@ -170,6 +174,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
           open *= vColor.r;
         #endif
         vec3 body = skin.rgb * uTint;
+        ${o.stain === undefined ? '' : 'float sewn = smoothstep(0.6, 0.64, vColor.b); body = mix(body * (1.0 - min(vColor.b, 0.5) * vec3(0.7, 0.85, 0.95)), uStain * (0.5 + skin.g), sewn);'}
         ${o.crowd ? `
         // Robes come in four colours. Under the roof there is no sun, only paper windows behind and lanterns in front.
         int ink = int(vWho.x + 0.5); body *= uInks[ink == 0 && vWho.y > 0.5 ? int(vWho.y + 7.5) : ink]; shade = 0.0;` : ''}
@@ -198,7 +203,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         float rough = clamp(form.b * uGrain.y, 0.08, 1.0), a2 = rough * rough * rough * rough;
         float nh = max(dot(normal, h), 0.0), nv = max(dot(normal, toEye), 0.02), d = nh * nh * (a2 - 1.0) + 1.0;
         float glance = 1.0 - max(dot(h, toEye), 0.0), edge = 1.0 - nv; glance *= glance * glance * glance * glance; edge *= edge * edge * edge * edge;
-        light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);
+        light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * ${o.alive ? '0.5 / max(mix(2.0 * nl * nv, nl + nv, rough * rough), 0.1)' : '0.25 / max(nl * nv, 0.05)'}, 24.0);
         ${o.alive ? `
         vec3 half2 = normalize(lampV + toEye); float nh2 = max(dot(normal, half2), 0.0), d2 = nh2 * nh2 * (a2 - 1.0) + 1.0;
         light += lamp * f0 * min(a2 / (3.14159 * d2 * d2), 9.0) * 0.5 * open;` : ''}`}
@@ -213,7 +218,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         outgoingLight = film(${o.alive ? 'mix(light, veil(light, vAt), uAlive.z)' : 'veil(light, vAt)'});
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}`;
   return m;
 }
 
@@ -333,9 +338,14 @@ function makeSkins() {
     const n = at(fine, x, y), m = at(mid, x * 2, y * 2), s = at(soft, x, y), line = 1 - step(0, 0.05, Math.abs(m - 0.5)), tone = 0.8 + s * 0.14 + n * 0.1 - line * 0.05;
     g.r = tone; g.g = tone * 0.98; g.b = tone * 0.96; g.high = n * 0.3 - line * 0.16; g.rough = 0.5 + n * 0.2 + line * 0.2; g.open = 1 - line * 0.25;
   });
+  // Smoked deer hide: nearly even, with a soft nap and the odd scar.
+  const buckskin = bake(S, 2.4, (x, y, g) => {
+    const n = at(fine, x, y), m = at(mid, x * 2, y * 2), s = at(soft, x, y), pore = 1 - step(0, 0.045, Math.abs(m - 0.5)), scar = step(0.79, 0.82, at(fine, (x + y) >> 2, (x - y + 512) * 2)) * step(0.55, 0.7, s), tone = 0.9 + s * 0.16 + (n - 0.5) * 0.05 - pore * 0.02 + scar * 0.08;
+    g.r = 0.82 * tone; g.g = 0.64 * tone; g.b = 0.46 * tone; g.high = n * 0.3 - pore * 0.22 - scar * 0.2; g.rough = 0.52 + n * 0.16 + pore * 0.2; g.open = 1 - pore * 0.2;
+  });
   // Hair and silk cord: fine lines along V.
   const thread = bake(128, 3, (x, y, g) => {
     const n = at(fine, x * 3, y >> 4), k = at(fine, x * 2 + 40, (y >> 3) + (x >> 3)), tone = 0.62 + n * 0.5; g.r = g.g = g.b = tone; g.high = n * 0.7 + k * 0.2; g.rough = 0.5 + k * 0.3; g.open = 0.7 + n * 0.3;
   });
-  return { planks, stone, plaster, tiles, timber, brass, gold, cloth, lacquer, iron, leather, thread };
+  return { planks, stone, plaster, tiles, timber, brass, gold, cloth, lacquer, iron, leather, buckskin, thread };
 }

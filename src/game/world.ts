@@ -358,6 +358,38 @@ export class World {
     trunk.frustumCulled = false;
     this.grove.add(trunk, buildLeaves(gold, 0xb8420e, 0xffb52e), buildLeaves(grass, 0xb8803c, 0xffe3a0, true));
     for (const m of this.grove.children) m.renderOrder = 6;
+    this.scatter();
+  }
+
+  /** Maple leaves that have come down on the walkway: drifts along the walls, and a few that blew into the lanes. */
+  private scatter(): void {
+    const roll = dice(41), shape = new THREE.Shape(), fallen: THREE.BufferGeometry[][] = [[], []], turn = new THREE.Object3D();
+    // Five points with cuts between them, and a stem.
+    for (let i = 0; i <= 10; i++) { const a = -2.35 + (i / 10) * 4.7, r = i % 2 ? 0.42 : 1 - Math.abs(a) * 0.14, x = Math.sin(a) * r, y = Math.cos(a) * r; if (i) shape.lineTo(x, y); else shape.moveTo(x, y); }
+    shape.lineTo(0.05, -0.3); shape.lineTo(0, -0.95); shape.lineTo(-0.05, -0.3);
+    const flat = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 170; i++) {
+      const s = roll() < 0.5 ? -1 : 1, z = roll() * GROVE;
+      // Wind heaps them in some places and sweeps others clean.
+      const heap = 0.5 + 0.5 * Math.sin((z / GROVE) * Math.PI * 2 * 3 + s * 1.4) * Math.sin((z / GROVE) * Math.PI * 2 * 5 + s), out = roll() ** (1.4 + heap * 3.2);
+      const leaf = flat.clone(), p = leaf.getAttribute('position'), curl = 0.15 + roll() * 0.5;
+      for (let k = 0; k < p.count; k++) p.setY(k, (p.getX(k) ** 2 + p.getZ(k) ** 2 * 0.6) * curl);
+      leaf.computeVertexNormals();
+      turn.position.set(s * (6.75 - out * 5.6), 0.02 + roll() * 0.03, 12 - z);
+      turn.rotation.set((roll() - 0.5) * 0.5, roll() * 6.28, (roll() - 0.5) * 0.5);
+      turn.scale.setScalar(0.13 + roll() * 0.1);
+      turn.updateMatrix();
+      fallen[roll() < 0.6 ? 0 : 1]!.push(shaded(leaf.applyMatrix4(turn.matrix).toNonIndexed(), () => 0.95));
+    }
+    [0xc4481a, 0xe89a30].forEach((tint, i) => {
+      const one = mergeGeometries(fallen[i]!), every = [0, 1, 2, 3].map((k) => one.clone().translate(0, 0, -k * GROVE));
+      const mesh = new THREE.Mesh(mergeGeometries(every), matter(getSkins().cloth, { tint, bump: 0.3, baked: true, side: THREE.DoubleSide }));
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      // Before the boards, so nothing under a leaf is painted twice.
+      mesh.renderOrder = 2.5;
+      this.grove.add(mesh);
+    });
   }
 
   /** The castle and the mountains behind it. They are too far away to move. */

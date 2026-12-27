@@ -1,4 +1,5 @@
 """The giant: an empty suit of armour with a light burning inside it. The head is about one unit in radius."""
+from hand import armour, resting
 from kit import *
 
 
@@ -227,75 +228,12 @@ def body():
 
     for s, name in ((1, 'handR'), (-1, 'handL')):
         here = (s * 1.72, -0.94, 1.1)
-        palm = ball((0, 0.02, 0.05), (0.5, 0.26, 0.42))
-        fingers, plates, wide = [], [], [0.15, 0.142, 0.13, 0.1]
-        for f in range(4):
-            x = (f - 1.5) * 0.262
-            drop = 0.05 * abs(f - 1.5)
-            line = [(x * 0.9, 0.1, 0.26), (x, 0.09 - drop * 0.4, 0.6), (x * 1.02, -0.27 - drop * 0.3, 0.74), (x * 1.0, -0.56 + drop, 0.66)]
-            fingers.append(bent(line, wide))
-            plates += scales(line[:3], wide, lambda way: A([0, way[2], -way[1]]), 2)
-        thumb = bent([(-s * 0.42, 0.0, 0.2), (-s * 0.66, -0.08, 0.48), (-s * 0.6, -0.34, 0.66)], [0.17, 0.15, 0.115])
-        hand = melt(0.07, palm, *fingers, thumb, rod((0, 0.02, 0.0), (s * 0.05, 0.16, -0.5), 0.36, 0.34))
-        fig.add(name, 'glove', mould(hand, (-0.95, -0.8, -0.8), (0.95, 0.55, 1.0), 0.034), at=here, tris=1600, soft=0.4, angle=180)
-        fig.add(name, 'lacquer', plates, at=here, thick=0.025, wear=0.55)
-        fig.add(name, 'lacquer', sheet(lambda u, v: (np.sin((u - 0.5) * 2.4) * (0.52 - 0.03 * v), 0.02 + np.cos((u - 0.5) * 2.4) * 0.31 - 0.04 * v, -0.28 + v * 0.62), 14, 4), at=here, thick=0.045, bevel=0.012)
-        fig.add(name, 'gold', [tube([(np.sin(a) * 0.5, 0.02 + np.cos(a) * 0.28, 0.35) for a in np.linspace(-1.2, 1.2, 14)], 0.028, 5), moved(bead((0, 0, 0), (0.09, 0.05, 0.09), 10), (0, 0.33, 0.02))], at=here)
+        # The same glove as the one that comes through the gate, laid over the wall. The thumbs point at each other.
+        glove, dirt, place = resting(0.86, -s)
+        fig.add(name, 'glove', glove, at=here, tris=1500, soft=0.12, angle=180, wear=0.7, tag=dirt)
+        armour(fig, name, here, place)
         cuff = lathe([(0.43, 0.0), (0.47, 0.03), (0.47, 0.13), (0.43, 0.16)], 26)
         fig.add(name, 'gold', moved(cuff, (s * 0.05, 0.12, -0.36), [('x', -1.32)]), at=here)
         sleeve = lathe([(0.42, 0.1), (0.55, 0.3), (0.72, 0.7), (0.86, 1.3)], 48, ridge=lambda a, k: 1 + 0.045 * np.sin(a * 11 + k * 3))
         fig.add(name, 'cloth', moved(sleeve, (s * 0.05, 0.12, -0.36), [('x', -1.1)]), at=here, wear=0, angle=180)
-    return fig
-
-
-FINGERS = [(2.55, 0.62, False), (1.95, 0.8, False), (1.3, 0.84, False), (0.68, 0.68, False), (-0.75, 0.6, True)]
-
-
-def hand():
-    """The hand that comes through the gate. The palm looks at the player, and the arm runs away behind it."""
-    fig = Figure('hand', 1.2)
-    at = (0, 0, 0)
-    roots = [A([np.cos(a) * 0.55, np.sin(a) * 0.55, 0.08]) for a, _, _ in FINGERS]
-    palm = melt(0.22, ball((0, 0, -0.02), (0.76, 0.7, 0.34)), ball((0.3, -0.28, 0.14), (0.34, 0.3, 0.26)), ball((-0.36, -0.2, 0.1), (0.3, 0.42, 0.25)), *[ball(r * A([0.92, 0.92, 1]) + A([0, 0, 0.06]), 0.23) for r in roots[:4]])
-    palm = melt(0.2, palm, rod((0, -0.02, -0.1), (0, 0, -0.75), 0.5, 0.52))
-    lines = [bent([(-0.56, 0.16, 0.36), (-0.2, 0.0, 0.33), (0.2, 0.04, 0.36), (0.56, 0.26, 0.36)], [0.03] * 4), bent([(-0.02, 0.24, 0.32), (-0.16, 0.0, 0.33), (-0.1, -0.3, 0.38), (0.06, -0.58, 0.32)], [0.03] * 4), bent([(-0.5, 0.36, 0.34), (-0.1, 0.24, 0.32), (0.3, 0.3, 0.34)], [0.022] * 3)]
-    palm = carve(0.09, palm, *lines)
-    fig.add('fist', 'glove', mould(palm, (-1, -1, -1), (1, 1, 0.7), 0.034), at=at, tris=2310, soft=0.4, angle=180)
-    for i, (a, long, thumb) in enumerate(FINGERS):
-        r = 0.215 if thumb else 0.185
-        tip = long * 0.72
-        root = roots[i]
-        base = melt(0.08, rod((0, -0.12, 0), (0, long, 0), r * 1.08, r * 0.86), ball((0, long * 0.42, r * 0.32), (r * 0.8, long * 0.3, r * 0.84)), ball((0, long, -r * 0.14), r * 1.0))
-        end = melt(0.08, rod((0, 0, 0), (0, tip, 0), r * 0.9, r * 0.62), ball((0, tip * 0.4, r * 0.24), (r * 0.72, tip * 0.24, r * 0.7)), ball((0, tip * 0.92, r * 0.16), (r * 0.68, r * 1.0, r * 0.62)))
-        end = carve(0.06, end, *[slab((0, y, r * 1.0), (r * 1.2, 0.012, 0.07), 0.008) for y in (0.0, tip * 0.66)])
-        # The rest pose is half open, close enough for the baked shade.
-        c, n = np.cos(a - np.pi / 2), np.sin(a - np.pi / 2)
-        far = root + A([-n * long, c * long, 0.1])
-        fig.add(f'base{i}', 'glove', mould(base, (-0.35, -0.45, -0.35), (0.35, long + 0.35, 0.35), 0.03), at=root, tris=500, soft=0.4, angle=180)
-        fig.add(f'tip{i}', 'glove', mould(end, (-0.35, -0.35, -0.35), (0.35, tip + 0.35, 0.35), 0.03), at=far, tris=500, soft=0.4, angle=180)
-        back = lambda way: A([0, 0, -1.0])
-        fig.add(f'base{i}', 'lacquer', scales([(0, 0.05, 0), (0, long * 0.95, 0)], [r * 1.03, r * 0.98], back, 2), at=root, thick=0.03, bevel=0.008, wear=0.55)
-        fig.add(f'tip{i}', 'lacquer', scales([(0, 0.06, 0), (0, tip * 0.95, 0)], [r * 0.99, r * 0.85], back, 2), at=far, thick=0.03, bevel=0.008, wear=0.55)
-        fig.add(f'base{i}', 'gold', bead((0, long * 0.98, -r * 1.02), (0.07, 0.07, 0.045), 8), at=root)
-        # Gold rings where the leather is sewn to the iron.
-        fig.add(f'tip{i}', 'gold', tube([(np.cos(q) * r * 0.99, 0.05, np.sin(q) * r * 0.99) for q in np.linspace(np.pi, TAU, 9)], 0.022, 5), at=far)
-
-    # lathe turns about Y; after the turn, height runs along -Z.
-    fig.add('arm', 'gold', moved(lathe([(0.56, 0.0), (0.66, 0.03), (0.74, 0.1), (0.76, 0.2), (0.7, 0.27), (0.6, 0.3)], 40), (0, 0, -0.5), [('x', -np.pi / 2)]), at=at)
-    fig.add('arm', 'gold', [bead((np.cos(a) * 0.73, np.sin(a) * 0.73, -0.64), 0.045, 5) for a in np.arange(16) / 16 * TAU], at=at)
-    sleeve = lathe([(0.6, 0.1), (0.72, 0.6), (0.8, 1.6), (0.9, 3.4), (1.0, 6.0), (1.1, 16.2)], 60, ridge=lambda a, k: 1 + 0.03 * np.sin(a * 13 + k * 9) + 0.02 * np.sin(a * 7 - k * 16))
-    fig.add('arm', 'cloth', moved(sleeve, (0, 0, -0.5), [('x', -np.pi / 2)]), at=at, wear=0, angle=180)
-    splints = []
-    for i in range(10):
-        a = i / 10 * TAU
-
-        def at_(u, v, a=a):
-            q, z = a + (u - 0.5) * 0.46, 0.85 + v * 3.3
-            r = 0.86 + 0.17 * v ** 0.8 + 0.05 * (1 - abs(u - 0.5) * 2)
-            return np.cos(q) * r, np.sin(q) * r, -z
-        splints.append(sheet(at_, 2, 5))
-    fig.add('arm', 'lacquer', splints, at=at, thick=0.05, bevel=0.014)
-    for z, r in ((1.15, 0.98), (2.3, 1.05), (3.5, 1.1)):
-        fig.add('arm', 'gold', tube([(np.cos(a) * r, np.sin(a) * r, -z) for a in np.arange(36) / 36 * TAU], 0.05, 6, closed=True, flat=0.7), at=at)
-        fig.add('arm', 'gold', [bead((np.cos(a) * (r + 0.03), np.sin(a) * (r + 0.03), -z), 0.06, 5) for a in np.arange(10) / 10 * TAU], at=at)
     return fig

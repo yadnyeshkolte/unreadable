@@ -11,6 +11,7 @@ import json
 import struct
 
 import bpy
+import bmesh  # comes with bpy, so it must be second
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -120,8 +121,14 @@ def mould(f, lo, hi, step):
     lo, hi = A(lo, float), A(hi, float)
     n = np.ceil((hi - lo) / step).astype(int) + 1
     axes = [lo[i] + np.arange(n[i]) * step for i in range(3)]
-    grid = np.stack(np.meshgrid(*axes, indexing='ij'), -1).reshape(-1, 3)
-    d = np.concatenate([f(part) for part in np.array_split(grid, max(1, len(grid) // 200000))]).reshape(n)
+    ask = lambda q: np.concatenate([f(part) for part in np.array_split(q, max(1, len(q) // 200000))])
+    # A rough look first. Only places near the surface are worth a close one.
+    rough = [a[::4] for a in axes]
+    near = ask(np.stack(np.meshgrid(*rough, indexing='ij'), -1).reshape(-1, 3)).reshape([len(a) for a in rough])
+    pick = [np.minimum((np.arange(m) + 2) // 4, len(a) - 1) for m, a in zip(n, rough)]
+    d = near[np.ix_(*pick)].copy()
+    close = np.abs(d) < step * 6
+    d[close] = ask(np.stack(np.meshgrid(*axes, indexing='ij'), -1)[close])
     corners = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
     at = lambda c: d[c[0]:n[0] - 1 + c[0], c[1]:n[1] - 1 + c[1], c[2]:n[2] - 1 + c[2]]
     total, count = np.zeros((*(n - 1), 3)), np.zeros(n - 1)
@@ -216,7 +223,9 @@ def lathe(profile, sides, start=0.0, sweep=TAU, ridge=None):
             q = r * (ridge(a, k / (len(p) - 1)) if ridge else 1)
             v.append((np.sin(a) * q, y, np.cos(a) * q))
     m = len(p)
-    return A(v), [(i * m + j, i * m + j + 1, ((i + 1) % n) * m + j + 1, ((i + 1) % n) * m + j) for i in range(n if full else n - 1) for j in range(m - 1)]
+    f = [(i * m + j, i * m + j + 1, ((i + 1) % n) * m + j + 1, ((i + 1) % n) * m + j) for i in range(n if full else n - 1) for j in range(m - 1)]
+    # Outside is outside, whether the profile was given from the top or from the bottom.
+    return A(v), [q[::-1] for q in f] if p[-1][1] > p[0][1] else f
 
 
 def bead(c, r, sides=6):
@@ -303,24 +312,103 @@ def finish(shape, thick=0.0, bevel=0.0, smooth=0, tris=None, angle=40):
     return co.reshape(-1, 3), who.reshape(-1, 3), no.reshape(-1, 3, 3)
 
 
+def strongest(w):
+    """The four bones that matter most: their numbers, then their shares."""
+    who = np.argsort(-w, axis=1)[:, :4]
+    share = np.take_along_axis(w, who, 1)
+    return np.concatenate([who, share / share.sum(1, keepdims=True)], 1)
+
+
+def sliced(shape, *cuts):
+    """Cuts a shape clean along planes: (a point, the way that is thrown away, which places the cut may touch)."""
+    mesh = bmesh.new()
+    vs = [mesh.verts.new(tuple(map(float, p))) for p in shape[0]]
+    for q in shape[1]:
+        mesh.faces.new([vs[i] for i in q])
+    for at, way, near in cuts:
+        faces = [f for f in mesh.faces if near is None or near(f.calc_center_median())]
+        geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
+        bmesh.ops.bisect_plane(mesh, geom=geom, dist=1e-4, plane_co=Vector(at), plane_no=Vector(way), clear_outer=True)
+    loose = [v for v in mesh.verts if not v.link_faces]
+    bmesh.ops.delete(mesh, geom=loose, context='VERTS')
+    mesh.verts.index_update()
+    out = A([tuple(v.co) for v in mesh.verts]), [tuple(v.index for v in f.verts) for f in mesh.faces]
+    mesh.free()
+    return out
+
+
+def hug(f, y, a, lift=0.0, centre=(0, 0), far=0.9):
+    """The point where a level line from the middle, at angle a from the back, leaves a shape."""
+    way = A([np.sin(a), 0, np.cos(a)])
+    r = far
+    for _ in range(22):
+        r -= float(f((A([centre[0], y, centre[1]]) + way * r)[None])[0]) * 0.75
+    return A([centre[0], y, centre[1]]) + way * (r + lift)
+
+
+def drape(shape, body, held, slack=0.1, frames=26, gravity=-6.0, stiff=0.6):
+    """Lets a garment hang on a body with Blender's cloth simulation, so its folds are real ones.
+    `held` says how firmly each place is pinned. `slack` is how much wider the cloth is cut than the shape it starts as."""
+    scene = bpy.context.scene
+
+    def put(name, v, f):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([tuple(map(float, p)) for p in v], [], [tuple(map(int, q)) for q in f])
+        o = bpy.data.objects.new(name, mesh)
+        scene.collection.objects.link(o)
+        return o
+    under, cloth = put('under', *body), put('cloth', *shape)
+    under.modifiers.new('c', 'COLLISION')
+    under.collision.thickness_outer, under.collision.cloth_friction = 0.012, 12
+    pins = cloth.vertex_groups.new(name='pins')
+    for i, w in enumerate(held(A(shape[0], float))):
+        if w > 0:
+            pins.add([i], float(w), 'REPLACE')
+    m = cloth.modifiers.new('c', 'CLOTH')
+    c = m.settings
+    c.quality, c.mass, c.air_damping = 6, 0.25, 2
+    c.tension_stiffness = c.compression_stiffness = 22
+    c.shear_stiffness, c.bending_stiffness = 8, stiff
+    c.vertex_group_mass, c.pin_stiffness = 'pins', 1
+    c.shrink_min = -slack
+    m.collision_settings.distance_min, m.collision_settings.collision_quality = 0.012, 3
+    m.collision_settings.use_self_collision = False
+    m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
+    scene.gravity = (0, gravity, 0)
+    for k in range(1, frames + 1):
+        scene.frame_set(k)
+    done = cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    out = np.empty(len(done.vertices) * 3)
+    done.vertices.foreach_get('co', out)
+    for o in (under, cloth):
+        bpy.data.objects.remove(o)
+    scene.frame_set(1)
+    return out.reshape(-1, 3), shape[1]
+
+
 class Figure:
     """One character: groups that move, each made of parts in one material."""
 
     def __init__(self, name, reach):
         self.name, self.reach, self.parts = name, reach, []
+        # For a body with one skin over many bones: (parent, place, hinge, 1 if it turns half as far).
+        self.bones = None
 
-    def add(self, group, material, shape, at=(0, 0, 0), wear=1.0, tag=0.0, ink=0, soft=0.0, **how):
+    def add(self, group, material, shape, at=(0, 0, 0), wear=1.0, tag=0.0, ink=0, soft=0.0, skin=None, **how):
         """`shape` is in the group's own space; `at` is where the group rests, so neighbours can shade each other.
-        `soft` holds the baked shade back, `tag` and `ink` are two numbers the game can read at every corner."""
+        `soft` holds the baked shade back, `tag` and `ink` are two numbers the game can read at every corner; `tag` may be worked out from places.
+        `skin` gives the pull of every bone at places, for parts that bend."""
         if isinstance(shape, list):
             shape = heap(shape)
         co, tri, no = finish(shape, **how)
-        self.parts.append({'group': group, 'material': material, 'co': co, 'tri': tri, 'no': no, 'at': A(at, float), 'wear': wear, 'tag': tag, 'ink': ink, 'soft': soft})
+        self.parts.append({'group': group, 'material': material, 'co': co, 'tri': tri, 'no': no, 'at': A(at, float), 'wear': wear, 'tag': tag(co) if callable(tag) else np.full(len(co), tag), 'ink': ink, 'soft': soft, 'skin': strongest(skin(co)) if skin else np.zeros((len(co), 0))})
 
     def light(self, rays=40):
         """Bakes how open every corner is to the sky, and how much edges have worn."""
         v, t, n = [], [], 0
         for p in self.parts:
+            if p['material'] == 'number':
+                continue  # painted on, so it shades nothing
             v.append(p['co'] + p['at'])
             t.append(p['tri'] + n)
             n += len(p['co'])
@@ -371,8 +459,8 @@ class Figure:
             ax = face.argmax(1)
             uv = np.where((ax == 0)[:, None], co[:, [2, 1]], np.where((ax == 1)[:, None], co[:, [0, 2]], co[:, [0, 1]])) * skin
             who = tri.ravel()
-            rgb = np.stack([p['open'][who], p['edge'][who], np.full(len(who), p['tag']), np.full(len(who), p['ink'] / 255)], 1)
-            piles.setdefault((p['group'], p['material']), []).append(np.concatenate([co, no, uv, rgb], 1))
+            rgb = np.stack([p['open'][who], p['edge'][who], p['tag'][who], np.full(len(who), p['ink'] / 255)], 1)
+            piles.setdefault((p['group'], p['material']), []).append(np.concatenate([co, no, uv, rgb, p['skin'][who]], 1))
         for (group, material), rows in piles.items():
             rows = np.concatenate(rows)
             yield group, material, *np.unique(np.round(rows, 5), axis=0, return_inverse=True)
@@ -391,13 +479,18 @@ def save(path, figures, skin):
             norm = np.round(np.clip(rows[:, 3:6], -1, 1) * 127).astype('i1')
             uv = np.round(rows[:, 6:8] / wide * 32767).astype('<i2')
             rgb = np.round(np.clip(rows[:, 8:12], 0, 1) * 255).astype('u1')
+            bend = []
+            if rows.shape[1] > 12:
+                share = np.round(rows[:, 16:20] * 255).astype(int)
+                share[:, 0] += 255 - share.sum(1)
+                bend = [rows[:, 12:16].astype('u1').tobytes(), share.astype('u1').tobytes()]
             pad = lambda a: np.pad(a, ((0, 0), (0, 1))).astype(a.dtype).tobytes()
-            blobs = [pad(place), pad(norm), uv.tobytes(), rgb.tobytes(), index.astype('<u2' if len(rows) < 65536 else '<u4').tobytes()]
+            blobs = [pad(place), pad(norm), uv.tobytes(), rgb.tobytes(), *bend, index.astype('<u2' if len(rows) < 65536 else '<u4').tobytes()]
             blobs = [b + b'\0' * (-len(b) % 4) for b in blobs]
-            parts.append({'group': group, 'material': material, 'at': len(body), 'count': len(rows), 'index': len(index), 'size': round(float(big), 6), 'uv': round(float(wide), 6)})
+            parts.append({'group': group, 'material': material, 'at': len(body), 'count': len(rows), 'index': len(index), 'size': round(float(big), 6), 'uv': round(float(wide), 6), **({'bends': True} if bend else {})})
             body += b''.join(blobs)
             tris += len(index) // 3
-        head[fig.name] = parts
+        head[fig.name] = {'parts': parts, 'bones': [[p, *(round(float(x), 5) for x in (*at, *axis)), half] for p, at, axis, half in fig.bones or []]}
         print(f'{fig.name}: {tris} triangles in {len(parts)} pieces')
     text = json.dumps(head, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)

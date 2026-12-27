@@ -103,17 +103,22 @@ Junie's token budget ran out during the last step, which is why `908f88a` does n
 
 ## How it is drawn
 
-Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the hills and every surface while the game loads. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file of 1.3 MB. No image or model was downloaded or bought.
+Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the hills and every surface while the game loads. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file of 1.6 MB. No image or model was downloaded or bought.
 
 | | |
 |---|---|
 | Hills | 20,000 simulated raindrops wash soil down a rough mountain and carve its valleys (`land.ts`) |
 | Wood, stone, plaster, tiles, brass | Physically based, with grain, cracks, wear and lichen made by code. Polished surfaces mirror the sky more at flat angles (`matter.ts`) |
 | Light | A low sun with soft shadows, light bounced from the sky and the ground, corners that darken, and haze that takes over with distance (`air.ts`) |
+| Fallen leaves | Maple leaves scattered by a rule: heaped along the walls, thin in the lanes, swept clean in places (`world.ts`) |
 | Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
 | Characters | The giant, the ninja and the guards are written as Python that runs in Blender: soft shapes melted together for faces, gloves and cloth, bent plates for armour. The scripts also measure how much sky each corner sees, and where paint would rub off (`models/`, `cast.ts`) |
+| The giant's glove | One continuous skin over 31 bones, with palm lines, knuckles and a thumb muscle. The seams, cords and fingers follow smooth curves, and each joint bends in two halves so it never pinches (`models/hand.py`) |
+| The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. 29 bones then run a sprint cycle in which the hips and shoulders twist against each other and one foot stands on the ground while it pushes (`models/ninja.py`, `runner.ts`) |
+| Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together (`ribbon.ts`) |
 | Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |
 | Crowd | The nearest 64 guards have real bodies and throw their arms up as the game gets hot. Further away they are flat drawings in the same colours (`world.ts`) |
+| Crowd screen | Photographs of the same models, taken by `scripts/pictures.ts`, so a second monitor costs the computer almost nothing |
 | Effects | Smoke, wings and bursts have an ink line and are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`strokes.ts`) |
 
 The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. It aims for 60 pictures a second at 1080p on a laptop's built-in graphics, and lowers its own sharpness and detail when a slower or busier machine needs it.

@@ -6,8 +6,10 @@ import { getSkins, matter, type MatterOptions } from './matter.ts';
  * The ninja, the giant and the guards. They are shaped by the scripts in `models/`, which run in Blender,
  * and arrive here as one packed file: 16-bit places, 8-bit normals and baked light.
  */
-interface Entry { group: string; material: Cloth; at: number; count: number; index: number; size: number; uv: number }
-export interface Piece { group: string; material: Cloth; geometry: THREE.BufferGeometry }
+interface Entry { group: string; material: Cloth | typeof BLANK; at: number; count: number; index: number; size: number; uv: number; bends?: true }
+/** Parent, place, hinge, and 1 for a helper that turns half as far as the joint it sits in. */
+type Bone = [number, number, number, number, number, number, number, number];
+export interface Piece { group: string; material: Cloth | typeof BLANK; geometry: THREE.BufferGeometry; bends: boolean }
 
 const PAINTS = {
   lacquer: { skin: 'lacquer', tint: 0x1a1838, worn: 0x8a7a70, gloss: true, rough: 0.9, bump: 0.5 },
@@ -16,10 +18,11 @@ const PAINTS = {
   cord: { skin: 'thread', tint: 0x7a5cc8, bump: 0.8, through: 0.4 },
   cloth: { skin: 'cloth', tint: 0x3a3080, bump: 0.7, through: 0.5, scale: [2, 2] },
   linen: { skin: 'cloth', tint: 0xe4d8cc, bump: 0.9, through: 0.7, scale: [2, 2] },
-  glove: { skin: 'leather', tint: 0xe6dcec, bump: 0.45, through: 0.35, rough: 0.85, scale: [0.9, 0.9] },
+  glove: { skin: 'buckskin', tint: 0xffffff, stain: 0x33284e, bump: 0.8, through: 0.3, rough: 1, scale: [1, 1] },
+  seam: { skin: 'thread', tint: 0x4a3a6a, bump: 0.6 },
   // The ninja's own things, drawn finer because the runner is small and close.
-  robe: { skin: 'cloth', tint: 0x3f4a9c, bump: 0.6, through: 0.35, scale: [3, 3] },
-  dusk: { skin: 'cloth', tint: 0x2a2c66, bump: 0.6, through: 0.3, scale: [3, 3] },
+  robe: { skin: 'cloth', tint: 0x44548c, rough: 1.2, bump: 0.45, through: 0.35, scale: [4, 4] },
+  dusk: { skin: 'cloth', tint: 0x23233f, rough: 1.2, bump: 0.45, through: 0.1, scale: [4, 4] },
   silk: { skin: 'cloth', tint: 0xff3040, bump: 0.35, through: 1, rough: 0.6, scale: [3, 3] },
   hide: { skin: 'leather', tint: 0x4a3a58, worn: 0xa88878, bump: 0.6, scale: [2, 2] },
   plate: { skin: 'lacquer', tint: 0x262350, worn: 0xa09088, gloss: true, bump: 0.4, scale: [2, 2] },
@@ -30,9 +33,11 @@ const PAINTS = {
   hair: { skin: 'thread', tint: 0xe8e2f0, bump: 0.7, through: 0.8 },
 } satisfies Record<string, MatterOptions & { skin: keyof ReturnType<typeof getSkins> }>;
 export type Cloth = keyof typeof PAINTS;
+/** A panel the game writes on. Whoever owns the figure paints it. */
+export const BLANK = 'number';
 
 const BULK = new Set<Cloth>(['glove', 'cloth', 'robe', 'dusk', 'linen']);
-const cast = new Map<string, Piece[]>();
+const cast = new Map<string, Piece[]>(), bones = new Map<string, Bone[]>();
 
 /** Unpacks everyone. Must finish before the stage is built. */
 export async function loadCast(): Promise<void> {
@@ -40,21 +45,28 @@ export async function loadCast(): Promise<void> {
   const get = async () => { const r = await fetch(url); if (!r.ok) throw new Error(`The characters did not load (${r.status})`); return r.blob(); };
   const packed = await get().catch(async () => { await new Promise((r) => setTimeout(r, 800)); return get(); });
   const data = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const long = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, long))) as Record<string, Entry[]>;
-  for (const [name, entries] of Object.entries(head)) cast.set(name, entries.map((e) => {
-    const n = e.count, geometry = new THREE.BufferGeometry();
-    let at = 4 + long + e.at;
-    const take = (bytes: number) => { const from = at; at += bytes + (-bytes & 3); return from; };
-    const place = new Int16Array(data, take(n * 8), n * 4), xyz = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) xyz[i * 3 + k] = (place[i * 4 + k]! / 32767) * e.size;
-    geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(data, take(n * 4), n * 4), 4, true));
-    const flat = new Int16Array(data, take(n * 4), n * 2);
-    geometry.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(flat, (x) => (x / 32767) * e.uv), 2));
-    geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(data, take(n * 4), n * 4), 4, true));
-    geometry.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(data, take(e.index * 2), e.index) : new Uint32Array(data, take(e.index * 4), e.index), 1));
-    return { group: e.group, material: e.material, geometry };
-  }));
+  const long = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, long))) as Record<string, { parts: Entry[]; bones: Bone[] }>;
+  for (const [name, figure] of Object.entries(head)) {
+    bones.set(name, figure.bones);
+    cast.set(name, figure.parts.map((e) => {
+      const n = e.count, geometry = new THREE.BufferGeometry();
+      let at = 4 + long + e.at;
+      const take = (bytes: number) => { const from = at; at += bytes + (-bytes & 3); return from; };
+      const place = new Int16Array(data, take(n * 8), n * 4), xyz = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) xyz[i * 3 + k] = (place[i * 4 + k]! / 32767) * e.size;
+      geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(data, take(n * 4), n * 4), 4, true));
+      const flat = new Int16Array(data, take(n * 4), n * 2);
+      geometry.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(flat, (x) => (x / 32767) * e.uv), 2));
+      geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(data, take(n * 4), n * 4), 4, true));
+      if (e.bends) {
+        geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(data, take(n * 4), n * 4), 4));
+        geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(data, take(n * 4), n * 4), 4, true));
+      }
+      geometry.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(data, take(e.index * 2), e.index) : new Uint32Array(data, take(e.index * 4), e.index), 1));
+      return { group: e.group, material: e.material, geometry, bends: !!e.bends };
+    }));
+  }
 }
 
 export const piecesOf = (name: string): readonly Piece[] => cast.get(name) ?? [];
@@ -71,10 +83,42 @@ export function paintOf(name: Cloth, size: number, over: MatterOptions = {}): TH
   return m;
 }
 
+/** Joints of a body with one skin. At rest nothing is turned, so every hinge is given in the body's own directions. */
+export class Joints {
+  readonly skeleton: THREE.Skeleton;
+  private readonly hinges: THREE.Vector3[];
+  private readonly turn = new THREE.Quaternion();
+
+  constructor(name: string, into: THREE.Object3D) {
+    const list = bones.get(name)!, made = list.map(() => new THREE.Bone());
+    this.hinges = list.map((b) => new THREE.Vector3(b[4], b[5], b[6]));
+    list.forEach(([parent, x, y, z], i) => {
+      const p = list[parent];
+      made[i]!.position.set(x - (p?.[1] ?? 0), y - (p?.[2] ?? 0), z - (p?.[3] ?? 0));
+      (made[parent] ?? into).add(made[i]!);
+    });
+    this.skeleton = new THREE.Skeleton(made, list.map(([, x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)));
+  }
+
+  /** Turns a joint about its hinge, away from rest, after an optional swing about another line. Its helper goes half as far. */
+  bend(helper: number, angle: number, swing = 0, about?: THREE.Vector3): void {
+    for (const [i, k] of [[helper, 0.5], [helper + 1, 1]] as const) {
+      const q = this.skeleton.bones[i]!.quaternion.setFromAxisAngle(this.hinges[i]!, angle * k);
+      if (about) q.premultiply(this.turn.setFromAxisAngle(about, swing * k));
+    }
+  }
+}
+
 /** Puts every piece of a figure into the group it moves with. */
-export function dressUp(name: string, groups: Record<string, THREE.Object3D>, size: number, over: MatterOptions = {}, shadow = false): void {
+export function dressUp(name: string, groups: Record<string, THREE.Object3D>, size: number, over: MatterOptions = {}, shadow = false, joints?: Joints): void {
   for (const p of piecesOf(name)) {
-    const mesh = new THREE.Mesh(p.geometry, paintOf(p.material, size, over));
+    if (p.material === BLANK) continue;
+    const paint = paintOf(p.material, size, over), mesh = p.bends ? new THREE.SkinnedMesh(p.geometry, paint) : new THREE.Mesh(p.geometry, paint);
+    if (mesh instanceof THREE.SkinnedMesh) {
+      // Its box is the box at rest, which says nothing about where it is now.
+      mesh.frustumCulled = false;
+      mesh.bind(joints!.skeleton, new THREE.Matrix4());
+    }
     // Trims lie flat on something bigger, which already throws their shadow.
     mesh.castShadow = shadow && BULK.has(p.material);
     groups[p.group]!.add(mesh);
