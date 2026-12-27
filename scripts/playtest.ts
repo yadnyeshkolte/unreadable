@@ -1,6 +1,7 @@
 /**
  * Reads runs copied from Booth settings and answers the question bots cannot:
  * does the scout read real people? Usage: npm run playtest -- runs.json
+ * The file can also be plain text with report links in it, such as a copied chat.
  */
 import { readFileSync } from 'node:fs';
 import { summarise } from '../src/engine/habits.ts';
@@ -8,8 +9,15 @@ import type { Entry } from '../src/shared/board.ts';
 import { decodeCard } from '../src/shared/codec.ts';
 
 const file = process.argv[2];
-if (!file) throw new Error('Give the path of a file with the copied runs: npm run playtest -- runs.json');
-const runs = (JSON.parse(readFileSync(file, 'utf8')) as Entry[]).sort((a, b) => a.at - b.at);
+if (!file) throw new Error('Give the path of a file with the copied runs, or with report links pasted from a chat: npm run playtest -- runs.json');
+const text = readFileSync(file, 'utf8').trim();
+/** Friends who play from home send their report link, which holds the whole run. The same link pasted twice is one run. */
+const fromLinks = () => [...new Set([...text.matchAll(/#([\w-]+)/g)].map((m) => m[1]!))].flatMap((card) => {
+  const run = decodeCard(card);
+  return run ? [{ name: run.name, card }] : [];
+});
+const runs: { name: string; card?: string }[] = /^\[\s*[{\]]/.test(text) ? (JSON.parse(text) as Entry[]).sort((x, y) => x.at - y.at) : fromLinks();
+if (!runs.length) throw new Error('No runs found in that file.');
 const all = { choices: 0, scout: 0, coin: 0, favourite: 0 };
 const pct = (n: number, of: number) => `${of ? ((100 * n) / of).toFixed(0) : 0}%`;
 console.log('| Player | Choices | Read | Always the coin | Favourite gate so far | Clear habits |\n|---|---|---|---|---|---|');

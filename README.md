@@ -189,7 +189,7 @@ Open http://localhost:4173, then press **Open crowd screen** and drag that windo
 | `npm run simulate` | The bot tables above |
 | `npm run check:browser` | Plays the built game in Chrome |
 | `npm run check:soak` | 120 runs in a row, watching memory |
-| `npm run playtest -- runs.json` | Scores real runs copied from **Booth settings** against two simple rules |
+| `npm run playtest -- runs.json` | Scores real runs against two simple rules. The file holds runs copied from **Booth settings**, or report links pasted from a chat |
 
 The two browser checks need Google Chrome or Chromium installed.
 
