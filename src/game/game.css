@@ -90,10 +90,13 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #champion button { font-weight: 800; text-decoration: underline; text-underline-offset: 0.2em; padding: 0.4em 0; }
 .today h2 { font-size: 1.02em; font-weight: 900; margin-bottom: 0.35em; }
 #title nav { grid-column: 1; grid-row: 5; display: flex; gap: 8px 22px; flex-wrap: wrap; font-size: clamp(13px, 1.7vmin, 18px); font-weight: 700; margin-top: 2.2vmin; }
-#title nav button { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
+#title nav :is(button, #guide) { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
+#title nav #guide { text-decoration: none; }
+/* A visitor at a booth must not walk off to another page. */
+[data-booth] #guide { display: none; }
 #title nav #my-report { background: var(--coin); color: var(--ink); font-weight: 900; }
 #title nav #my-report kbd { width: 1.5em; height: 1.5em; margin-right: 0.2em; font-size: 0.8em; border-width: 2px; background: var(--paper); }
-#title nav button:hover, #title nav #my-report:hover { background: var(--paper); color: var(--ink); }
+#title nav :is(button, #guide):hover, #title nav #my-report:hover { background: var(--paper); color: var(--ink); }
 
 /* The way out, in the same corner while playing and after a run. */
 #leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: clamp(12px, 3vmin, 40px); left: clamp(12px, 3vmin, 40px); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
@@ -105,7 +108,8 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 #hud { grid-template: auto 1fr / minmax(0, 1fr) clamp(270px, 29vw, 560px); padding: clamp(12px, 3vmin, 40px); }
 #hud .score { padding-left: calc(clamp(38px, 5.4vmin, 60px) + clamp(8px, 1.6vmin, 20px)); }
 #points { font-size: clamp(34px, 8.4vmin, 104px); font-stretch: 115%; padding-left: 0.06em; }
-/* A score in six figures gives way, so it never reaches the clock. */
+/* A score in five or six figures gives way, so it never reaches the clock. */
+#points.five { font-size: clamp(30px, 6.7vmin, 84px); }
 #points.long { font-size: clamp(26px, 5.8vmin, 72px); }
 /* One under the other, because the way out has taken the space beside the score. */
 .score-main { display: grid; justify-items: start; gap: 8px; }
@@ -228,7 +232,16 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 .report-actions .report-link:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
 #reset-in { font-weight: 800; font-size: clamp(14px, 1.9vmin, 20px); min-width: 11em; color: var(--paper); }
 
+/* A long report scrolls behind its buttons, so they are never below the edge of a laptop screen. */
+@media (min-aspect-ratio: 1/1) {
+  body[data-screen='report'] #report { display: flex; flex-direction: column; justify-content: safe center; align-items: center; padding-bottom: 0; }
+  #report > * { flex: none; }
+  .report-actions { position: sticky; bottom: 0; z-index: 1; width: 100%; padding: 12px 0 16px; background: linear-gradient(transparent, rgb(18 15 38 / 0.92) 45%); }
+}
 @media (min-aspect-ratio: 1/1) and (max-height: 900px) {
+  #report .pros { margin-top: 5px; padding-top: 5px; font-size: 12.5px; }
+  #report .sheet > header { padding-block: 8px; }
+  #report { padding-top: 10px; gap: 6px; }
   #report:has(> #challenge-verdict:not([hidden])) { gap: clamp(8px, 1.3vmin, 12px); padding-block: clamp(6px, 1vmin, 10px); }
   #report:has(> #challenge-verdict:not([hidden])) .challenge-verdict { font-size: clamp(30px, 4.8vmin, 56px); padding-block: 0.3em; }
   #report:has(> #challenge-verdict:not([hidden])) .sheet > header { padding-block: clamp(8px, 1.3vmin, 12px); }
@@ -282,7 +295,14 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 #staff button:hover { background: var(--coin); }
 #staff-status { line-height: 1.4; margin-bottom: 6px; }
 
+/* A tablet or a squarer laptop: the face leaves no room beside the score, so the clock goes under it. */
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 17/10) {
+  #clock-block { right: auto; left: clamp(12px, 3vmin, 40px); top: 27vmin; justify-items: start; transform-origin: left top; }
+}
+
 @media (max-aspect-ratio: 1/1) {
+  /* The buttons matter more here. The page behind the shared link has room for this line. */
+  #report .pros { display: none; }
   #title { grid-template: auto auto 1fr auto auto auto auto / minmax(0, 1fr); gap: 12px; }
   #title aside { position: static; width: auto; grid-column: 1; grid-row: 6; font-size: clamp(12px, 3.3vw, 24px); }
   #champion { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 0.6em; padding: 0.55em 0.9em; }
@@ -355,7 +375,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .go { margin-top: 6px; }
   .start { font-size: 17px; }
   #title nav { margin-top: 5px; gap: 4px 8px; font-size: 11px; }
-  #title nav button { padding: 0.25em 0.7em; }
+  #title nav :is(button, #guide) { padding: 0.25em 0.7em; }
   .hint { font-size: 13px; padding-inline: 14px; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }
@@ -368,9 +388,13 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 }
 @media (max-height: 560px) and (orientation: landscape) {
   #hud { grid-template-columns: minmax(0, 1fr) clamp(226px, 29vw, 560px); }
+  #multiplier { font-size: 13px; }
 }
-/* The smallest phones on their side: a score in six figures and the clock share very little room. */
+/* The smallest phones on their side: the score and the clock share very little room. */
 @media (max-height: 560px) and (max-width: 700px) and (orientation: landscape) {
+  #points { font-size: 26px; }
+  #multiplier { font-size: 10.5px; }
+  #points.five { font-size: 21px; }
   #points.long { font-size: 18px; }
   #count { font-size: 26px; }
 }

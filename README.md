@@ -2,7 +2,7 @@
 
 **A one-minute booth game that scouts you.** You run at a wall with three gates. The giant behind it guesses which one you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have about a second to dodge. It starts knowing nothing about you, and it learns.
 
-**[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md) · [How JetBrains tools were used](AI_SHOWCASE.md)
+**[Play it](https://unreadable-game.vercel.app)** · [How to play](https://unreadable-game.vercel.app/how-to-play.html) · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md) · [How JetBrains tools were used](AI_SHOWCASE.md)
 <!-- The video link goes here, first in the row. -->
 
 ![The home page: three games to choose from, each hunter leaning over its own sign](docs/images/title.jpg)
@@ -24,7 +24,7 @@ The scores in the pictures come from simulated players.
 
 ## What a coach does to an opponent, done to a fan
 
-Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** Other teams used those same spots in about half of their rounds, so this is not only the map. ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))
+Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** Other teams used those same spots in about half of their rounds, so this is not only the map. The report at the end of a run quotes this number. ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))
 
 A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "After getting caught, you tried the same gate again 18 of 27 times." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
 
@@ -194,9 +194,11 @@ Open http://localhost:4173/?booth, then press **Open crowd screen** and drag tha
 | `npm run simulate` | The bot tables above |
 | `npm run check:browser` | Plays the built game in Chrome |
 | `npm run check:soak` | 120 runs in a row, watching memory |
+| `npm run portal` | Packs the copy for game sites such as itch.io into `dist-portal.zip`. It runs in a frame, with no world board and no crowd screen |
+| `npm run check:portal` | Unpacks that zip in a folder and plays all three games in a frame on another site, once with storage blocked |
 | `npm run playtest -- runs.json` | Scores real runs against two simple rules. The file holds runs copied from **Booth settings**, or report links pasted from a chat |
 
-The two browser checks need Google Chrome or Chromium installed.
+The three browser checks need Google Chrome or Chromium installed.
 
 ## Credits
 

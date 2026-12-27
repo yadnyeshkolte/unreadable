@@ -16,6 +16,7 @@ import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
 import { openPlayer, type Crown } from '../shared/player.ts';
 import { qrSvg, reportLink } from '../shared/qr.ts';
+import { PORTAL } from '../shared/site.ts';
 import { allRunsHtml, fmt, ordinal, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
@@ -92,7 +93,7 @@ const player = openPlayer(space, booth);
 let opened: number | null = null;
 /** The number this run was built from. With it the world board can play the run again. */
 let seed = 0;
-const world = new WorldBoard(!soak, () => drawGames());
+const world = new WorldBoard(!soak && !PORTAL, () => drawGames());
 /** The game somebody asked for while their score still needs a name. */
 let bound: Level | null = null;
 /** At a booth, a title that nobody touches for this long belongs to the next player. */
@@ -183,6 +184,7 @@ sure.innerHTML = '<i></i>'.repeat(10);
 
 function showPoints(run: Run): void {
   $('points').textContent = fmt(run.points);
+  $('points').classList.toggle('five', run.points >= 10_000);
   $('points').classList.toggle('long', run.points >= 100_000);
   const status = $('challenge-status');
   status.hidden = !runChallenge;
@@ -631,6 +633,7 @@ function drawReport(): void {
   send.hidden = !offer;
   send.textContent = answered ? 'Send your report back' : 'Share my report';
   send.href = offer ? link : '';
+  if (PORTAL) send.target = '_blank';
   const code = `${qrSvg(reportLink(one))}<p>${opened === null ? 'Scan to keep your last run' : 'Scan to keep this report'} on your phone.</p>`;
   $('report-body').innerHTML = opened === null ? allRunsHtml(cards, code) : reportHtml({
     name: card.name,
@@ -747,6 +750,7 @@ $('report-body').addEventListener('click', (e) => {
 
 const openCrowd = () => window.open(`/crowd.html${soak ? '?soak' : ''}`, 'unreadable-crowd', 'popup,width=1280,height=720');
 $('open-crowd').addEventListener('click', openCrowd);
+if (PORTAL) $('open-crowd').hidden = $('guide').hidden = true;
 
 function soundLabel(): void {
   $('sound').textContent = !sound.on ? 'Sound is off' : sound.live ? 'Sound is on' : 'Tap for sound';

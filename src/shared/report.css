@@ -31,6 +31,8 @@
 .habit-luck { font-size: clamp(13px, 1.7vmin, 16px); font-weight: 600; color: var(--ink-soft); }
 .tip { font-size: clamp(21px, 2.9vmin, 29px); margin-top: 5px; color: var(--marker); }
 .no-habit { font-size: clamp(16px, 2.3vmin, 22px); font-weight: 800; line-height: 1.35; }
+.pros { margin-top: clamp(10px, 1.6vmin, 18px); padding-top: clamp(8px, 1.2vmin, 14px); border-top: 2px solid rgb(18 15 38 / 0.18); font-size: clamp(14px, 1.7vmin, 18px); font-weight: 600; line-height: 1.4; }
+.pros span { font-weight: 500; color: var(--ink-soft); }
 .sheet figure { padding: clamp(10px, 1.6vmin, 20px) clamp(18px, 3vmin, 38px) clamp(10px, 1.6vmin, 18px); }
 .play { width: 100%; height: auto; display: block; overflow: visible; }
 .play text { font-size: 17px; font-weight: 800; fill: var(--ink); }

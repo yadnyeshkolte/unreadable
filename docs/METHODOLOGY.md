@@ -19,7 +19,7 @@ The game only makes sense if habits are worth scouting, and we had measured that
 | 60 to 80% | 229 | 62% (1,403 of 2,279) |
 | 80% or more | 94 | **82% (783 of 958)** |
 
-So a strong habit mostly comes back, a little weaker than before. Two limits: the count covers only rounds where the team used that device, and some spots are simply good. For the strongest habits, other teams used the same spot in about half of their rounds. The match data itself is licensed and is not in this repository. The game does not use it.
+So a strong habit mostly comes back, a little weaker than before. Two limits: the count covers only rounds where the team used that device, and some spots are simply good. For the strongest habits, other teams used the same spot in about half of their rounds. The match data itself is licensed and is not in this repository. The game only quotes this one result, under every scouting report.
 
 ## One rule
 

@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
+/** Only other computers ask for these. */
+const ONLINE_ONLY = new Set(['og.jpg', 'robots.txt', 'sitemap.xml']);
+
 /** Writes sw.js with the exact list of built files, so the whole game loads without a network. */
 function offline(): Plugin {
   return {
@@ -18,7 +21,7 @@ function offline(): Plugin {
           hash.update(name).update(item.type === 'chunk' ? item.code : item.source);
         }
         for (const at of readdirSync('public', { recursive: true, withFileTypes: true })) {
-          if (!at.isFile() || at.name === 'og.jpg') continue;
+          if (!at.isFile() || ONLINE_ONLY.has(at.name)) continue;
           const name = `${at.parentPath}/${at.name}`.slice('public/'.length);
           files.push(`/${name}`);
           hash.update(readFileSync(`public/${name}`));
@@ -32,11 +35,21 @@ function offline(): Plugin {
   };
 }
 
-export default defineConfig({
+/** A page inside a frame on a game site cannot be installed and has no use for tags that search engines read. */
+function framed(): Plugin {
+  return { name: 'framed', transformIndexHtml: (html) => html.replace(/\s*<!-- For search engines[^]*?<!-- \/ -->/, '').replace(/\s*<link rel="manifest"[^>]*>/, '') };
+}
+
+const pages = { index: 'index.html', crowd: 'crowd.html', report: 'report.html', guide: 'how-to-play.html' };
+
+export default defineConfig(({ mode }) => ({
+  // Game sites serve the game from a folder of their own, so every address in that copy is relative.
+  ...(mode === 'portal' ? { base: './' } : {}),
   build: {
+    ...(mode === 'portal' ? { outDir: 'dist-portal' } : {}),
     target: 'es2023',
     chunkSizeWarningLimit: 900,
-    rolldownOptions: { input: { index: 'index.html', crowd: 'crowd.html', report: 'report.html' } },
+    rolldownOptions: { input: mode === 'portal' ? { index: pages.index } : pages },
   },
-  plugins: [offline()],
-});
+  plugins: [mode === 'portal' ? framed() : offline()],
+}));

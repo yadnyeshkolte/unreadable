@@ -19,6 +19,8 @@
     "booth": "node scripts/booth.ts",
     "test": "vitest run",
     "simulate": "node scripts/simulate.ts",
+    "portal": "node scripts/portal.ts",
+    "check:portal": "node scripts/portal-check.ts",
     "check:browser": "node scripts/browser-check.ts",
     "check:soak": "node scripts/soak.ts",
     "playtest": "node scripts/playtest.ts",

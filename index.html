@@ -3,11 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Unreadable: get past the scout</title>
-    <meta name="description" content="A one-minute booth game that scouts you. Pick a gate, and don't be where the scout thinks you'll be." />
-    <meta property="og:title" content="Unreadable" />
-    <meta property="og:description" content="Get past the scout. It learns how you think." />
+    <title>Unreadable: a free 3D browser game where a giant learns your habits</title>
+    <meta name="description" content="Outrun a giant that learns how you think. Pick one of three gates before it guesses you, then dodge its hand. A free one-minute 3D game in your browser, on a computer or a phone. No download, no login." />
+    <!-- For search engines and link previews -->
+    <link rel="canonical" href="https://unreadable-game.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Unreadable" />
+    <meta property="og:url" content="https://unreadable-game.vercel.app/" />
+    <meta property="og:title" content="Unreadable: can a giant guess your next move?" />
+    <meta property="og:description" content="Pick a gate before it guesses you, then dodge its hand. A free one-minute 3D game in your browser." />
     <meta property="og:image" content="https://unreadable-game.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A small runner in front of a wall with three gates, and a giant samurai with huge glowing eyes leaning over it" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["VideoGame", "WebApplication"],
+        "name": "Unreadable",
+        "url": "https://unreadable-game.vercel.app/",
+        "image": "https://unreadable-game.vercel.app/og.jpg",
+        "description": "A one-minute 3D browser game. A giant learns your habits and guesses which of three gates you will take. Break the habit to slip through, or dodge its hand.",
+        "applicationCategory": "GameApplication",
+        "genre": ["Arcade", "Action", "Mind game"],
+        "gamePlatform": "Web browser",
+        "operatingSystem": "Any",
+        "playMode": "SinglePlayer",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "Yadnyesh Kolte" },
+        "sameAs": ["https://github.com/yadnyeshkolte/unreadable"]
+      }
+    </script>
+    <!-- / -->
     <meta name="theme-color" content="#8f86c8" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -42,6 +72,7 @@
         <nav>
           <button id="my-report" type="button" hidden><kbd class="for-keys"><i class="arrow down"></i></kbd> <span id="my-report-text"></span></button>
           <button id="who" type="button" hidden></button>
+          <a id="guide" href="/how-to-play.html">How to play</a>
           <button id="open-crowd" class="for-keys" type="button">Open crowd screen</button>
           <button id="sound" type="button">Sound is on</button>
           <button id="open-staff" type="button">Booth settings</button>

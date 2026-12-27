@@ -1,11 +1,10 @@
 import qrcode from 'qrcode-generator';
+import { PORTAL, SITE } from './site.ts';
 
 /** Phones must be able to open the link, so a booth machine on localhost points at the public site. */
-const PUBLIC_SITE = 'https://unreadable-game.vercel.app';
-
 export function reportLink(code: string, from: Location = location): string {
   const local = /^(localhost|127\.|10\.|192\.168\.|\[)/.test(from.hostname) || from.protocol !== 'https:';
-  return `${local ? PUBLIC_SITE : from.origin}/report.html#${code}`;
+  return `${local || PORTAL ? SITE : from.origin}/report.html#${code}`;
 }
 
 export function qrSvg(text: string): string {

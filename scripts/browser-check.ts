@@ -944,9 +944,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'score, clock and bubble stay clear of each other and the gates'(b, url) {
-    const sizes = [[390, 844, 'castle'], [375, 548, 'castle'], [640, 360, 'castle'], [740, 360, 'heist'], [1366, 768, 'heist'], [1920, 1080, 'castle']] as const;
-    await Promise.all(sizes.map(async ([width, height, level]) => {
-      const page = await open(await b.newContext({ viewport: { width, height } }), url);
+    const sizes = [[390, 844, 'castle'], [375, 548, 'castle'], [640, 360, 'castle'], [740, 360, 'heist'], [1366, 768, 'heist'], [1600, 900, 'castle'], [1024, 768, 'castle'], [1440, 900, 'heist'], [1920, 1080, 'castle']] as const;
+    // Five windows at a time: more would make the game too slow to measure.
+    for (const some of [sizes.slice(0, 5), sizes.slice(5)]) await Promise.all(some.map(async ([width, height, level]) => {
+      const context = await b.newContext({ viewport: { width, height } }), page = await open(context, url);
       await settle(page);
       if (level !== 'castle') {
         await page.click(`#games [data-level="${level}"]`);
@@ -954,8 +955,20 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       }
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
-      // The longest score, in the smaller letters the game gives to six figures. Measure the letters, not the empty box around them.
-      await page.evaluate(() => { const points = document.getElementById('points')!; points.textContent = '999,999'; points.classList.add('long'); });
+      // The longest scores, in the smaller letters the game gives to five and six figures. Measure the letters, not the empty box around them.
+      const touching = await page.evaluate(() => ['9,999', '99,999', '999,999'].filter((text, i) => {
+        const points = document.getElementById('points')!;
+        points.textContent = text;
+        points.classList.toggle('five', i > 0);
+        points.classList.toggle('long', i > 1);
+        const streak = document.querySelector('#multiplier span')!, before = streak.textContent;
+        streak.textContent = '×5, 28 in a row';
+        const c = document.getElementById('clock-block')!.getBoundingClientRect();
+        const hit = [points, streak].map((el) => el.getBoundingClientRect()).some((a) => a.right > c.left && a.bottom > c.top && a.left < c.right && a.top < c.bottom);
+        streak.textContent = before;
+        return hit;
+      }));
+      assert.deepEqual(touching, [], `these scores touch the clock at ${width}x${height}`);
       const hud = await page.evaluate(() => ['#leave', '#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
         const el = document.querySelector<HTMLElement>(selector)!;
         const r = el.getBoundingClientRect();
@@ -1021,6 +1034,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         const covered = sameHeight ? Math.max(0, Math.min(hand.x + hand.width, green.x + half) - Math.max(hand.x, green.x - half)) / (half * 2) : 0;
         assert.ok(covered <= (ms <= 450 ? 0 : 0.2), `the hand covers ${Math.round(covered * 100)}% of the green gate after ${ms} ms at ${width}x${height}: ${JSON.stringify({ hand, green, way })}`);
       }
+      await context.close();
     }));
     return sizes.map(([width, height, level]) => `${level} ${width}x${height}`).join(', ');
   },

@@ -8,6 +8,7 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 - `npm test`: engine and storage tests, a few seconds
 - `npm run build`: type check and build into `dist/`
 - `npm run simulate`: bot results. Run it after any change in `src/engine/`
+- `npm run portal`, then `npm run check:portal`: the copy for game sites (itch.io and others), packed into `dist-portal.zip`. It lives in a frame in somebody else's folder, so use no address that starts with `/` in the game, and put anything that needs a site of its own behind `PORTAL` (`src/shared/site.ts`)
 - `npm run check:browser` and `npm run check:soak`: need a fresh build. They can run at the same time
 
 ## Layout

@@ -60,7 +60,7 @@ export class Sound {
   private fetch(name: string): void {
     if (this.asked.has(name)) return;
     this.asked.add(name);
-    void fetch(`/sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+    void fetch(`${import.meta.env.BASE_URL}sound/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
       .then((b) => { this.files.set(name, b); this.decode(name); })
       .catch(() => this.missing(name));
   }

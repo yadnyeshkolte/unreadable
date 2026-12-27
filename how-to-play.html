@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to play Unreadable: controls, scoring and how the giant reads you</title>
+    <meta name="description" content="How to play Unreadable, the free browser game where a giant learns your habits: the rules, the controls for keyboard, phone and gamepad, how scoring works, and how to become hard to read." />
+    <link rel="canonical" href="https://unreadable-game.vercel.app/how-to-play.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Unreadable" />
+    <meta property="og:url" content="https://unreadable-game.vercel.app/how-to-play.html" />
+    <meta property="og:title" content="How to play Unreadable" />
+    <meta property="og:description" content="The rules, the controls, the scoring, and how the giant reads you." />
+    <meta property="og:image" content="https://unreadable-game.vercel.app/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#1d1a4a" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/guide/guide.css" />
+  </head>
+  <body>
+    <div class="town"></div>
+    <main>
+      <header>
+        <h1 class="wide inked">How to play Unreadable</h1>
+        <p class="lead">You run at a wall with three gates. A giant leans over it and guesses which one you will take. Take another gate and you are through. Take the one it guessed and its hand comes out: one gate turns green, and you have about a second to get there.</p>
+        <a class="play slab" href="/">Play it now, free</a>
+      </header>
+
+      <section class="slab">
+        <h2>It learns you, so do not have a habit</h2>
+        <img src="/src/guide/castle.webp" width="1200" height="675" alt="A ninja runs at a castle wall with three gates. The giant samurai behind it shows what it is watching in both eyes" />
+        <p>The giant starts knowing nothing. After each wall it remembers what you did: whether you chase the coin, which gate you like best, how you switch, and what you do after it grabs you. It locks its guess before you choose, so it never cheats.</p>
+        <p>Look at its eyes. They show what it is watching:</p>
+        <ul class="eyes">
+          <li><b>Coins</b> It thinks you want the money.</li>
+          <li><b>Hearts</b> You have a favourite gate.</li>
+          <li><b>Two arrows</b> You switch gates in a pattern.</li>
+          <li><b>Ticks</b> You repeat what you do after you get past.</li>
+          <li><b>Crosses</b> You repeat what you do after its hand came out.</li>
+        </ul>
+        <p>Break that habit and you slip past. Or feed it on purpose: the surer the giant is, the more a dodge pays.</p>
+      </section>
+
+      <section class="slab">
+        <h2>Controls</h2>
+        <table>
+          <tr><th>Keyboard</th><td>Arrow keys, WASD or 1, 2, 3 for the left, middle and right gate</td></tr>
+          <tr><th>Phone or tablet</th><td>Tap the left, the middle or the right of the screen</td></tr>
+          <tr><th>Gamepad</th><td>The stick or the D-pad</td></tr>
+          <tr><th>Leave a run</th><td>Escape, or the cross in the corner</td></tr>
+        </table>
+      </section>
+
+      <section class="slab">
+        <h2>Three games, one rule</h2>
+        <div class="three">
+          <figure><img src="/src/guide/castle.webp" loading="lazy" width="1200" height="675" alt="The Castle: a ninja against a giant samurai at sunset" /><figcaption><b>The Castle, easy</b> A ninja against a giant samurai. A grab costs 3 seconds.</figcaption></figure>
+          <figure><img src="/src/guide/heist.webp" loading="lazy" width="1200" height="675" alt="The Heist: a burglar in a snowy street against a wind-up officer" /><figcaption><b>The Heist, moderate</b> A burglar against a wind-up officer. Less time, and a grab costs 4 seconds.</figcaption></figure>
+          <figure><img src="/src/guide/storm.webp" loading="lazy" width="1200" height="675" alt="The Storm: a hooded runner on a stone bridge against an ice giant" /><figcaption><b>The Storm, hardest</b> A storm runner against an ice giant. One grab ends the run.</figcaption></figure>
+        </div>
+      </section>
+
+      <section class="slab">
+        <h2>Points</h2>
+        <table>
+          <tr><th>Get past a wall</th><td>100</td></tr>
+          <tr><th>Take a coin</th><td>100 more, or 300 more for a big one</td></tr>
+          <tr><th>Dodge the hand</th><td>200 to 1,100. The surer the giant was, the more it pays</td></tr>
+          <tr><th>Three walls in a row</th><td>The multiplier goes up by one, to 5 at most</td></tr>
+          <tr><th>The last 10 seconds</th><td>Everything counts double</td></tr>
+        </table>
+        <p>A run lasts 60 seconds. Then you get a report on what gave you away, and a link that dares a friend to beat your score.</p>
+      </section>
+
+      <section class="slab">
+        <h2>Do professionals have habits too?</h2>
+        <p>Yes. Esports coaches study where the other team always goes. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. In their next match on that map they did it again in <b>783 of 958 such rounds, 82%</b>. <a href="https://github.com/yadnyeshkolte/unreadable/blob/main/docs/METHODOLOGY.md#do-professionals-have-habits-too">How it was counted</a></p>
+      </section>
+
+      <section class="slab">
+        <h2>Questions</h2>
+        <h3>Is it free?</h3>
+        <p>Yes. There is nothing to buy, no advertising and no account.</p>
+        <h3>Do I have to install something?</h3>
+        <p>No. It runs in the browser on a computer, a tablet or a phone. After the first visit it also works without a network.</p>
+        <h3>Is the giant an AI?</h3>
+        <p>It is a small prediction program that runs on your own device and learns only from the gates you take. It is not a chatbot, and your choices are sent nowhere unless you sign a score for the world board.</p>
+        <h3>Can I put it on a big screen at an event?</h3>
+        <p>Yes. Open <a href="/?booth">the booth version</a>, and the <a href="/crowd.html">crowd screen</a> on a second monitor. Each visitor starts clean. It is open source: <a href="https://github.com/yadnyeshkolte/unreadable">the code is on GitHub</a>.</p>
+      </section>
+      <a class="play slab" href="/">Play Unreadable</a>
+    </main>
+  </body>
+</html>
