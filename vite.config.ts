@@ -4,6 +4,8 @@ import { defineConfig, type Plugin } from 'vite';
 
 /** Only other computers ask for these. */
 const ONLINE_ONLY = new Set(['og.jpg', 'robots.txt', 'sitemap.xml']);
+/** Shows search engines that a "this page is new" message (indexnow.org) comes from the owner of the site. Not a secret. */
+const INDEX_KEY = /^[0-9a-f]{32}\.txt$/;
 
 /** Writes sw.js with the exact list of built files, so the whole game loads without a network. */
 function offline(): Plugin {
@@ -21,7 +23,7 @@ function offline(): Plugin {
           hash.update(name).update(item.type === 'chunk' ? item.code : item.source);
         }
         for (const at of readdirSync('public', { recursive: true, withFileTypes: true })) {
-          if (!at.isFile() || ONLINE_ONLY.has(at.name)) continue;
+          if (!at.isFile() || ONLINE_ONLY.has(at.name) || INDEX_KEY.test(at.name)) continue;
           const name = `${at.parentPath}/${at.name}`.slice('public/'.length);
           files.push(`/${name}`);
           hash.update(readFileSync(`public/${name}`));

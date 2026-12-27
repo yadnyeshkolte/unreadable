@@ -7,7 +7,7 @@ import { build } from 'vite';
 const ROOT = join(import.meta.dirname, '..'), OUT = join(ROOT, 'dist-portal'), ZIP = join(ROOT, 'dist-portal.zip');
 await build({ root: ROOT, mode: 'portal', logLevel: 'warn' });
 // Only a site of its own needs these.
-for (const name of ['og.jpg', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest']) await rm(join(OUT, name), { force: true });
+for (const name of await readdir(OUT)) if (/^(og\.jpg|robots\.txt|sitemap\.xml|manifest\.webmanifest|[0-9a-f]{32}\.txt)$/.test(name)) await rm(join(OUT, name), { force: true });
 await rm(ZIP, { force: true });
 execFileSync('zip', ['-q', '-r', '-9', ZIP, '.'], { cwd: OUT });
 const files = (await readdir(OUT, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).length;
