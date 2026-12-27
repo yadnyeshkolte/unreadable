@@ -27,7 +27,8 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 - Tuning numbers live in `src/engine/config.ts` and nowhere else. What differs between the three games is in `LEVELS`; their names and words are in `src/shared/themes.ts`.
 - Scores are never mixed between games: leaderboards, personal bests and challenge links all carry the game.
 - Results from bots must be labelled as simulated wherever they are quoted. If a change moves the numbers, update `README.md` and `docs/METHODOLOGY.md`.
-- Everything must work offline: no CDN, no external fonts, no server calls.
+- Everything must work offline: no CDN, no external fonts. The only server calls are the world board's (`src/online/`, `api/`). It is optional: the game never waits for it, and without it nothing looks broken.
+- The world board never trusts a score. A browser sends the seed and the choices, and the server plays the run again (`src/online/proof.ts`). Automatic runs (`?soak`) never send anything.
 - Names, art and sounds must be original. No game or team logos.
 - TypeScript is strict and must run in Node without a build step: no enums, no parameter properties, `.ts` in imports.
 - The look: solid characters and hand-drawn motion. Everything with a body is physically based and has no ink line (`matter()` from `src/game/matter.ts`, light and haze from `src/game/air.ts`). Characters add `alive`: a soft lamp by the camera, a hot edge, light through cloth. Only effects and coins are inked (`strokes.ts` at twelve drawings a second, `paint()` and `part()` from `src/game/ink.ts`). Pages use `.slab`, `.bubble` and `.inked` from `src/shared/base.css`.

@@ -4,8 +4,9 @@ import jsQR from 'jsqr';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { GAME } from '../src/engine/config.ts';
 import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
-import type { Gate } from '../src/engine/types.ts';
+import { LEVEL_IDS, type Gate } from '../src/engine/types.ts';
 import { launch } from './browser.ts';
+import { emptyWorld, SHOWN, worldDay } from '../src/online/world.ts';
 import { memoryStore } from '../src/online/server.ts';
 import { serveGame } from './server.ts';
 
@@ -919,9 +920,19 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
   async 'nothing is cut off at common sizes'(b, url) {
     const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [360, 740], [844, 390], [640, 360]] as const;
-    await Promise.all(sizes.map(async ([width, height]) => {
-      const page = await open(await b.newContext({ viewport: { width, height } }), url);
+    // Once as at a booth, and once with a full world board and the longest names it can hold.
+    const store = memoryStore(), full = emptyWorld(worldDay(Date.now()));
+    for (const l of LEVEL_IDS) {
+      full.today[l] = Array.from({ length: SHOWN }, () => ({ name: 'WWW', points: 1_144_500 }));
+      full.champions[l] = { name: 'WWW', points: 1_144_500, day: full.day, network: 'instagram', handle: 'w'.repeat(30) };
+    }
+    store.world = { ...full, rev: 1 };
+    const online = await serveGame(0, store);
+    await Promise.all([url, online.url].flatMap((from) => sizes.map((size) => [from, ...size] as const)).map(async ([from, width, height]) => {
+      const page = await open(await b.newContext({ viewport: { width, height } }), from);
       await settle(page);
+      const world = from !== url;
+      if (world) await page.waitForSelector('#champion:not([hidden])');
       const check = async (screen: string, ids: string[]) => {
         for (const id of ids) {
           const box = await page.locator(id).first().boundingBox();
@@ -931,8 +942,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       // Small screens leave the board out, so the scout's face stays in view.
       const board = await page.locator('.today').isVisible();
       assert.equal(board, width > height && height > 560, `the board is wrong on the title at ${width}x${height}`);
-      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '#games [data-level="castle"]', '#games [data-level="heist"]', '#games [data-level="storm"]', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
-      const boxes = await Promise.all(['.logo', '#says', '#games', '.start', '#title nav', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
+      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '#games [data-level="castle"]', '#games [data-level="heist"]', '#games [data-level="storm"]', '.start', '#open-staff', ...(board ? ['.today'] : []), ...(world ? ['#champion'] : [])]);
+      const boxes = await Promise.all(['.logo', '#says', '#games', '.start', '#title nav', ...(board ? ['.today'] : []), ...(world ? ['#champion'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
       for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) {
         const over = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 12 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 12;
         assert.ok(!over, `${a.id} and ${c.id} overlap on the title at ${width}x${height}`);
@@ -976,7 +987,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         for (const c of end.slice(i + 1)) assert.ok(Math.min(a.right, c.right) - Math.max(a.left, c.left) <= 2 || Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) <= 2, `#${a.id} and #${c.id} overlap on the end screen at ${width}x${height}: ${JSON.stringify([a, c])}`);
       }
       for (const { text, left, right } of wide) assert.ok(left >= 4 && right <= width - 4, `${text} is cut off at the end of a run at ${width}x${height}: ${left} to ${right}`);
-    }));
+      await page.close();
+    })).finally(() => online.stop());
     return sizes.map((s) => s.join('x')).join(', ');
   },
 };

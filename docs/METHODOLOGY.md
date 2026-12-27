@@ -45,7 +45,7 @@ The word at the top ("Unreadable", "Hard to read", "Readable", "Open book") is a
 
 | Risk at an event | What was done |
 |---|---|
-| The Wi-Fi fails | There is no server. A service worker stores every file on the first visit |
+| The Wi-Fi fails | The game does not need one. A service worker stores every file on the first visit |
 | A player walks away | Five missed walls in a row return the game to the title, and nothing is saved |
 | Someone holds a key down | Repeats are ignored. Each wall needs a new press |
 | The game slows down after hours | Walls, particles and figures are reused. The soak check watches memory, page elements and 3D objects |
@@ -53,7 +53,7 @@ The word at the top ("Unreadable", "Hard to read", "Readable", "Open book") is a
 | Friends shout out the answer | The crowd screen shows the scout's gate only after the player has chosen |
 | Motion makes someone uncomfortable | The game follows the system's reduced-motion setting |
 
-The report travels inside the QR code itself. The phone replays the run to draw the report, so no name or score is sent to a server.
+The report travels inside the QR code itself. The phone replays the run to draw the report, so the report itself sends no name or score to a server. The world board on the home page is separate and optional: see the README.
 
 ## What was measured
 

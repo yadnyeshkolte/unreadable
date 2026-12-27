@@ -42,7 +42,15 @@ The giant always tells you **what it is watching**: the coins, your favourite ga
 
 Scan the QR code after a run and your report opens on your phone. **Send to a friend** shares it. Their button says "Beat KAI's 48,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
 
-The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account, no server and no score in the link to edit.
+The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account and no score in the link to edit.
+
+## The world board
+
+Online, the home page also shows today's best players everywhere, and the all-time record of each game. The day list starts again at midnight UTC. A record stays until somebody beats it, and whoever holds it may put their Instagram or X username beside it.
+
+The browser never sends a score. It sends the number the run was built from and what the player did, and the server plays the same run again to work out the points. Runs that do not add up are refused: a hand dodged that never came, a reaction faster than a person, more than a minute of play. That makes a false score hard to send, not impossible: a program that plays well would still pass.
+
+It keeps three letters, points and the username a champion chose to show. It is optional: with no network, or switched off in Booth settings, the game uses the board on that computer.
 
 ![The crowd screen on a second monitor: the giant's thoughts, the gates and today's best](docs/images/crowd.jpg)
 
@@ -57,9 +65,9 @@ The link holds the run itself, not a score. The game replays the run to work out
 | Runs all day | Memory stayed level over 120 runs in a row with no reload (13.4 MB after 10 runs through all three games, 14.5 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
-| No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
+| No Wi-Fi | The booth needs no server. After the first load the whole game works offline, with the day's board on that computer | `npm run check:browser` reloads with the network off |
 | A reason to come back | A friend's report link starts a challenge against that score | `npm run check:browser` plays one at phone and booth sizes |
-| Something to take home | The QR code holds the whole run, so the report opens on a phone and nothing is stored online | `npm run check:browser` reads the code and opens the report |
+| Something to take home | The QR code holds the whole run, so the report opens on a phone and is not stored online | `npm run check:browser` reads the code and opens the report |
 
 ## Is the scout fair?
 

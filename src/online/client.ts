@@ -26,10 +26,10 @@ export class WorldBoard {
     this.load();
   }
 
-  /** The board, or null while there is none. Yesterday's list is not today's. */
+  /** The board, or null while there is none. Yesterday's list is not today's, but a slow clock here does not hide today's. */
   get now(): World | null {
     const w = this.#world;
-    return w && w.day !== worldDay(Date.now()) ? { ...w, today: { castle: [], heist: [], storm: [] } } : w;
+    return w && w.day < worldDay(Date.now()) ? { ...w, today: { castle: [], heist: [], storm: [] } } : w;
   }
 
   /** Asks again at most every five minutes. */

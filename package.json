@@ -21,7 +21,8 @@
     "simulate": "node scripts/simulate.ts",
     "check:browser": "node scripts/browser-check.ts",
     "check:soak": "node scripts/soak.ts",
-    "playtest": "node scripts/playtest.ts"
+    "playtest": "node scripts/playtest.ts",
+    "champion": "node --env-file=.env.local scripts/champion.ts"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",

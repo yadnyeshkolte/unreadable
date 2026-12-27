@@ -329,7 +329,7 @@ function drawGames(): void {
   $('start-name').textContent = THEMES[level].name;
   $('today-name').textContent = THEMES[level].name;
   $('today-where').textContent = all ? ', worldwide' : '';
-  $('title-board').innerHTML = all ? boardHtml(all.today[level].map(({ name, points }) => ({ name: cleanName(name), points })), 5) : boardHtml(boards[level].day(today), 5, newId);
+  $('title-board').innerHTML = all ? boardHtml(all.today[level].map(({ name, points }) => ({ name: cleanName(name), points })), 3) : boardHtml(boards[level].day(today), 5, newId);
   const best = all?.champions[level], link = $<HTMLAnchorElement>('champion-link');
   $('champion').hidden = !all;
   $('champion-points').textContent = best ? fmt(best.points) : 'Not set yet.';
