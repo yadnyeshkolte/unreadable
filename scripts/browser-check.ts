@@ -461,6 +461,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       return { count: all.length, gone: all.filter((img) => !img.naturalWidth).map((img) => img.dataset['is']) };
     });
     assert.deepEqual(await missing(), { count: 12, gone: [] }, 'a crowd picture is missing offline');
+    await page.evaluate(() => new BroadcastChannel('unreadable').postMessage({ type: 'start' }));
+    await crowd.waitForSelector('#court');
     for (const [outcome, hand] of [['caught', 'hand-fist'], ['dodged', 'hand-open']] as const) {
       await page.evaluate((o) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), outcome);
       await crowd.waitForSelector(`.gate img[data-is="${hand}"]`);
