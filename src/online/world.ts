@@ -15,7 +15,8 @@ export interface World {
 }
 /** What is stored: the board, the runs already on it, and a mark that lets only the champion's own browser add a name. */
 export interface Stored extends World {
-  seeds: number[];
+  /** `game:seed` of every run on today's boards. */
+  seeds: string[];
   keys: Partial<Record<Level, string>>;
 }
 
@@ -39,14 +40,15 @@ export function emptyWorld(day: string): Stored {
   return { rev: 0, day, today: each<Score[]>(() => []), champions: each(() => null), seeds: [], keys: {} };
 }
 
-/** A new day empties the day boards. Champions stay. */
+/** A new day empties the day boards. Champions stay. A slow request from yesterday never empties today's. */
 export function onDay(world: Stored, day: string): Stored {
-  return world.day === day ? world : { ...world, day, today: each<Score[]>(() => []), seeds: [] };
+  return world.day >= day ? world : { ...world, day, today: each<Score[]>(() => []), seeds: [] };
 }
 
 /** Adds a run that has been played again and found true. Null when it changes nothing, so nothing has to be stored. */
 export function addScore(world: Stored, level: Level, seed: number, name: string, points: number, key: string): { world: Stored; champion: boolean } | null {
-  if (points <= 0 || world.seeds.includes(seed)) return null;
+  const id = `${level}:${seed}`;
+  if (points <= 0 || world.seeds.includes(id)) return null;
   const score: Score = { name: cleanName(name), points }, list = world.today[level];
   const at = list.filter((s) => s.points >= points).length, best = world.champions[level], champion = !best || points > best.points;
   if (at >= SHOWN && !champion) return null;
@@ -57,7 +59,7 @@ export function addScore(world: Stored, level: Level, seed: number, name: string
       rev: world.rev + 1,
       today: { ...world.today, [level]: [...list.slice(0, at), score, ...list.slice(at)].slice(0, SHOWN) },
       champions: champion ? { ...world.champions, [level]: { ...score, day: world.day } } : world.champions,
-      seeds: [...world.seeds, seed].slice(-200),
+      seeds: [...world.seeds, id].slice(-200),
       keys: champion ? { ...world.keys, [level]: key } : world.keys,
     },
   };

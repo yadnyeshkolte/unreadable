@@ -4,7 +4,8 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { user-select: none; -webkit-user-select: none; }
 #stage, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
 #taps { touch-action: none; }
-/* A curtain between two games. It closes at once and opens slowly. */
+/* A curtain between two games. It closes at once and opens slowly. Behind it is the ink. */
+:root { background: var(--ink); }
 #stage { transition: opacity 0.45s ease-out; }
 body[data-loading] #stage { opacity: 0; transition: opacity 0.15s ease-in; }
 /* A twentieth of a second of pure contrast on a hit. It must end at once, so nothing may fade `filter`. */

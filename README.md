@@ -10,14 +10,14 @@
 
 | The Castle: easy | The Heist: moderate | The Storm: hardest |
 |---|---|---|
-| ![A ninja runs at a castle wall in golden evening light](docs/images/castle.jpg) | ![A burglar runs down a snowy street at night toward a giant wind-up constable](docs/images/heist.jpg) | ![A hooded runner crosses a stone bridge toward an ice giant while lightning strikes](docs/images/storm.jpg) |
+| ![A ninja runs at a castle wall in golden evening light](docs/images/castle.jpg) | ![A burglar runs down a snowy street at night toward a giant wind-up constable](docs/images/heist.jpg) | ![A hooded runner crosses a stone bridge toward an ice giant under storm clouds](docs/images/storm.jpg) |
 | A ninja against a giant samurai. A grab costs 3 seconds | A burglar against a wind-up constable. Less time to choose and to dodge, and a grab costs 4 seconds | A storm runner against an ice giant. **One grab ends the run** |
 
 Each game has its own world, music, hunter and leaderboard, so scores are never mixed. A new player starts on the easy one, and the arrow keys change games.
 
 | The hand comes: go green | Dodged | Your report |
 |---|---|---|
-| ![A hand bursts through the right gate and the middle gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
+| ![A hand bursts through the left gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
 
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
@@ -142,7 +142,7 @@ Solid characters in a world with real light, and hand-drawn motion on top. The b
 | Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
 | Characters | The giant, the ninja and the audience are written as Python that runs in Blender: soft shapes melted together for faces, gloves and cloth, bent plates for armour. The scripts also measure how much sky each corner sees, and where paint would rub off (`models/`, `cast.ts`) |
 | The giant's glove | One continuous skin over 31 bones, with palm lines, knuckles and a thumb muscle. The seams, cords and fingers follow smooth curves, and each joint bends in two halves so it never pinches (`models/hand.py`) |
-| The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. The eyes look at the gates, the cloth is dusty near the ground, and the sword swings on a bone of its own (`models/ninja.py`) |
+| The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. The eyes are set in real sockets, the cloth is dusty near the ground, and the sword swings on a bone of its own (`models/ninja.py`) |
 | The run | Joint angles follow measurements of real runners (Novacheck, 1998). The foot on the ground is locked to it, and the leg bends to fit. The faster the run, the longer the stride, the higher the knee and the longer both feet are in the air. Hips and shoulders twist against each other, and whatever hangs on the back lags behind (`gait.ts`, `runner.ts`) |
 | Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together. A smooth surface is then laid through the points (`ribbon.ts`) |
 | Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |

@@ -68,10 +68,12 @@ export async function scores(request: Request, store: Store | null, now = Date.n
   if (tooMany(request, now)) return no(429, 'too many tries');
   const sent = await body(request), run = sent && replayProof(sent['proof']);
   if (!sent || !run || typeof sent['name'] !== 'string') return no(400, 'this run does not add up');
-  const seed = (sent['proof'] as { seed: number }).seed, name = sent['name'].slice(0, 3), key = randomBytes(18).toString('base64url');
+  const seed = (sent['proof'] as { seed: number }).seed, name = sent['name'].slice(0, 3);
+  // The browser makes the key, so a champion whose answer got lost can send the same run again and still own the record.
+  const own = sent['key'], key = typeof own === 'string' && /^[\w-]{24}$/.test(own) ? own : randomBytes(18).toString('base64url');
   const { world, result } = await change(store, now, (old) => {
     const added = addScore(old, run.level, seed, name, run.points, mark(key));
-    return { world: added?.world ?? null, result: added?.champion ?? false };
+    return { world: added?.world ?? null, result: added ? added.champion : old.keys[run.level] === mark(key) };
   });
   return Response.json({ world: visible(world), points: run.points, ...(result ? { key } : {}) }, { headers: { 'cache-control': 'no-store' } });
 }

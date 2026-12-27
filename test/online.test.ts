@@ -66,6 +66,9 @@ describe('the world board', () => {
     const next = onDay(world, '2026-12-28');
     expect(next.today.heist).toEqual([]);
     expect(next.champions.heist!.points).toBe(1400);
+    const today = addScore(next, 'heist', 1, 'NEW', 500, 'k')!.world;
+    expect(onDay(today, '2026-12-27').today.heist, 'a slow request from yesterday emptied the new day').toHaveLength(1);
+    expect(addScore(today, 'castle', 1, 'KAI', 500, 'k'), 'a run in one game shut out a run in another').not.toBeNull();
   });
 
   it('accepts usernames and nothing else', () => {
@@ -91,6 +94,17 @@ describe('the world board', () => {
     expect(shown).toContain('kai_1');
     expect(Object.keys(JSON.parse(shown)).sort()).toEqual(['champions', 'day', 'rev', 'today']);
     expect((await (await ask({ key: first.key, handle: null })).json()).world.champions[level].handle).toBeUndefined();
+  });
+
+  it('gives a champion the record back when the first answer got lost, and nobody else', async () => {
+    const store = memoryStore(), run = timed(12, 'castle'), sent = { proof: proofOf(run, 12), name: 'KAI', key: 'a'.repeat(24) };
+    await scores(post(sent), store, NOW);
+    const again = await (await scores(post(sent), store, NOW)).json();
+    expect(again.key).toBe(sent.key);
+    expect(again.world.today.castle, 'the run counted twice').toHaveLength(1);
+    const thief = await (await scores(post({ ...sent, key: 'b'.repeat(24) }), store, NOW)).json();
+    expect(thief.key).toBeUndefined();
+    expect((await champion(post({ level: 'castle', network: 'x', handle: 'thief', key: 'b'.repeat(24) }), store, NOW)).status).toBe(409);
   });
 
   it('loses nobody when many people save at once', async () => {

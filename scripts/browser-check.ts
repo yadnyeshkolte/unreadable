@@ -207,7 +207,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     const heard = (await crowd.evaluate('heard')) as { type: string; round?: number }[];
     const opens = heard.filter((m) => m.type === 'open');
     assert.ok(opens.length > 10, `the timed bot only opened ${opens.length} walls`);
-    assert.equal(heard.filter((m) => m.type === 'reveal').length, opens.length);
+    // Every finished wall reached the crowd. When the clock runs out in front of an open wall, that wall has no result.
+    const reveals = heard.filter((m) => m.type === 'reveal').length;
+    assert.equal(reveals, run.rounds, 'a finished wall never reached the crowd screen');
+    assert.ok(opens.length - reveals === 0 || opens.length - reveals === 1, `${opens.length} walls opened, ${reveals} finished`);
     for (const m of opens) assert.ok(!('guess' in m), 'the guess reached the crowd before the choice');
     assert.ok(pilot.hands >= 3, `the pilot only saw ${pilot.hands} hands`);
     assert.ok(pilot.dodged > pilot.hands / 2, `the pilot dodged ${pilot.dodged} of ${pilot.hands} hands`);
@@ -503,10 +506,19 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await settle(page);
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
+    // Pressed inside the page, in the first picture of the end screen. From outside, a busy computer delivers it too late, when it should work.
+    await page.evaluate(() => {
+      const api = (window as unknown as HarnessWindow).unreadable;
+      const look = () => {
+        if (api.screen !== 'end') return void requestAnimationFrame(look);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true }));
+        Object.assign(window, { afterLateKey: api.screen });
+      };
+      look();
+    });
     await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
-    await until(page, 'screen === "end"');
-    await page.keyboard.press('ArrowUp');
-    assert.equal(await game(page, 'screen'), 'end', 'a late key press skipped the end screen');
+    await page.waitForFunction('window.afterLateKey');
+    assert.equal(await page.evaluate('afterLateKey'), 'end', 'a late key press skipped the end screen');
     await until(page, 'screen === "sign"', 20_000);
     await settle(page);
     await page.tap('#sign-done');
@@ -668,7 +680,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         }), `a tap on the champion's account starts a run instead at ${width}x${height}`);
         await other.close();
       }
-      return `the server got the same ${points.toLocaleString('en')} points from a real run; @wasd.123 shown on a phone and a big screen`;
+      return `the server got the same ${points.toLocaleString('en')} points from a simulated player's run; @wasd.123 shown on a phone and a big screen`;
     } finally {
       online.stop();
     }
@@ -772,7 +784,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.equal(best[0], 'No score yet');
     assert.match(best[1]!, /^ZOE /);
     assert.match(best[2]!, /^LEO /);
-    return `the heist went on for ${walls[0]} walls, the storm ended at wall ${walls[1]}`;
+    return `simulated players: the heist went on for ${walls[0]} walls, the storm ended at wall ${walls[1]}`;
   },
 
   async 'a key held down chooses only once'(b, url) {

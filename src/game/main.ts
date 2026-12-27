@@ -363,6 +363,8 @@ function drawGames(): void {
 
 function pickGame(next: Level): void {
   if (challenge || next === level) return;
+  // Somebody is there: the wait before their name is forgotten starts again.
+  since = Math.min(since, GRACE);
   level = next;
   sound.letter();
   drawGames();
@@ -414,8 +416,12 @@ function goHome(): void {
   tell({ type: 'idle' });
 }
 
+/** Counts the people at the booth. Two of them may sign with the same letters. */
+let visit = 0;
+
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
+  visit++;
   remember(null);
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
@@ -587,9 +593,9 @@ function save(run: Run, name: string, byHand = true): Saved {
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
   const place = boards[level].add(entry);
   newId = entry.id;
-  const of = level;
+  const of = level, by = visit;
   if (byHand) void world.send(run, seed, name).then((record) => {
-    if (!record || player !== name) return;
+    if (!record || player !== name || visit !== by) return;
     keepCrowns({ ...crowns, [of]: { ...record, asked: false } });
     drawGames();
     offerClaim();

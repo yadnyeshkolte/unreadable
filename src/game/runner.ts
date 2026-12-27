@@ -46,7 +46,7 @@ function contact(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
       float spot(vec3 f) { vec2 d = (vAt - f.xz) * vec2(3.4, 1.9); float near = 1.0 / (1.0 + max(f.y, 0.0) * 5.0); return exp(-dot(d, d) * (0.35 + near * 0.95)) * near * near * 0.62; }
       void main() {
         vec2 d = vAt * vec2(1.35, 0.9);
-        float open = (1.0 - spot(uFeet[0])) * (1.0 - spot(uFeet[1])) * (1.0 - exp(-dot(d, d) * 1.6) * 0.34 * uBody), edge = smoothstep(1.0, 0.7, max(abs(vAt.x) / 1.6, abs(vAt.y) / 2.3));
+        float open = (1.0 - spot(uFeet[0])) * (1.0 - spot(uFeet[1])) * (1.0 - exp(-dot(d, d) * 1.6) * 0.34 * uBody), edge = 1.0 - smoothstep(0.7, 1.0, max(abs(vAt.x) / 1.6, abs(vAt.y) / 2.3));
         gl_FragColor = vec4(0.035, 0.025, 0.06, (1.0 - open) * edge);
       }`,
   }));
