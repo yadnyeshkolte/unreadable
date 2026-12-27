@@ -92,7 +92,9 @@ async function unpack(url: string): Promise<void> {
   // A booth's network can drop for a moment, so ask a second time before giving up.
   const get = async () => { const r = await fetch(url); if (!r.ok) throw new Error(`The characters did not load (${r.status})`); return r.blob(); };
   const packed = await get().catch(async () => { await new Promise((r) => setTimeout(r, 800)); return get(); });
-  const data = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  // Some game sites, itch.io for one, send a packed file so that the browser has already unpacked it.
+  const [a, b, c] = new Uint8Array(await packed.slice(0, 3).arrayBuffer());
+  const data = await (a === 0x1f && b === 0x8b && c === 8 ? new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))) : packed).arrayBuffer();
   const long = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, long))) as Record<string, { parts: Entry[]; bones: Bone[] }>;
   for (const [name, figure] of Object.entries(head)) {
     bones.set(name, figure.bones);

@@ -26,12 +26,14 @@ async function listen(server: Server): Promise<string> {
 const root = await mkdtemp(join(tmpdir(), 'unreadable-portal-'));
 execFileSync('unzip', ['-q', join(import.meta.dirname, '..', 'dist-portal.zip'), '-d', root]);
 const missing: string[] = [];
+/** itch.io marks a gzip file as such, so the browser unpacks it before the game sees it. Other sites send it as it is. */
+let unpacks = false;
 const files = createServer(async (req, res) => {
   const path = new URL(req.url!, 'http://x').pathname;
   try {
     if (!path.startsWith(FOLDER)) throw new Error('outside the folder');
     const body = await readFile(join(root, normalize(path.slice(FOLDER.length))));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', ...(unpacks && body.readUInt16BE(0) === 0x1f8b ? { 'content-encoding': 'gzip' } : {}) }).end(body);
   } catch {
     missing.push(path);
     res.writeHead(404).end();
@@ -143,9 +145,10 @@ async function visit(blocked: boolean, levels: string[]): Promise<string> {
 
 try {
   const [key, tap] = await Promise.all([firstPress(false), firstPress(true)]);
+  unpacks = true;
   const [usual, blocked] = await Promise.all([visit(false, ['castle', 'storm']), visit(true, ['heist', 'storm'])]);
   assert.deepEqual(missing, [], 'files the game asked for and did not get');
-  console.log(`pass  from the button of a game site: ${key}; ${tap}\npass  in a frame on another site: ${usual}\npass  with storage blocked: ${blocked}\npass  nothing missing, no page errors, the page around it stays still`);
+  console.log(`pass  from the button of a game site: ${key}; ${tap}\npass  in a frame on a site that unpacks files by itself: ${usual}\npass  with storage blocked: ${blocked}\npass  nothing missing, no page errors, the page around it stays still`);
 } finally {
   files.close();
   site.close();
