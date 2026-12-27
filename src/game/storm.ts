@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIR, air } from './air.ts';
 import { NOISE } from './ink.ts';
+import { erode } from './land.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
 import { bake, dice, matter, noiseTile, shaded, wrapped, type MatterOptions } from './matter.ts';
 import { Place, type Look } from './place.ts';
@@ -11,6 +12,20 @@ const FRONT = 24, BACK = END - 4, SPANS = 5;
 const step = THREE.MathUtils.smoothstep;
 type Point = [number, number, number];
 type Parts = THREE.BufferGeometry[];
+
+// Cloud shadows spread as they cross the rain. Use the same angles on the sky and the distant slopes.
+const shafts = /* glsl */ `
+  vec3 beamLight;
+  {
+    float line = (d.x + d.y * 0.61 + 0.31) / max(0.32, 0.68 - d.y);
+    float drift = line * 14.0 - uTime * 0.12;
+    float rays = noise2(vec2(drift, 2.0)) * 0.75 + noise2(vec2(drift * 3.73, 4.0)) * 0.25;
+    float cut = 1.0 - smoothstep(0.01, 0.35, abs(line));
+    float fall = smoothstep(-0.13, 0.21, d.y) * (1.0 - smoothstep(0.18, 0.3, d.y));
+    vec3 glow = mix(vec3(1.0, 0.49, 0.17), vec3(0.4, 0.32, 0.94), smoothstep(0.2, 0.66, uLamp));
+    beamLight = glow * cut * fall * (0.018 + 0.47 * smoothstep(0.32, 0.8, rays));
+  }
+`;
 
 const STORM: Look = {
   floor: 0x5c6068,
@@ -25,21 +40,25 @@ const STORM: Look = {
   motes: { early: ['0.42, 0.54, 0.78', '0.77, 0.82, 0.96'], late: ['1.0, 0.45, 0.08', '0.8, 0.88, 1.0'], fall: [-18, -12] },
   // Two banks of cloud. The lower one cuts into the light coming through the one behind.
   sky: /* glsl */ `
-    vec2 wind = vec2(d.x * 3.9 - uTime * 0.025, d.y * 7.5);
-    float swell = noise2(wind + 14.0);
-    vec2 fold = wind + vec2(swell, 0.6 * swell + 0.18 * noise2(wind * 3.3));
-    float billow = noise2(fold * 1.7) * 0.58 + noise2(fold * 3.8) * 0.23 + noise2(fold * 8.3) * 0.12 + n * 0.07;
-    float storm = smoothstep(0.2, 1.0, uLamp);
-    float shelf = d.y + (billow - 0.5) * 0.24 + (swell - 0.5) * 0.13 + storm * 0.045;
-    float bank = smoothstep(0.018, 0.13, shelf);
-    float edge = 1.0 - smoothstep(0.012, 0.19, abs(shelf - 0.068));
+    vec2 wind = vec2(d.x * 5.9 - uTime * 0.04, d.y * 13.5);
+    float swell = noise2(wind * 0.51 + 14.0);
+    vec2 fold = wind + vec2(swell, 0.7 * swell + 0.26 * noise2(wind * 2.3));
+    float billow = noise2(fold * 1.7) * 0.49 + noise2(fold * 3.8) * 0.26 + noise2(fold * 8.3) * 0.125
+                 + noise2(fold * 18.4) * 0.06 + n * 0.065;
+    float storm = smoothstep(0.2, 1.0, uLamp), night = smoothstep(0.2, 0.66, uLamp);
+    float west = 1.0 - smoothstep(0.0, 0.49, abs(d.x + 0.445));
+    float shelf = d.y - 0.077 * west + (billow - 0.5) * 0.25 + (swell - 0.5) * 0.11 + storm * 0.04;
+    float bank = smoothstep(0.038, 0.13, shelf);
+    float edge = 1.0 - smoothstep(0.0, 0.13, abs(shelf - 0.082));
     float sides = smoothstep(0.085, 0.24, abs(d.x));
-    vec3 horizon = mix(vec3(0.69, 0.49, 0.26), uLow, smoothstep(0.2, 0.6, uLamp));
-    vec3 gap = mix(horizon, skyAt(d), smoothstep(0.035, 0.18, d.y));
-    vec3 cloud = uHigh * (0.42 + 1.5 * (1.0 - billow)) + uLow * edge * edge * 0.19;
-    c = mix(gap, cloud, bank) + uGlow * (0.5 + max(s, 0.0)) * edge * (1.0 - bank);
-    float thin = smoothstep(0.24, 0.64, 1.0 - billow) * smoothstep(0.31, 0.67, swell);
-    c += vec3(0.54, 0.46, 1.0) * thin * thin * storm * storm * sides * bank * 0.64;
+    vec3 horizon = mix(vec3(0.56, 0.23, 0.076), vec3(0.22, 0.135, 0.45), night);
+    vec3 gap = mix(uLow, horizon, 0.27 + 0.73 * west) * (0.7 + 0.73 * west);
+    float thin = smoothstep(0.28, 0.74, 1.0 - billow);
+    vec3 cloud = uHigh * (0.23 + 1.27 * thin * thin) + uLow * edge * edge * 0.14;
+    c = mix(gap, cloud, bank) + horizon * edge * (0.12 + west * 1.16) * (1.0 - bank * 0.9);
+    c += vec3(0.45, 0.36, 0.96) * thin * thin * storm * sides * bank * 0.27;
+    ${shafts}
+    c += beamLight;
     // A fixed peak in each eligible slot keeps even consecutive flashes well apart.
     float slot = floor(uTime / 6.0), beat = mod(uTime, 6.0), chance = hash2(vec2(slot, 71.0));
     float flash = step(0.48, chance) * smoothstep(1.1, 1.36, beat) * (1.0 - smoothstep(1.36, 2.25, beat));
@@ -105,10 +124,22 @@ function rockAndIce() {
     g.r = tone; g.g = tone * 1.04; g.b = tone * 1.13;
     g.high = ledge + b * 0.25 + n * 0.19 - fault * 0.13; g.rough = 0.42 + b * 0.4; g.open = 1 - fault * 0.42;
   });
+  const cliff = bake(size, 2.6, (x, y, g) => {
+    const i = y * size + x, a = coarse[i]!, b = grain[i]!, n = fine[i]!;
+    const rain = grain[(y >> 2) * size + ((3 * x + Math.floor(b * 10)) & 255)]!;
+    const split = 1 - step(Math.abs(a * 0.55 + b * 0.32 + n * 0.13 - 0.54), 0, 0.024);
+    const wet = step(rain + a * 0.34, 0.58, 0.84);
+    const salt = step(a + n * 0.38 + rain * 0.28, 1, 1.23);
+    const tone = 0.24 + Math.floor(b * 6) * 0.019 + n * 0.115 - wet * 0.087 - split * 0.046;
+    g.r = tone + salt * 0.26; g.g = tone * 1.04 + salt * 0.34; g.b = tone * 1.17 + salt * 0.39;
+    g.high = 0.34 * a + 0.34 * b + 0.19 * n - split * 0.09 + rain * 0.09;
+    g.rough = 0.64 + 0.14 * b - wet * 0.43; g.open = 1 - 0.34 * split;
+  });
   const ice = bake(size, 1.5, (x, y, g) => {
     const i = y * size + x, a = coarse[i]!, n = fine[i]!, stripe = grain[y * size + ((x * 3 + Math.floor(a * 40)) & 255)]!;
     const vein = 1 - step(Math.abs(a + stripe * 0.1 - 0.62), 0, 0.02), milk = step(a + stripe * 0.4, 0.48, 1);
-    const white = 0.49 * milk + 0.23 * vein + stripe * 0.18 + n * 0.08;
+    const bubble = step(n, 0.72, 0.86) * milk, fault = 1 - step(Math.abs(a + n * 0.039 - 0.49), 0, 0.011);
+    const white = 0.38 * milk + 0.27 * vein + stripe * 0.13 + n * 0.09 + 0.46 * bubble + 0.25 * fault;
     g.r = 0.21 + white; g.g = 0.46 + white * 0.87; g.b = 0.73 + white * 0.56;
     g.high = stripe * 0.25 + a * 0.6 + vein * 0.12; g.rough = 0.24 + n * 0.2 + milk * 0.23;
   });
@@ -118,7 +149,7 @@ function rockAndIce() {
     g.r = tone * 0.9 + oxide * 0.08; g.g = tone - oxide * 0.13; g.b = tone * 1.13 - oxide * 0.26;
     g.high = dent * 0.39 + n * 0.12 - oxide * 0.13; g.rough = 0.29 + n * 0.19 + oxide * 0.23;
   });
-  return { basalt, ice, iron };
+  return { basalt, cliff, ice, iron };
 }
 
 /** Join uneven courses by their corners. Separate normals keep the fresh breaks sharp. */
@@ -173,96 +204,204 @@ function crag(roll: () => number, x: number, z: number, rx: number, rz: number, 
   return courses(rows, (_, y, _z, up) => tone * (up < -0.1 ? 0.42 : 0.45 + 0.48 * step(y, low, top) + 0.22 * up));
 }
 
+/** Columns split along the grain. Horizontal breaks leave a dark notch below the lip. */
+function stacks(rock: Parts, ice: Parts, side: number, center: number, tall: number): void {
+  const roll = dice(598 + side);
+  for (let i = 0; i < 18; i++) {
+    const outer = i < 8, t = outer ? i - 3.5 : i - 12.5;
+    const z = center + t * (outer ? 1.15 : 0.83) + roll() * 0.57;
+    const x = (outer ? 18.4 : 16.6) + Math.abs(t) * 0.43 + roll() * 0.84;
+    const h = tall - Math.abs(t) * (2.3 + roll() * 1.4) - (outer ? 0 : 3.4 + roll() * 7) + roll() * 2.4;
+    const r = outer ? 1.07 + roll() * 0.64 : 0.55 + roll() * 0.53;
+    const lean = 0.134 + roll() * 0.047, turn = roll() * 6, shade = 0.74 + roll() * 0.26;
+    const ribs = Array.from({ length: 6 }, (_, j) => {
+      const a = turn + (j + roll() * 0.13) * Math.PI / 3;
+      return [Math.cos(a), Math.sin(a), roll() * 0.52 + Math.sin(a + turn) * 0.5] as const;
+    });
+    const low = Math.min(-6, h - 5), split = low + (h - low) * (0.33 + roll() * 0.44);
+    const row = (y: number, width: number): Point[] => ribs.map(([a, b, c]) => {
+      const rad = r * (width + roll() * 0.09);
+      return [side * (x + lean * (10 - y)) + a * rad, y + r * c, z + b * rad + 0.03 * y];
+    });
+    const rows = [row(-30, 1.64), row(low, 0.97), row(split - 0.62, 1.08), row(split, 0.87),
+      row(split + 0.16, 1), row(h - 0.52, 1.03), row(h, 0.81), row(h + 0.14, 0.64)];
+    const g = courses(rows, (px, py, pz, up) => {
+      const inset = (Math.abs(px) - x - lean * (10 - py) - (pz - z - py * 0.03) * 0.5) / r;
+      return shade * (0.87 - 0.48 * step(inset, -0.6, 0.73)) * (up < -0.24 ? 0.48 : 1);
+    });
+    const color = g.getAttribute('color');
+    for (let j = 0; j < color.count; j++) {
+      const band = Math.floor(j / 36);
+      if (band === 3) color.setX(j, color.getX(j) * 0.43);
+      color.setY(j, band >= 6 ? 1 : band === 2 ? 0.48 : 0);
+    }
+    rock.push(g);
+    if (!outer && h > -1) {
+      const [px, py, pz] = rows[5]!.reduce((a, b) => side * a[0] < side * b[0] ? a : b);
+      for (let j = -2; j <= 2; j++) ice.push(icicle(px + side * (0.04 + 0.054 * Math.abs(j)), py + 0.11,
+        pz + j * 0.12, 0.067 + 0.013 * j, (1.7 - Math.abs(j) * 0.57) * (0.73 + 0.41 * Math.sin(i * 63 + j * 4))));
+    }
+  }
+}
+
 /** A split headland on each bank. The glacier ends in a shelf above the black columns. */
 function pass(rock: Parts, ice: Parts): void {
   const roll = dice(213);
   for (const s of [-1, 1]) {
-    const left = s < 0, pillar = left ? -7.5 : -14.4, face = left ? -12 : -18.5, tall = left ? 19 : 14;
-    // Flutes break away from the main shaft, with smaller stumps out in the water.
-    for (let i = -3; i <= 3; i++) {
-      const h = tall - Math.abs(i) * (2.8 + roll() * 1.9), r = i === 0 ? 2.4 : 0.91 + roll() * 0.91;
-      const x = s * (21 + Math.abs(i) * 0.61 + roll()), z = pillar + i * 0.95, lean = -s * (5.7 + roll() * 2.2);
-      rock.push(crag(roll, x, z, r, r * 0.78, lean, 1.35, [[-31, 0.97], [-4, 0.68], [h - 3, 1], [h - 0.7, 1.06], [h, 0.8]]));
-      if (i % 2 === 0) ice.push(crag(roll, x + lean, z, r * 0.82, r * 0.77, s * 0.2, 0.65, [[h - 1, 1], [h + 0.13, 0.66]]));
-    }
-    const lip = left ? 8 : 5.5;
-    rock.push(crag(roll, s * 24, face, 6, 6.3, -s * 0.8, 1.5, [[-31, 0.39], [-6, 0.32], [lip - 4, 0.73], [lip - 3, 1], [lip, 0.94]]));
-    // Crevasses get deeper towards the broken end.
+    const left = s < 0, pillar = left ? -7.5 : -14.4, face = left ? -12 : -18.5, tall = left ? 12.5 : 10.2;
+    stacks(rock, ice, s, pillar, tall);
+    const lip = left ? 2.9 : 1.3;
+    rock.push(crag(roll, s * 25, face, 5.6, 4.8, -s * 0.8, 1.5, [[-21, 0.94], [-3, 0.72], [lip, 0.91]]));
     for (let i = -4; i <= 4; i++) {
-      const h = lip + 4 + 5 * Math.cos(i * 0.57) + roll() * 3, z = face + i * 1.28;
-      const x = s * (24 + roll() * 2.1 + Math.abs(i)), r = 2.2 + roll() * 1.5;
-      ice.push(crag(roll, x, z, r, 1.54, s * (1 + roll() * 3), 1.9, [[lip - 3, 0.67], [lip, 1.12], [h - 2, 1], [h, 0.69]]));
+      const h = lip + 1 + 3 * Math.cos(i * 0.51) + roll() * 3, z = face + i * 1.08;
+      const x = s * (24 + roll() * 2.1 + Math.abs(i)), r = 1.9 + roll();
+      ice.push(crag(roll, x, z, r, 1.08, s * (1 + roll() * 3), 1.7, [[-12, 1.22], [lip, 1.05], [h - 2, 0.87], [h, 0.51]]));
     }
-    ice.push(crag(roll, s * 22.8, face, 6.5, 5.8, -s, 0.64, [[lip - 2.9, 0.61], [lip - 1.7, 1], [lip, 1], [lip + 1.4, 0.67]]));
-    // Meltwater freezes in long teeth on the underside of each broken shelf.
-    for (let i = -3; i <= 3; i++) {
-      const z = face + i * 1.52, x = 18.25 + Math.abs(i) * 0.17 + roll() * 0.5, y = lip - 1.8 + roll() * 0.85;
-      ice.push(crag(roll, s * x, z, 3.8, 1.65, s * 1.52, 0.48, [[y, 0.82], [y + 1.13, 1.08], [y + 2 + roll() * 2.2, 0.65]]));
-      for (let j = 0; j < 4; j++) {
-        const length = 1 + roll() ** 2 * 5.7;
-        ice.push(icicle(s * (x - 1.65 + roll() * 0.76), y + 0.58, z + roll() * 1.16 - 0.58, 0.12 + length * 0.049, length));
+    for (let i = 0; i < 19; i++) {
+      const x = s * (13.7 + roll() * 5.7), z = pillar + roll() * 12 - 6, r = 0.35 + roll() ** 2 * 1.52;
+      const rubble = crag(roll, x, z, r, r * 0.72, roll() - 0.5, r * 0.6,
+        [[-10, 1.45], [-6.7, 1.06], [-6 + r * 1.46, 0.61]]);
+      (i % 4 ? rock : ice).push(rubble);
+    }
+    // Broken blocks lean out over the sea. Each has a snow cap and its own curtain of meltwater.
+    for (let i = -4; i <= 4; i++) {
+      const z = face + i * 1.26, x = 20.4 + Math.abs(i) * 0.71 + roll() * 1.3;
+      const y = lip - 1.8 + roll() * 1.46, h = y + 1.6 + roll() * 3.3;
+      ice.push(crag(roll, s * x, z, 2.56, 1.44, s * (roll() - 0.68) * 1.5, 0.85,
+        [[y, 0.87], [y + 0.54, 1.06], [h - 0.35, 0.91], [h, 0.77]]));
+      const run = 1.6 + roll() * 3.2;
+      for (let j = -4; j <= 4; j++) {
+        const length = (0.17 + roll() ** 2 * 0.9) * run;
+        ice.push(icicle(s * (x - 1.96 + roll() * 0.64), y + 0.8, z + j * 0.16, 0.083 + length * 0.058, length + 0.6));
       }
     }
   }
 }
 
-/** Fold the ridges back into the distance. A low saddle leaves air around the hunter. */
-function ranges(rock: Parts, ice: Parts): void {
-  const roll = dice(87);
-  for (const depth of [165, 310]) {
-    const cols = 164, rows = 9, heights = noiseTile(256, 9, 5, depth);
-    const g = new THREE.PlaneGeometry(1, 1, cols, rows), pos = g.getAttribute('position');
-    for (let i = 0; i <= cols; i++) {
-      const across = (i / cols - 0.5) * 2.28, saddle = step(Math.abs(across), 0.07, 0.38);
-      const ridge = 1 - Math.abs(heights[256 * 7 + i]! * 2 - 1);
-      const high = 0.028 + saddle * ((depth > 200 ? 0.1 : 0.034) + 0.19 * ridge ** 3 + roll() * 0.061);
-      const spur = roll() * 0.043 + ridge * 0.11;
-      for (let j = 0; j <= rows; j++) {
-        const k = j / rows, t = 1 - k, n = heights[(j * 8 + 7) * 256 + i]!;
-        const x = across + (n - 0.5) * k * 0.14, y = high * t - k * 0.21 + (roll() - 0.5) * 0.036;
-        pos.setXYZ(j * (cols + 1) + i, depth * x, depth * y, depth * (-1 + k * 0.21 + spur + n * 0.08));
-      }
-    }
-    const flat = g.toNonIndexed();
-    flat.computeVertexNormals();
-    rock.push(shaded(wrapped(flat), (_, y, _z, up) => 0.39 + 0.32 * step(y, 0, depth * 0.23) + Math.max(0, up) * 0.38));
+/** Three watersheds share a rain map. Give most of the samples to the view down the bridge. */
+function mountains(): THREE.Mesh {
+  const n = 144, rows = 42, high = noiseTile(n, 11, 5, 613);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, ridge = 1 - Math.abs(2 * high[i]! - 1), k = (y % 48) / rows;
+    const profile = Math.max(0, 1 - Math.abs(k - 0.28) * 1.55);
+    high[i] = (0.51 + ridge ** 3 * 0.49) * profile;
   }
+  const wet = erode(high, 12500, n), parts: Parts = [];
+  for (let layer = 0; layer < 3; layer++) {
+    const depth = [115, 186, 321][layer]!, g = new THREE.PlaneGeometry(1, 1, n - 1, rows);
+    const p = g.getAttribute('position'), uv = g.getAttribute('uv');
+    for (let j = 0; j <= rows; j++) for (let x = 0; x < n; x++) {
+      const i = j * n + x, index = i + layer * n * 48;
+      const t = x / (n - 1) * 2 - 1, a = Math.abs(t), across = t * (0.62 + 1.15 * a * a);
+      const saddle = step(Math.abs(across), 0.046, 0.27), k = j / rows;
+      const gap = 1 - step(Math.abs(across + 0.48), 0.03, 0.24);
+      const top = 0.232 + layer * 0.065 + 0.04 * Math.sin(19 * across + layer * 1.4) - gap * 0.12;
+      const h = high[index]!, y = h * (top * saddle + 0.13) - 0.136 - k * (0.21 - 0.061 * layer);
+      p.setXYZ(i, depth * (across + (h - 0.5) * 0.026), depth * y, depth * (-1.18 + k * 0.49));
+      uv.setXY(i, Math.min(1, wet[index]! / 23), h);
+    }
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.ShaderMaterial({
+    uniforms: { ...air },
+    vertexShader: `varying vec3 vAt, vSlope; varying vec2 vRain;
+      void main() {
+        vAt = position; vSlope = normal; vRain = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `${AIR}${NOISE}
+      varying vec3 vAt, vSlope; varying vec2 vRain;
+      void main() {
+        vec3 n = normalize(vSlope), d = normalize(vAt - uEye);
+        vec2 st = vec2(vAt.x + vAt.z * 0.4, vAt.y * 0.49) * 0.69;
+        float grit = noise2(st) * 0.64 + noise2(st * 3.7) * 0.36 - 0.5;
+        vec3 face = normalize(cross(dFdx(vAt), dFdy(vAt)));
+        n = normalize(mix(n, face, 0.39) + vec3(grit * 0.84, grit * 0.48, 0.0));
+        float ice = smoothstep(0.08, 0.52, vRain.x + grit * 0.18);
+        float snow = smoothstep(0.77, 1.05, n.y + vRain.y * 0.62 + grit * 0.64);
+        float sun = max(dot(n, vec3(-0.85, 0.42, -0.29)), 0.0);
+        vec3 rock = vec3(0.027, 0.039, 0.078) * (1.0 + grit);
+        vec3 body = mix(mix(rock, vec3(0.14, 0.34, 0.61), ice), vec3(0.69, 0.78, 0.9), snow);
+        float day = 1.0 - smoothstep(0.2, 0.64, uLamp);
+        vec3 beam = mix(uSunColor * 0.17, vec3(1.14, 0.55, 0.19), day);
+        vec3 light = body * (uSkyLight * (0.13 + 0.26 * n.y) + beam * sun) * (1.0 - vRain.x * 0.62);
+        vec3 mist = skyAt(vec3(d.x, max(d.y * 0.54, 0.045), d.z)) * vec3(0.58, 0.72, 0.95);
+        float west = 1.0 - smoothstep(0.012, 0.38, abs(d.x + 0.42));
+        mist += vec3(0.52, 0.155, 0.02) * west * day;
+        float haze = 1.0 - exp(vAt.z * uThick * (0.32 + 0.81 * exp(-max(vAt.y, 0.0) * 0.086)));
+        ${shafts}
+        light = mix(light, mist, haze) + beamLight * smoothstep(67.0, 208.0, -vAt.z);
+        gl_FragColor = vec4(film(light), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.renderOrder = 7;
+  return mesh;
+}
+
+function floes(ice: Parts): void {
+  const roll = dice(87);
   for (const s of [-1, 1]) {
     // The smaller pieces have broken off the seaward face.
     for (let i = 0; i < 15; i++) {
-      const x = s * (22 + roll() * 76), z = -81 - roll() * 48, r = 2 + roll() * 8, h = -18 + r * (2.1 + roll() * 1.8);
+      const x = s * (22 + roll() * 76), z = -81 - roll() * 48, r = 2 + roll() * 8, h = -11 + r * (1.04 + roll() * 0.87);
       ice.push(crag(roll, x, z, r, r * 0.84, s * (roll() - 0.58) * r, r * 0.63, [[-31, 1.3], [h - 6, 1], [h, 0.62]]));
     }
   }
 }
 
 /** Short wind waves break across the long swell. Foam trails away downwind. */
-function sea(): THREE.Mesh {
-  const g = new THREE.PlaneGeometry(390, 198, 84, 48).rotateX(-Math.PI / 2).translate(0, -26, -86);
+function sea(skin: ReturnType<typeof bake>): THREE.Mesh {
+  const g = mergeGeometries([-1, 1].map((s) => {
+    const half = new THREE.PlaneGeometry(1, 1, 41, 60).rotateX(-Math.PI / 2), p = half.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * s + 0.5, v = 0.5 - p.getZ(i);
+      p.setXYZ(i, s * (6.52 + 32 * u + 164 * u ** 4), -6.6, 10 - 68 * v - 106 * v ** 4);
+    }
+    return half;
+  }));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...air },
+    uniforms: { ...air, uChop: { value: skin.form } },
     vertexShader: /* glsl */ `
-      uniform float uTime; varying vec3 vAt; varying float vCrest;
+      uniform float uTime, uAlong; varying vec3 vAt, vSlope; varying float vCrest;
       void main() {
         vAt = position;
-        vCrest = sin(position.x * 0.27 + position.z * 0.43 - 1.85 * uTime)
-               + sin(position.x * 0.46 - position.z * 0.19 - 1.37 * uTime) * 0.63;
-        vAt.y += vCrest * 1.45;
+        float z = (vAt.z - mod(uAlong, 27.0)) * 0.23271057;
+        float a = vAt.x * 0.39 + 2.0 * z - 1.85 * uTime, b = vAt.x * 0.64 - z - 1.37 * uTime;
+        vCrest = sin(a) + sin(b) * 0.61;
+        vAt.y += vCrest * 0.83;
+        vSlope = vec3(-0.32 * (cos(a) + cos(b)), 1.0, -0.39 * cos(a) + 0.12 * cos(b));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vAt, 1.0);
       }`,
-    fragmentShader: /* glsl */ `${AIR}${NOISE}
-      varying vec3 vAt; varying float vCrest;
+    fragmentShader: /* glsl */ `${AIR}
+      uniform sampler2D uChop;
+      varying vec3 vAt, vSlope; varying float vCrest;
       void main() {
-        vec2 q = vAt.xz * vec2(0.25, 0.54) - vec2(uTime * 0.85, uTime * 0.32);
-        float swell = noise2(q), spray = noise2(q * 3.7 + swell);
-        float cap = smoothstep(0.93, 1.23, vCrest * 0.44 + swell * 0.68 + spray * 0.5);
-        vec3 water = uHigh * 0.3 + uSkyLight * vec3(0.016, 0.04, 0.08) * (0.4 + swell + vCrest * 0.36);
-        vec3 light = mix(water, uSkyLight * vec3(0.7, 0.83, 0.96), cap);
+        float x = abs(vAt.x), z = vAt.z - mod(uAlong, 27.0);
+        vec2 q = vec2(vAt.x * 0.068, z / 9.0) - vec2(uTime * 0.083, uTime * 0.048);
+        vec3 ripples = texture2D(uChop, q).rgb;
+        vec3 spray = texture2D(uChop, q * 2.0 + 0.14 * ripples.rg - uTime * 0.07).rgb;
+        float wash = ripples.b + spray.g * 0.44 - 0.62;
+        float gap = mod(z - (vAt.x < 0.0 ? 16.5 : 9.6) + 13.5, 27.0) - 13.5;
+        float reef = length(vec2((x - 20.2) * 0.87, gap * 0.81)) - 4.9;
+        float surge = min(reef, x - 7.0) + wash * 3.4 - vCrest * 0.68;
+        float foam = 1.0 - smoothstep(0.46, 2.32, surge + spray.r);
+        float wake = 1.0 - smoothstep(0.12, 0.54, abs(surge - 2.32));
+        float cap = smoothstep(1.25, 1.72, vCrest + wash * 1.7 + foam * 0.91);
+        vec3 n = normalize(vSlope + vec3((ripples.r + spray.g - 1.0) * 0.58, 0.0, (spray.r + ripples.g - 1.0) * 0.57));
+        vec3 d = normalize(vAt - uEye), mirror = reflect(d, n);
+        float rim = 1.0 - max(dot(n, -d), 0.0);
+        vec3 water = uSkyLight * vec3(0.009, 0.066, 0.13) * (0.74 + wash + vCrest * 0.36);
+        water += skyAt(mirror) * (0.048 + rim * rim * rim * 0.37) * smoothstep(-1.0, 4.0, surge);
+        vec3 light = mix(water, uSkyLight * vec3(0.66, 0.85, 1.0), max(cap, foam * (0.56 + wash) + wake * 0.19));
+        float sun = max(0.0, dot(mirror, uSun));
+        light += vec3(0.84, 0.39, 0.085) * (1.0 - smoothstep(0.2, 0.61, uLamp)) * pow(sun, 51.0);
         gl_FragColor = vec4(film(veil(light, vAt)), 1.0);
         #include <colorspace_fragment>
       }`,
   }));
-  mesh.renderOrder = 8;
+  mesh.renderOrder = 6;
   return mesh;
 }
 
@@ -280,14 +419,51 @@ function repeat(parts: Parts, m: THREE.Material, order: number): THREE.Instanced
   return mesh;
 }
 
-function sliding(skin: ReturnType<typeof bake>, options: MatterOptions): THREE.Material {
+function sliding(skin: ReturnType<typeof bake>, options: MatterOptions, coat = '', bounce = ''): THREE.Material {
   const m = matter(skin, { ...options, baked: true }), compile = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('vec3 around =', coat + '\nvec3 around =')
+      .replace('outgoingLight = film(', bounce + '\noutgoingLight = film(');
   };
-  m.customProgramCacheKey = () => key + 'Span';
+  m.customProgramCacheKey = () => key + 'Span' + coat + bounce;
   return m;
+}
+
+function basalt(skin: ReturnType<typeof bake>): THREE.Material {
+  return sliding(skin, { scale: [0.21, 0.103], far: true }, /* glsl */ `
+    float tidemark = 1.0 - smoothstep(0.1, 0.9, abs(vAt.y + 5.1 - 3.0 * skin.g));
+    body = mix(body, vec3(0.24, 0.32, 0.43), tidemark * 0.74);
+    float frost = smoothstep(0.22, 0.64, world.y + skin.g * 1.3) * vColor.g;
+    open = mix(open, 1.0, frost);
+    body = mix(body, vec3(0.55, 0.69, 0.84), frost);
+    shade *= open;
+  `, /* glsl */ `
+    vec3 form = texture2D(uForm, vSkin).rgb;
+    float sea = max(0.0, dot(world, vec3(-sign(vAt.x) * 0.92, -0.43, -0.13)) + (form.r - 0.5) * 0.42);
+    float rim = 1.0 - abs(dot(world, normalize(vAt - uEye)));
+    light *= 0.43 + 0.72 * sea + frost * 0.51;
+    float lowSun = (1.0 - smoothstep(0.2, 0.6, uLamp)) * smoothstep(0.0, 9.0, vAt.y);
+    light += vec3(0.52, 0.21, 0.061) * lowSun * open * rim * rim * (0.3 + world.y * 0.3);
+    light += vec3(0.27, 0.45, 0.69) * open * (body * sea * sea + rim * rim * (0.8 - form.b) * 0.47);
+  `);
+}
+
+function blueIce(skin: ReturnType<typeof bake>): THREE.Material {
+  return sliding(skin, { scale: [0.2, 0.077], far: true, through: 0.46 }, /* glsl */ `
+    float dust = smoothstep(0.56, 0.92, world.y + skin.r * 0.54);
+    body *= vec3(0.43, 0.59, 0.94);
+    body = mix(body, vec3(0.73, 0.83, 0.96), dust);
+    shade *= open;
+    open *= 0.84;
+  `, /* glsl */ `
+    float grazing = 1.0 - abs(dot(seen, world));
+    float edge = grazing * grazing * open;
+    light += vec3(0.17, 0.43, 0.72) * edge * (0.42 + skin.r);
+    light += vec3(0.63, 0.31, 0.115) * edge * max(0.0, dot(seen, uSun)) * (1.0 - smoothstep(0.2, 0.6, uLamp));
+  `);
 }
 
 /** The wind blows through gaps in the coping. A chain still joins every pair of posts. */
@@ -565,18 +741,17 @@ export class Storm extends Place {
     super(STORM);
     const skins = rockAndIce();
     this.surfaces = [matter(skins.basalt, { scale: [0.57, 0.57], baked: true }), matter(skins.iron, { metal: 0.84, baked: true }),
-      matter(skins.ice, { scale: [0.75, 0.5], gloss: true, baked: true })];
+      matter(skins.ice, { scale: [0.75, 0.5], through: 0.27, gloss: true, baked: true })];
     const cloud = this.root.children.find((child) => child instanceof THREE.Points);
     if (cloud) rain(cloud, this.look.motes);
     this.bridge(skins);
-    const rock: Parts = [], ice: Parts = [], cliffs: Parts = [], glacier: Parts = [];
+    const ice: Parts = [], cliffs: Parts = [], glacier: Parts = [];
     pass(cliffs, glacier);
-    this.spans.add(repeat(cliffs, sliding(skins.basalt, { far: true, tint: 0x8488a2, scale: [0.22, 0.13] }), 5),
-      repeat(glacier, sliding(skins.ice, { far: true, tint: 0xc6dcff, scale: [0.14, 0.065] }), 5));
-    ranges(rock, ice);
-    const peaks = new THREE.Mesh(mergeGeometries(rock), matter(skins.basalt, { far: true, baked: true, scale: [0.043, 0.043], tint: 0xb4bbdd }));
-    const bergs = new THREE.Mesh(mergeGeometries(ice), matter(skins.ice, { far: true, baked: true, scale: [0.083, 0.06] }));
-    peaks.renderOrder = 7;
+    this.spans.add(repeat(cliffs, basalt(skins.cliff), 5),
+      repeat(glacier, blueIce(skins.ice), 5));
+    floes(ice);
+    const peaks = mountains();
+    const bergs = new THREE.Mesh(mergeGeometries(ice), matter(skins.ice, { far: true, baked: true, scale: [0.12, 0.08], through: 0.43 }));
     bergs.renderOrder = 6;
     this.flock = new THREE.InstancedMesh(bird(), matter(skins.basalt, { tint: 0x292234, baked: true, side: THREE.DoubleSide, far: true }), 7);
     const roll = dice(78);
@@ -588,7 +763,7 @@ export class Storm extends Place {
     this.flock.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.flock.frustumCulled = false;
     this.flock.renderOrder = 5;
-    this.root.add(this.spans, this.flock, peaks, bergs, sea(), squall(), ...this.bolts);
+    this.root.add(this.spans, this.flock, peaks, bergs, sea(skins.ice), squall(), ...this.bolts);
     this.paint(1);
     this.slide(0, 0, 0);
   }

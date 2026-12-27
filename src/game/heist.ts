@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIR, air, type Hour } from './air.ts';
 import { canvasTexture, NOISE } from './ink.ts';
+import { erode } from './land.ts';
 import { END, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
 import { bake, dice, matter, noiseTile, shaded, wrapped, type Skin } from './matter.ts';
 import { Place } from './place.ts';
@@ -116,7 +117,96 @@ function repeat(parent: THREE.Group, parts: Pieces, material: THREE.Material, or
   parent.add(mesh);
 }
 
-function pave(root: THREE.Group, skins: Skins): void {
+/** One light map for the two rows. Fold the bottom six units of each wall out onto the pavement. */
+function frontsMap(wake: { value: number }) {
+  const scale = 16, width = ROW * scale, height = 20 * scale, data = new Uint8Array(width * height * 8);
+  for (let i = 0; i < data.length; i += 4) data[i] = 255;
+  const map = new THREE.DataTexture(data, width, height * 2);
+  map.wrapS = THREE.RepeatWrapping;
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+
+  function plot(p: House, side: number, z: number, w: number, x: number, h: number, balcony: boolean) {
+    const shade = (centre: number, y: number, wide: number, tall: number, soft: number, dark: number,
+      gain = 0, threshold = 0, streak = false) => {
+      const r = wide / 2, floor = y < 6;
+      const low = Math.max(floor ? 0 : 6, y - (streak ? 0.94 : soft)), high = Math.min(floor ? 6 : 20, y + tall + soft);
+      for (let j = Math.floor(low * scale); j < high * scale; j++) {
+        const v = (j + 0.5) / scale - y, dy = Math.max(-v, v - tall, 0);
+        const row = (j + (side > 0 ? height : 0)) * width;
+        for (let i = Math.floor((centre - r - soft) * scale); i < (centre + r + soft) * scale; i++) {
+          const edge = Math.abs((i + 0.5) / scale - centre) - r, dx = Math.max(edge, 0);
+          const k = 1 - smooth(0, soft * soft, dx * dx + dy * dy);
+          const at = (row + (i + width * 2) % width) * 4;
+          data[at] = Math.round(data[at]! * (1 - dark * k));
+          if (gain * k * 255 > data[at + 1]!) {
+            data[at + 1] = gain * k * 255;
+            data[at + 2] = threshold * 170;
+          }
+          if (streak && v < 0 && v > -0.94) {
+            const run = smooth(0.16, 0, Math.abs(edge)) * smooth(-0.94, 0, v);
+            data[at + 3] = Math.max(data[at + 3]!, 255 * run);
+          }
+        }
+      }
+    };
+    shade(z, 6 + h - 0.17, w, 0.18, 0.77, 0.72);
+    shade(z, 9.36, w - 0.14, 0.08, balcony ? 0.85 : 0.28, balcony ? 0.68 : 0.42);
+    shade(z, x - 6.13, w, 1, 0.53, 0.83);
+    for (const pane of p.windows) {
+      pane.computeBoundingBox();
+      const { min, max } = pane.boundingBox!, at = (min.z + max.z) / 2, span = max.z - min.z;
+      const c = pane.getAttribute('color'), on = c.getX(0), gain = c.getY(0);
+      if (max.y - min.y < 0.7) {
+        shade(at, x - 7.06, 1.98, 1, 0.33, 0.86);
+        continue;
+      }
+      shade(at, min.y + 5.86, span + 0.3, 0.1, 0.32, 0.62, 0, 0, true);
+      shade(at, min.y + 5.99, span, max.y - min.y, 0.38, 0.38, gain, on);
+      if (min.y < 1.2) shade(at, x - 7.05, span * 0.71, 0.62, 1.13, 0, gain, on);
+    }
+  }
+  return { map, wake, plot };
+}
+type Fronts = ReturnType<typeof frontsMap>;
+
+/** The nearest gas flame, in the same moving coordinates as the wet reflection. */
+function gaslight(m: THREE.MeshLambertMaterial, fronts: Fronts, pavement = false): THREE.Material {
+  const setup = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, gl) => {
+    setup.call(m, s, gl);
+    Object.assign(s.uniforms, { uFronts: { value: fronts.map }, uWake: fronts.wake });
+    s.fragmentShader = 'uniform sampler2D uFronts; uniform float uWake;\n' + s.fragmentShader.replace('outgoingLight = film', `
+      float side = step(0.0, vAt.x);
+      float along = (mix(${LEFT.start.toFixed(1)}, ${RIGHT.start.toFixed(1)}, side) + uAlong - vAt.z) / ${SPACING.toFixed(1)};
+      float post = floor(along + 0.5);
+      float lit = mod(post, ${(ROW / SPACING).toFixed(1)}) == mix(${LEFT.late.toFixed(1)}, ${RIGHT.late.toFixed(1)}, side) ? smoothstep(0.49, 0.73, uLamp) : 1.0;
+      vec3 ray = vec3(sign(vAt.x) * ${POST}, 4.27, vAt.z + (along - post) * ${SPACING.toFixed(1)}) - vAt;
+      vec2 tile = vec2((vAt.z - uAlong - ${FRONT.toFixed(1)}) / ${ROW.toFixed(1)}, side * 0.5 + ${pavement ? 'clamp(abs(vAt.x) - 6.0, 0.1, 5.9)' : 'min(vAt.y + 6.0, 19.9)'} / 40.0);
+      vec4 cover = texture2D(uFronts, tile);
+      float on = smoothstep(-0.03, 0.03, uLamp + uWake - cover.b * 1.5);
+      vec3 warm = vec3(1.0, 0.49, 0.165);
+      vec3 gold = warm * (0.4 + 0.72 * uLamp) * lit;
+      ${pavement ? `
+        float radius = dot(ray.xz, ray.xz);
+        float pool = exp(-radius * 0.37) * smoothstep(6.42, 6.84, abs(vAt.x));
+        light += body * gold * pool * 2.2;
+        light += body * warm * cover.g * on * 0.96;
+        light *= cover.r;
+        light *= 0.25 + 0.75 * smoothstep(0.03, 0.21, radius);
+      ` : `
+        float fall = max(0.0, 1.0 - dot(ray, ray) * 0.036);
+        light += body * gold * open * fall * fall * max(0.0, dot(world, normalize(ray))) * 0.68;
+        light *= cover.r * (1.0 - cover.a * smoothstep(0.05, 0.42, skin.g) * 0.51);
+        light += warm * (body + 0.046) * cover.g * on * (0.21 + max(world.y, 0.0) * 1.36);
+      `}
+      outgoingLight = film`);
+  };
+  m.customProgramCacheKey = () => key + 'gas' + pavement;
+  return m;
+}
+
+function pave(root: THREE.Group, skins: Skins, fronts: Fronts): void {
   const mid = FRONT - LONG / 2;
   const road = new THREE.PlaneGeometry(WALL_W, LONG, 24, 1).rotateX(-HALF).translate(0, 0, mid);
   const uv = road.getAttribute('uv'), at = road.getAttribute('position');
@@ -156,7 +246,7 @@ function pave(root: THREE.Group, skins: Skins): void {
     if (side < 0) g.rotateY(Math.PI);
     walk.push(g.translate(side * (x + x1) / 2, (y + y1) / 2, mid));
   }
-  add(root, walk, matter(skins.flag, { tint: 0x9498a9, slide: [-1 / 3, 0], gloss: true, baked: true }), 3.5).receiveShadow = true;
+  add(root, walk, gaslight(matter(skins.flag, { tint: 0x9498a9, slide: [-1 / 3, 0], gloss: true, baked: true }), fronts, true), 3.5).receiveShadow = true;
 }
 
 /** Eight rooms. Keeping the people in the glass lets them stay behind both curtains and bars. */
@@ -209,7 +299,7 @@ function rooms(g: CanvasRenderingContext2D): void {
 
 function glass(wake: { value: number }): THREE.MeshBasicMaterial {
   const map = canvasTexture(256, 256, rooms);
-  map.anisotropy = 8;
+  map.anisotropy = 4;
   const m = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false });
   // One threshold per room, so a cheer can wake the neighbours in a single draw.
   m.onBeforeCompile = (s) => {
@@ -398,8 +488,110 @@ function house(w: number, h: number, style: number, roll: () => number): House {
   return p;
 }
 
-function houses(row: THREE.Group, skins: Skins, windows: THREE.Material): void {
-  const all = houseParts(), roll = dice(2467);
+/** One folded leaf, from the ochre fans in the boxes to the drifts against the kerb. */
+function winter(row: THREE.Group, skins: Skins) {
+  const roll = dice(39241), leaves: THREE.Matrix4[] = [], tones: THREE.Color[] = [];
+  const turn = new THREE.Object3D();
+  function leaf(frame: THREE.Matrix4, x: number, y: number, z: number, w: number, h: number, lean: number, spread: number, wind = 1) {
+    turn.position.set(x, y, z);
+    turn.rotation.set(lean, roll() * 2.4 - 1.2, spread, 'ZXY');
+    turn.scale.set(w, h, w);
+    turn.updateMatrix();
+    leaves.push(turn.matrix.clone().premultiply(frame));
+    tones.push(new THREE.Color(0.57 + roll() * 0.43, wind, roll()));
+  }
+
+  function grow(p: House, frame: THREE.Matrix4, style: number, w: number, h: number) {
+    const trailing = style === 1 || style === 4 || style === 6;
+    // The stems turn at each leaf joint and taper towards the growing end.
+    function vine(x: number, y: number, z: number, reach: number, rise: number, count: number, strong: boolean) {
+      const stem = new THREE.CylinderGeometry(0.007, strong ? 0.043 : 0.019, 1, 4, count, true);
+      const at = stem.getAttribute('position');
+      let drift = 0;
+      for (let k = 0; k <= count; k++) {
+        const t = k / count;
+        drift = drift * 0.82 + (roll() - 0.5) * 0.18;
+        const a = x + reach * t + (k ? drift : 0), b = y + rise * t, c = z + Math.sin(t * 7) * 0.06;
+        for (let j = 0; j <= 4; j++) {
+          const i = (count - k) * 5 + j;
+          at.setXYZ(i, a + at.getX(i), b, c + at.getZ(i));
+        }
+        if (strong && k % 4 === 2) vine(a, b, c, (roll() - 0.5) * 2.85, 0.36 + roll() * 0.97, 6, false);
+        if (k && roll() < (strong ? 0.42 : 0.77)) {
+          const size = 0.16 + roll() * 0.17;
+          leaf(frame, a, b, c, size * 0.74, size, 0.23 + roll() * 0.85, (k % 2 ? 1 : -1) * (1.14 + roll() * 1.9));
+        }
+      }
+      stem.computeVertexNormals();
+      p.wood.push(solid(stem, 0.56));
+    }
+    if (style !== 2 && style !== 4) {
+      const s = style === 6 || style === 3 ? 1 : -1;
+      vine(s * (w / 2 - 0.25), 0.18, 0.26, -s * 0.28, h * (0.62 + roll() * 0.33), 23, true);
+    }
+    if (trailing || style === 0 || style === 7) {
+      const place = trailing ? (style === 4 ? -1 : 1) * (w / 2 - 1.78) : 0;
+      const height = trailing ? 4.13 : 3.43 + 0.68 + (h - 3.43) / 2;
+      const depth = trailing ? 1.18 : 0.32;
+      p.wood.push(box(1.83, 0.35, 0.43, place, height, depth));
+      p.iron.push(box(1.93, 0.072, 0.5, place, height + 0.16, depth));
+      for (const side of [-1, 1]) p.iron.push(box(0.075, 0.43, 0.49, place + side * 0.68, height - 0.04, depth));
+      for (let k = 0; k < 48; k++) {
+        const x = place + (roll() - 0.5) * 1.64;
+        leaf(frame, x, height + 0.15, depth + roll() * 0.21, 0.032 + roll() * 0.074, 0.23 + roll() * 0.45, roll() * 1.03, roll() * 2 - 1);
+      }
+      for (let i = 0; i < 4; i++) vine(place + (i - 1.5) * 0.49, height + 0.19, depth + 0.31, roll() * 0.42 - 0.21, -0.55 - roll() * 1.03, 8, false);
+    }
+  }
+
+  function finish() {
+    const frame = new THREE.Matrix4();
+    for (const side of [-1, 1]) for (let k = 0; k < 11; k++) {
+      const z = -roll() * ROW;
+      for (let j = 0; j < 9; j++) {
+        const x = side * (7.04 + roll() ** 2 * 0.84);
+        leaf(frame, x, 0.19 + roll() * 0.018, z + roll() * 2, 0.12, 0.23, HALF, roll() * 6.28, 0);
+      }
+      if (k % 2) for (let j = 0; j < 14; j++) {
+        leaf(frame, side * 7.05, 0.16, z + roll() * 0.62, 0.038, 0.1 + roll() * 0.24, roll() * 1.8 - 0.9, roll() * 1.7 - 0.85);
+      }
+    }
+    const blade = new THREE.PlaneGeometry(1, 1, 2, 2), at = blade.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const t = at.getY(i) + 0.5, edge = Math.abs(at.getX(i));
+      at.setXYZ(i, at.getX(i) * (t === 1 ? 0.04 : t === 0 ? 0.19 : 1), t, edge * 0.29 + t * t * 0.29);
+    }
+    blade.computeVertexNormals();
+    shaded(blade, () => 1);
+    const m = matter(skins.linen, { side: THREE.DoubleSide, baked: true, through: 1.34, bump: 0.28 });
+    const setup = m.onBeforeCompile;
+    m.onBeforeCompile = (s, gl) => {
+      setup.call(m, s, gl);
+      s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float gust = sin(uTime * 1.35 + instanceMatrix[3].z * 0.174533 + instanceMatrix[3].x);
+        float flutter = sin(uTime * 4.1 + instanceColor.b * 42.0);
+        transformed.z += instanceColor.g * position.y * position.y * (gust * 0.49 + flutter * 0.22);`);
+      s.fragmentShader = s.fragmentShader.replace('vec3 body = skin.rgb * uTint;', `
+        vec3 body = skin.rgb * mix(vec3(0.32, 0.077, 0.031), vec3(1.0, 0.53, 0.085), vColor.b);`);
+    };
+    m.customProgramCacheKey = () => 'winterLeaves';
+    const mesh = new THREE.InstancedMesh(blade, m, leaves.length * 4);
+    for (let i = 0; i < mesh.count; i++) {
+      const k = i % leaves.length;
+      frame.copy(leaves[k]!);
+      frame.elements[14]! += FRONT - ROW * Math.floor(i / leaves.length);
+      mesh.setMatrixAt(i, frame);
+      mesh.setColorAt(i, tones[k]!);
+    }
+    mesh.renderOrder = 3.45;
+    row.add(mesh);
+  }
+  return { grow, finish };
+}
+
+function houses(row: THREE.Group, skins: Skins, windows: THREE.Material, lighting: Fronts): void {
+  const all = houseParts(), roll = dice(2467), plants = winter(row, skins);
   const fronts = [
     // Length of plot, distance from the road centre, height to the gutter.
     [[8, 10.18, 10.02], [10, 10.67, 11.78], [8.5, 10.5, 9.31], [9.5, 10.63, 10.58]],
@@ -410,26 +602,30 @@ function houses(row: THREE.Group, skins: Skins, windows: THREE.Material): void {
     let z = street ? 1.42 : -0.62;
     plots.forEach(([plot, setback, eave], i) => {
       const w = plot - (i === 2 ? 2.21 : 0.22 + roll() * 0.65);
-      const parts = house(w, eave + roll() * 0.42, street * 4 + i, roll);
+      const h = eave + roll() * 0.42, style = street * 4 + i, parts = house(w, h, style, roll);
       const turn = -side * HALF + (roll() - 0.5) * 0.118;
       const lean = new THREE.Matrix4().makeShear(0, 0, (roll() - 0.5) * 0.038, roll() * 0.035, 0, 0);
+      const frame = new THREE.Matrix4().makeRotationY(turn).multiply(lean).setPosition(side * setback, 0, z - plot / 2);
+      plants.grow(parts, frame, style, w, h);
       for (const key of Object.keys(parts) as (keyof House)[]) for (const g of parts[key]) {
-        all[key].push(g.applyMatrix4(lean).rotateY(turn).translate(side * setback, 0, z - plot / 2));
+        all[key].push(g.applyMatrix4(frame));
       }
+      lighting.plot(parts, side, z - plot / 2, w, setback, h, style === 1 || style === 4 || style === 6);
       z -= plot;
     });
     // A second row seen through the narrow breaks between houses.
     all.brick.push(box(2, 9.4, ROW, side * 17.4, 4.68, -ROW / 2, 0.56));
   });
+  plants.finish();
   repeat(row, all.iron, matter(skins.metal, { tint: 0x485070, baked: true, metal: 0.39 }), 4);
   repeat(row, all.white, matter(skins.linen, { tint: 0xe3c9a6, baked: true, side: THREE.DoubleSide }), 4);
   repeat(row, all.blue, matter(skins.linen, { tint: 0x45548a, baked: true, side: THREE.DoubleSide }), 4);
   repeat(row, all.windows, windows, 4.1);
-  repeat(row, all.wood, matter(skins.plaster, { tint: 0x725262, baked: true, scale: [0.6, 0.2] }), 4.2);
-  repeat(row, all.flag, matter(skins.flag, { tint: 0xd2bec0, scale: [0.29, 0.29], baked: true }), 4.3);
-  repeat(row, all.slate, matter(skins.slate, { scale: [0.37, 0.4], baked: true, gloss: true }), 4.4);
-  repeat(row, all.brick, matter(skins.brick, { scale: [0.29, 0.29], baked: true }), 5);
-  repeat(row, all.plaster, matter(skins.plaster, { scale: [0.19, 0.19], baked: true }), 5);
+  repeat(row, all.wood, gaslight(matter(skins.plaster, { tint: 0x725262, baked: true, scale: [0.6, 0.2] }), lighting), 4.2);
+  repeat(row, all.flag, gaslight(matter(skins.flag, { tint: 0xd2bec0, scale: [0.29, 0.29], baked: true }), lighting), 4.3);
+  repeat(row, all.slate, twilight(matter(skins.slate, { scale: [0.37, 0.4], baked: true, gloss: true }), 9), 4.4);
+  repeat(row, all.brick, gaslight(matter(skins.brick, { scale: [0.29, 0.29], baked: true }), lighting), 5);
+  repeat(row, all.plaster, gaslight(matter(skins.plaster, { scale: [0.19, 0.19], baked: true }), lighting), 5);
 }
 
 function halo(): THREE.CanvasTexture {
@@ -442,7 +638,7 @@ function halo(): THREE.CanvasTexture {
 }
 
 function lampPosts(row: THREE.Group, skins: Skins) {
-  const posts: Pieces = [], trim: Pieces = [], roll = dice(974);
+  const posts: Pieces = [], mist: Pieces = [], trim: Pieces = [], roll = dice(974);
   const frost = canvasTexture(256, 256, (g) => {
     const f = g.createLinearGradient(0, 0, 0, 256);
     f.addColorStop(0, '#d17932'); f.addColorStop(0.4, '#fff3bf'); f.addColorStop(0.7, '#ffe597'); f.addColorStop(1, '#e0893c');
@@ -468,9 +664,29 @@ function lampPosts(row: THREE.Group, skins: Skins) {
     }
     posts.push(shaft(0.46, 0.46, 0.093, x, y + 0.444, z), shaft(0.115, 0.46, 0.28, x, y + 0.62, z),
       shaft(0.018, 0.106, 0.27, x, y + 0.88, z));
-    set.cards.push(new THREE.PlaneGeometry(2.62, 3.38).rotateY(-side * 0.41).translate(x - side * 0.18, y, z + 0.39),
-      new THREE.PlaneGeometry(2.73, 4.7).rotateX(-HALF).translate(x, 0.2, z));
+    const cone = new THREE.PlaneGeometry(2.56, y - 0.18).rotateY(-side * 0.36).translate(x, (y + 0.18) / 2, z + 0.16);
+    const late = new Float32Array(4).fill(i === run.late ? 1 : 0);
+    mist.push(cone.setAttribute('aLate', new THREE.BufferAttribute(late, 1)));
+    set.cards.push(new THREE.PlaneGeometry(2.48, 3.38).rotateY(-side * 0.41).translate(x - side * 0.14, y, z + 0.39));
   }
+  repeat(row, mist, new THREE.ShaderMaterial({
+    uniforms: { ...air }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute float aLate; uniform float uLamp; varying vec2 vUv; varying float vPower;
+      void main() {
+        vUv = uv;
+        vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vPower = mix(1.0, smoothstep(0.49, 0.73, uLamp), aLate) * (0.24 + uLamp * 0.15) * smoothstep(-64.0, -12.0, p.z);
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      varying vec2 vUv; varying float vPower;
+      void main() {
+        float h = vUv.y, r = abs(vUv.x * 2.0 - 1.0);
+        float haze = (1.0 - smoothstep(0.05, 1.0, r / (1.0 - h * 0.72))) * smoothstep(0.0, 0.32, h);
+        gl_FragColor = vec4(1.0, 0.69, 0.37, haze * (0.54 + h * h) * vPower);
+      }`,
+  }), 11.8);
   repeat(row, posts, matter(skins.metal, { tint: 0x484362, baked: true, metal: 0.48 }), 3.1);
   repeat(row, trim, brass(skins), 3.1);
   for (const set of groups) {
@@ -501,6 +717,21 @@ function dial(): THREE.CanvasTexture {
     g.beginPath(); g.moveTo(-45, -42); g.lineTo(0, 0); g.lineTo(38, -77); g.stroke();
     g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
   });
+}
+
+/** The last light skims only the exposed slates and stone ribs above the town. */
+function twilight(m: THREE.MeshLambertMaterial, high: number): THREE.Material {
+  const setup = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, gl) => {
+    setup.call(m, s, gl);
+    s.fragmentShader = s.fragmentShader.replace('outgoingLight = film', `
+      float dusk = (1.0 - smoothstep(0.46, 0.72, uLamp)) * smoothstep(${high.toFixed(1)}, ${(high + 3).toFixed(1)}, vAt.y);
+      float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+      light += vec3(0.41, 0.128, 0.033) * dusk * open * rim * rim * max(dot(world, vec3(-0.77, 0.54, -0.33)), 0.0);
+      outgoingLight = film`);
+  };
+  m.customProgramCacheKey = () => key + 'sunset' + high;
+  return m;
 }
 
 function skyline(root: THREE.Group, skins: Skins) {
@@ -575,29 +806,55 @@ function skyline(root: THREE.Group, skins: Skins) {
       }
     }
   }
-  add(root, stone, matter(skins.flag, { scale: [0.09, 0.09], baked: true, far: true }), 6.1);
-  add(root, roofs, matter(skins.slate, { scale: [0.12, 0.12], baked: true, far: true }), 6.2);
+  add(root, stone, twilight(matter(skins.flag, { scale: [0.09, 0.09], baked: true, far: true }), 28), 6.1);
+  add(root, roofs, twilight(matter(skins.slate, { scale: [0.12, 0.12], baked: true, far: true }), 28), 6.2);
   add(root, city, matter(skins.plaster, { tint: 0x918da4, scale: [0.08, 0.08], baked: true, far: true }), 6.3);
 
+  // Two ridges around a deep saddle. Below the crest the streams cut down through the pale rock.
   const hills: Pieces = [];
-  for (let layer = 0; layer < 2; layer++) {
-    const depth = 224 + layer * 118, h = new THREE.PlaneGeometry(depth * 2, 1, 128, 5);
-    const v = h.getAttribute('position');
-    for (let i = 0; i <= 128; i++) {
-      const u = i / 64 - 1, x = u * depth, z = -depth + Math.sin(i * 0.27) * 16;
-      const high = depth * (0.055 + smooth(0.038, 0.19, Math.abs(u)) * (0.118 + layer * 0.057 + 0.026 * Math.cos(i * 0.42 + layer * 4) + 0.021 * roll()));
-      for (let j = 0; j <= 5; j++) {
-        const y = high * (1 - j * 0.2) - 4, d = z + j * 8 + roll() * 4;
-        v.setXYZ(i + j * 129, x, y, d);
-        if (j > 0 && j < 4 && Math.abs(u) > 0.12 && Math.abs(u) < 0.47 && roll() < 0.54) {
-          for (let k = 0; k < 4; k++) light(x + roll() * 6, y + roll() * 1.93, d + 6, 0.34 + roll() * 0.48, 0.46, 0.26 + roll() * 0.26);
-        }
+  for (const layer of [0, 1]) {
+    const n = layer ? 65 : 109, depth = layer ? 345 : 212, width = depth * 1.16;
+    const rock = noiseTile(n, 7, 4, 134 + layer), high = new Float32Array(n * n);
+    for (let i = 0; i < high.length; i++) {
+      const x = (i % n / (n - 1) - 0.5) * 1.16, t = Math.floor(i / n) / (n - 1);
+      const spur = Math.abs(x) - (x < 0 ? 0.247 : 0.244) - layer * 0.072;
+      const peak = Math.exp(-spur * spur * 92), crest = 1 - Math.abs(t - 0.32 - 0.11 * Math.sin(35 * x));
+      const fold = 1 - Math.abs(rock[i]! * 2 - 1);
+      high[i] = (0.37 + peak * 0.354 + fold * 0.209 + layer * 0.065) * crest - t * t * 0.36;
+    }
+    const wet = erode(high, n * 33, n);
+    const hill = new THREE.PlaneGeometry(width, depth * 0.28, n - 1, (n - 1) * 2 / 3 | 0).rotateX(-HALF).translate(0, 0, -depth * 1.07);
+    const p = hill.getAttribute('position'), c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), y = depth * (high[i]! * 0.35 - 0.026);
+      p.setY(i, y);
+      c.set([1 - smooth(1, 22, wet[i]!) * 0.8, rock[i]!, layer], i * 3);
+      if (!layer && y > 34 && y < 53 && Math.abs(x) > 36 && roll() < 0.074) {
+        for (let k = 0; k < 3; k++) light(x + k * 0.98, y + roll() * 0.48, z + 1, 0.37, 0.42, 0.24 + roll() * 0.18);
       }
     }
-    h.computeVertexNormals();
-    hills.push(shaded(wrapped(h), (_x, y) => 0.56 + 0.42 * clamp(y / 48)));
+    hill.computeVertexNormals();
+    hills.push(hill.setAttribute('color', new THREE.BufferAttribute(c, 3)));
   }
-  add(root, hills, matter(skins.plaster, { tint: 0x444064, scale: [0.04, 0.04], baked: true, far: true }), 8);
+  add(root, hills, new THREE.ShaderMaterial({
+    uniforms: { ...air }, vertexColors: true,
+    vertexShader: `varying vec3 vAt, vRock, vSlope;
+      void main() {
+        vAt = position; vSlope = normal; vRock = color;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `${AIR} varying vec3 vAt, vRock, vSlope;
+      void main() {
+        vec3 n = normalize(vSlope);
+        float ridge = max(0.0, dot(n, vec3(-0.88, 0.47, 0.15)));
+        float sun = 1.0 - smoothstep(0.46, 0.74, uLamp);
+        vec3 rock = uSkyLight * 0.05 + mix(uSunColor * 0.11, vec3(0.19, 0.074, 0.046), sun) * ridge * ridge;
+        vec3 lit = veil(rock * vRock.r * (0.82 + vRock.g), vAt);
+        lit += vec3(0.035, 0.021, 0.044) * sun * vRock.b;
+        gl_FragColor = vec4(film(lit), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }), 8);
   const dots = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   add(root, lights, dots, 6);
   return dots;
@@ -714,12 +971,26 @@ export class Heist extends Place {
         vec2 p = d.xy / max(0.2, -d.z) * 74.0;
         float star = smoothstep(0.972, 1.0, hash2(floor(p))) * (1.0 - smoothstep(0.0, 0.11, length(fract(p) - 0.5)));
         c = mix(c, skyAt(d) + uSunColor * 0.22, smoothstep(0.998, 0.9995, s));
+        float dusk = (1.0 - smoothstep(0.46, 0.73, uLamp)) * (1.0 - smoothstep(-0.23, 0.32, d.x));
+        float band = (1.0 - smoothstep(0.19, 0.287, d.y + 0.018 * body)) * smoothstep(0.02, 0.186, d.y);
+        c = mix(c, vec3(0.13, 0.03, 0.068) + vec3(0.39, 0.115, 0.013) * band * band, dusk * band);
         c += vec3(0.22, 0.28, 0.4) * star * (1.0 - body) * smoothstep(0.12, 0.34, d.y);`,
     });
+    // Allow for the sideways drift and the size of each flake, even at the nearest gate.
+    for (const child of this.root.children) if (child instanceof THREE.Points) {
+      const at = child.geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i++) {
+        const x = at.getX(i);
+        at.setX(i, (x < 0 ? -1 : 1) * (8.3 + Math.abs(x) * 0.55));
+      }
+    }
     const skins = surfaces();
-    pave(this.root, skins);
+    for (const skin of Object.values(skins)) skin.form.anisotropy = skin.color.anisotropy = 2;
+    skins.flag.color.anisotropy = skins.flag.form.anisotropy = 4;
+    const lighting = frontsMap(this.wake);
+    pave(this.root, skins, lighting);
     this.root.add(this.row);
-    houses(this.row, skins, glass(this.wake));
+    houses(this.row, skins, glass(this.wake), lighting);
     this.posts = lampPosts(this.row, skins);
     this.distant = skyline(this.root, skins);
     fog(this.root);
