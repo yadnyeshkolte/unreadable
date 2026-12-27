@@ -1,5 +1,21 @@
 import * as THREE from 'three';
 
+/** The numbers behind every cloud: `hash2` in `ink.ts` for each whole point from -128 to 127, worked out once. */
+function dots(): THREE.DataTexture {
+  const f = Math.fround, fract = (x: number) => f(x - Math.floor(x)), data = new Uint8Array(65536);
+  for (let i = 0; i < data.length; i++) {
+    let x = fract(f((((i & 255) + 128) & 255) - 128) * f(123.34)), y = fract(f((((i >> 8) + 128) & 255) - 128) * f(456.21));
+    const add = f(f(x * f(x + f(45.32))) + f(y * f(y + f(45.32))));
+    x = f(x + add); y = f(y + add);
+    data[i] = Math.round(fract(f(x * y)) * 255);
+  }
+  const t = new THREE.DataTexture(data, 256, 256, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
 
 /**
@@ -25,6 +41,7 @@ export const air = {
   uLamp: { value: 0 },
   uEye: { value: new THREE.Vector3() },
   uTime: { value: 0 },
+  uNoise: { value: dots() },
   /** How far the walkway has run, in world units. */
   uAlong: { value: 0 },
   /** 2 is everything. 1 leaves out reflections and leaf shadows, 0 also bumps and shine. For phones that cannot keep up. */

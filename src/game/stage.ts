@@ -857,12 +857,13 @@ export class Stage {
     this.lag += (dt - this.lag) * 0.02;
     if (this.settled || this.frames < 120) return;
     // Some phones hold every page at 30 frames a second to save power. If three cuts in a row gain nothing, that is why: put it all back.
-    if (this.cuts.length && this.lag > this.cuts[0]!.lag * 0.94 && this.cuts.length >= 3) {
+    // Only at 30, because a computer that gets hot slows down as well, and that one needs the cuts.
+    if (this.cuts.length >= 3 && this.lag > 0.0315 && this.lag < 0.0355 && this.lag > this.cuts[0]!.lag * 0.94) {
       const { sharp, detail } = this.cuts[0]!;
       this.settled = true;
       this.simplify(sharp, detail);
     } else if (this.lag > 0.0185) {
-      const ratio = this.renderer.getPixelRatio(), least = Math.min(window.devicePixelRatio, Math.max(0.7, LEAST_ACROSS / Math.min(this.width, this.height))), detail = air.uDetail.value;
+      const ratio = this.renderer.getPixelRatio(), least = Math.min(window.devicePixelRatio, Math.max(0.6, LEAST_ACROSS / Math.min(this.width, this.height))), detail = air.uDetail.value;
       if (this.cuts.length && this.lag < this.cuts[0]!.lag * 0.94) this.cuts = [];
       this.cuts.push({ lag: this.lag, sharp: this.sharp, detail });
       if (ratio > least * 1.01 || detail > 0) this.simplify(Math.max(least, ratio * 0.85), Math.max(0, detail - 1));

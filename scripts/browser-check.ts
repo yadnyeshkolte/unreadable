@@ -1089,25 +1089,20 @@ try {
     assert.equal(await game(page, 'level'), level);
     // A warm computer gets a slightly softer picture after a few seconds. What counts is the speed it then keeps.
     await page.waitForTimeout(8000);
-    const frames = await page.evaluate(async () => {
-      const times: number[] = [];
-      let last = 0;
-      await new Promise<void>((resolve) => {
-        let n = 0;
-        const sample = (now: number) => {
-          if (last) times.push(now - last);
-          last = now;
-          if (++n < 301) requestAnimationFrame(sample);
-          else resolve();
-        };
-        requestAnimationFrame(sample);
-      });
-      return times;
-    });
-    const steady = frames;
-    const fps = 1000 / (steady.reduce((sum, frame) => sum + frame, 0) / steady.length);
+    // Three samples of 300 frames. A chip changes its own clock now and then, so the middle one counts and the lowest is shown.
+    const samples: number[] = [];
+    for (let i = 0; i < 3; i++) samples.push(await page.evaluate(() => new Promise<number>((resolve) => {
+      let first = 0, n = 0;
+      const sample = (now: number) => {
+        first ||= now;
+        if (n++ < 300) requestAnimationFrame(sample);
+        else resolve(300_000 / (now - first));
+      };
+      requestAnimationFrame(sample);
+    })));
+    const [low, fps] = samples.sort((x, y) => x - y) as [number, number, number];
     assert.ok(fps >= 55, `${level} averaged ${fps.toFixed(1)} fps at 1920x1080 after adaptive quality settled`);
-    rates.push(`${level} ${fps.toFixed(1)}`);
+    rates.push(`${level} ${fps.toFixed(1)} (lowest ${low.toFixed(1)})`);
   }
   console.log(`pass  isolated frame rate at 1920x1080 after adaptive quality: ${rates.join(', ')} fps`);
   await context.close();

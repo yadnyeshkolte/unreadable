@@ -22,10 +22,9 @@ export const press = {
 /** Value noise, for clouds and the grain of the paper. */
 export const NOISE = /* glsl */ `
 float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise2(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
-}`;
+uniform sampler2D uNoise;
+// One look-up blends the four corners. Working them out here for every layer of cloud keeps a small graphics chip busy.
+float noise2(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }`;
 
 const inks = new Map<string, THREE.MeshLambertMaterial>();
 
