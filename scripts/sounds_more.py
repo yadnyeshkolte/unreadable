@@ -162,6 +162,26 @@ def storm_laugh():
     for i, (at, f) in enumerate([(0, 92), (.27, 86), (.54, 80), (.81, 70)]):
         n = int((.25 if i < 3 else .6) * SR); add(x, norm(voice(np.linspace(f, f * .74, n), [(0, 'a'), (.3, 'o')], .6, .2, .8) * env(n, .014, .2)), at, 1 - i * .05)
     return hall(drive(norm(x) + crackle(1.7, 14) * .25, 2.2), 1.5, .35)
+def thunder(secs, near):
+    """A crack close by, then the same crack coming back from every cliff."""
+    n = int(secs * SR); t = np.arange(n) / SR; x = np.zeros((2, n))
+    for c in (0, 1):
+        roll = np.interp(t, np.arange(0, secs + .09, .09), rng.uniform(.25, 1, int(secs / .09) + 2)[:len(np.arange(0, secs + .09, .09))])
+        x[c] = band(noise(n), 28, 210) * roll * np.exp(-t / (secs * .34)) * 3 + band(noise(n), 200, 900) * roll ** 2 * np.exp(-t / (secs * .16)) * .5
+        for _ in range(7): add(x[c], band(noise(int(.05 * SR)), 900, 7000) * env(int(.05 * SR), .0004, .009), rng.uniform(0, .13), near * rng.uniform(.3, .9))
+    return x * np.minimum(1, t / .004)
+def storm_cheer():
+    """Nobody watches on the bridge. The sky answers instead, and two horns from the far side."""
+    x = norm(thunder(2.0, 1.1)); n = int(1.0 * SR); t = np.arange(n) / SR; call = np.zeros(int(1.5 * SR))
+    for at, nn in ((.02, 60), (.2, 67)): add(call, norm(band(sum(saw(np.full(n, hz(nn) * o * (1 + d))) for o in (.5, 1) for d in (-.005, .005)), 90, 1500)) * np.minimum(1, t / .05) * np.exp(-t / .4), at, .5)
+    y = hall(drive(norm(call), 1.4), 1.5, .4); m = min(y.shape[1], x.shape[1]); x[:, :m] += y[:, :m] * .55
+    return x
+def storm_gasp():
+    n = int(.8 * SR); t = np.arange(n) / SR; gust = np.stack([band(noise(n), 300, 1500) for _ in 'lr']) * np.sin(np.pi * t / .8) ** 2
+    return hall(norm(gust) * .6 + crackle(.8, 16) * .7, 1.2, .35)
+def storm_groan():
+    n = int(1.3 * SR); f = np.interp(np.arange(n), [0, n * .3, n], [96, 74, 40]); x = drive(saw(f) * .5 + sine(f * .5), 2) * np.interp(np.arange(n), [0, n * .1, n], [0, 1, 0])
+    return hall(norm(band(x, 30, 700)) + crackle(1.3, 22) * .4, 1.5, .4)
 def storm_murmur():
     secs = 7.3; n = int(secs * SR); t = np.arange(n) / SR; out = rain(secs, 700, 7000, 500) * .8
     for c in (0, 1):
@@ -171,13 +191,15 @@ def storm_murmur():
     return smooth(out)
 
 
-def make(folder, songs, others, murmur):
+def make(folder, songs, others, murmur, loud):
     sounds.OUT = Path('public/sound') / folder
     sounds.OUT.mkdir(parents=True, exist_ok=True)
     stems = {name: f() for name, f in songs.items()}
     for name, x in stems.items(): stems[name] = x * 10 ** (LEVELS[name] / 20) / np.sqrt((x ** 2).mean())
-    top = np.abs(sum(stems.values())).max()
-    for name, x in stems.items(): sounds.save(name, x / top, .95, 96, True)
+    # As loud as the castle, about -16.8 dB, so nobody reaches for the volume between two games. The few peaks above that are rounded off.
+    k = 10 ** (loud / 20) / np.sqrt((sum(stems.values()) ** 2).mean()); mix = sum(stems.values()) * k; over = np.abs(mix).max(0)
+    ease = np.minimum(1, .9 / np.maximum(over, 1e-6)); n = int(.012 * SR); ease = np.minimum.reduce([np.roll(ease, d) for d in range(-n, n, 44)]); ease = np.convolve(np.concatenate([ease[-n:], ease, ease[:n]]), np.ones(2 * n + 1) / (2 * n + 1), 'valid')
+    for name, x in stems.items(): sounds.save(name, x * k * ease, 1, 96, True)
     for name, f in others.items(): sounds.save(name, f(), kbps=80)
     m = murmur(); sounds.save('murmur', m / np.abs(m).max(), .8, 72, True)
     print(folder, sum(f.stat().st_size for f in sounds.OUT.glob('*.mp3')) // 1024, 'KB')
@@ -185,5 +207,5 @@ def make(folder, songs, others, murmur):
 
 if __name__ == '__main__':
     wanted = sys.argv[1:] or ['heist', 'storm']
-    if 'heist' in wanted: make('heist', {'drums': heist_drums, 'hats': heist_hats, 'bass': heist_bass, 'lead': heist_lead, 'hype': heist_hype}, {'roar': heist_roar, 'laugh': heist_laugh}, heist_murmur)
-    if 'storm' in wanted: make('storm', {'drums': storm_drums, 'hats': storm_hats, 'bass': storm_bass, 'lead': storm_lead, 'hype': storm_hype}, {'roar': storm_roar, 'laugh': storm_laugh}, storm_murmur)
+    if 'heist' in wanted: make('heist', {'drums': heist_drums, 'hats': heist_hats, 'bass': heist_bass, 'lead': heist_lead, 'hype': heist_hype}, {'roar': heist_roar, 'laugh': heist_laugh}, heist_murmur, -16.8)
+    if 'storm' in wanted: make('storm', {'drums': storm_drums, 'hats': storm_hats, 'bass': storm_bass, 'lead': storm_lead, 'hype': storm_hype}, {'roar': storm_roar, 'laugh': storm_laugh, 'cheer': storm_cheer, 'gasp': storm_gasp, 'groan': storm_groan}, storm_murmur, -16.8)
