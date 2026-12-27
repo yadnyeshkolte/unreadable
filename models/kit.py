@@ -309,12 +309,13 @@ class Figure:
     def __init__(self, name, reach):
         self.name, self.reach, self.parts = name, reach, []
 
-    def add(self, group, material, shape, at=(0, 0, 0), wear=1.0, tag=0.0, **how):
-        """`shape` is in the group's own space; `at` is where the group rests, so neighbours can shade each other."""
+    def add(self, group, material, shape, at=(0, 0, 0), wear=1.0, tag=0.0, ink=0, soft=0.0, **how):
+        """`shape` is in the group's own space; `at` is where the group rests, so neighbours can shade each other.
+        `soft` holds the baked shade back, `tag` and `ink` are two numbers the game can read at every corner."""
         if isinstance(shape, list):
             shape = heap(shape)
         co, tri, no = finish(shape, **how)
-        self.parts.append({'group': group, 'material': material, 'co': co, 'tri': tri, 'no': no, 'at': A(at, float), 'wear': wear, 'tag': tag})
+        self.parts.append({'group': group, 'material': material, 'co': co, 'tri': tri, 'no': no, 'at': A(at, float), 'wear': wear, 'tag': tag, 'ink': ink, 'soft': soft})
 
     def light(self, rays=40):
         """Bakes how open every corner is to the sky, and how much edges have worn."""
@@ -358,7 +359,7 @@ class Figure:
                     np.add.at(near, tri[:, a], bulge[tri[:, b]])
                     np.add.at(near, tri[:, b], bulge[tri[:, a]])
                 bulge = bulge * 0.5 + near / np.maximum(count, 1) * 0.5
-            p['open'], p['edge'] = open_, np.clip(bulge * 1.6 - 0.35, 0, 1) * p['wear']
+            p['open'], p['edge'] = p['soft'] + (1 - p['soft']) * open_, np.clip(bulge * 1.6 - 0.35, 0, 1) * p['wear']
 
     def packed(self, skin):
         """Joins parts that share a group and a material, and merges equal corners. `skin` is texture tiles per unit."""
@@ -370,11 +371,11 @@ class Figure:
             ax = face.argmax(1)
             uv = np.where((ax == 0)[:, None], co[:, [2, 1]], np.where((ax == 1)[:, None], co[:, [0, 2]], co[:, [0, 1]])) * skin
             who = tri.ravel()
-            rgb = np.stack([p['open'][who], p['edge'][who], np.full(len(who), p['tag'])], 1)
+            rgb = np.stack([p['open'][who], p['edge'][who], np.full(len(who), p['tag']), np.full(len(who), p['ink'] / 255)], 1)
             piles.setdefault((p['group'], p['material']), []).append(np.concatenate([co, no, uv, rgb], 1))
         for (group, material), rows in piles.items():
             rows = np.concatenate(rows)
-            yield group, material, *np.unique(np.round(rows, 4), axis=0, return_inverse=True)
+            yield group, material, *np.unique(np.round(rows, 5), axis=0, return_inverse=True)
 
 
 def save(path, figures, skin):
@@ -389,9 +390,9 @@ def save(path, figures, skin):
             place = np.round(rows[:, :3] / big * 32767).astype('<i2')
             norm = np.round(np.clip(rows[:, 3:6], -1, 1) * 127).astype('i1')
             uv = np.round(rows[:, 6:8] / wide * 32767).astype('<i2')
-            rgb = np.round(np.clip(rows[:, 8:11], 0, 1) * 255).astype('u1')
+            rgb = np.round(np.clip(rows[:, 8:12], 0, 1) * 255).astype('u1')
             pad = lambda a: np.pad(a, ((0, 0), (0, 1))).astype(a.dtype).tobytes()
-            blobs = [pad(place), pad(norm), uv.tobytes(), pad(rgb), index.astype('<u2' if len(rows) < 65536 else '<u4').tobytes()]
+            blobs = [pad(place), pad(norm), uv.tobytes(), rgb.tobytes(), index.astype('<u2' if len(rows) < 65536 else '<u4').tobytes()]
             blobs = [b + b'\0' * (-len(b) % 4) for b in blobs]
             parts.append({'group': group, 'material': material, 'at': len(body), 'count': len(rows), 'index': len(index), 'size': round(float(big), 6), 'uv': round(float(wide), 6)})
             body += b''.join(blobs)

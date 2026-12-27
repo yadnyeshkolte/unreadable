@@ -28,7 +28,7 @@ def runner():
 
     # A lean body in a wrapped jacket. The back is flat enough to carry a number.
     trunk = melt(0.16, ball((0, 2.12, -0.01), (0.42, 0.36, 0.265)), ball((0, 1.74, 0), (0.315, 0.36, 0.225)), ball((0, 1.46, 0.01), (0.33, 0.24, 0.25)), rod((-0.33, 2.36, 0), (0.33, 2.36, 0), 0.13), rod((0, 2.4, 0), (0, 2.66, -0.02), 0.17, 0.13))
-    gentle = folds(0.23, 0.012, 1.0, 13, 1.2)
+    gentle = folds(0.23, 0.017, 1.0, 14, 1.4)
     trunk = creased(trunk, lambda p: gentle(p) * (1 - 0.75 * ease(0.05, 0.2, p[:, 2]) * ease(1.7, 1.8, p[:, 1])))
     fig.add(g, 'robe', mould(trunk, (-0.62, 1.2, -0.42), (0.62, 2.75, 0.42), 0.03), at=at, tris=2600, angle=180, wear=0)
     # Leather over the shoulders, stitched along its edge.
@@ -40,19 +40,22 @@ def runner():
             y, r = 2.44 - i * 0.075, 0.2 + i * 0.022
             plate = sheet(lambda u, v, s=s, y=y, r=r: (s * (0.47 + 0.02 + np.cos((u - 0.5) * 2.3) * r * 0.62 + v * 0.035), y + np.cos((u - 0.5) * 2.3) * 0.05 - v * 0.1, np.sin((u - 0.5) * 2.3) * r), 9, 2)
             fig.add(g, 'plate', plate, at=at, thick=0.018, bevel=0.006)
+    for s in (1, -1):
+        fig.add(g, 'dusk', tube(through([(s * 0.17, 2.5, -0.13), (s * 0.15, 2.3, -0.262), (-s * 0.05, 1.98, -0.268), (-s * 0.19, 1.66, -0.2)], 10), 0.036, 6, flat=0.5), at=at, angle=180, wear=0)
+        fig.add(g, 'hide', tube(through([(s * 0.36, 2.45, 0.17), (s * 0.385, 2.2, 0.17), (s * 0.33, 1.85, 0.155), (s * 0.27, 1.62, 0.2)], 10), 0.03, 6, flat=0.4), at=at, angle=180)
     # Jacket skirt, wide sash and its knot.
     skirt = lathe([(0.3, 1.52), (0.345, 1.42), (0.4, 1.28), (0.44, 1.13)], 56, ridge=lambda a, k: 1 + 0.045 * k * np.sin(a * 9) + 0.02 * k * np.sin(a * 17 + 1))
     skirt = (skirt[0] * A([1, 1, 0.86]), skirt[1])
-    fig.add(g, 'robe', skirt, at=at, thick=0.025, angle=180, wear=0)
-    sash = lathe([(0.325, 1.44), (0.35, 1.47), (0.345, 1.52), (0.355, 1.545), (0.345, 1.6), (0.325, 1.63)], 40)
-    fig.add(g, 'silk', (sash[0] * A([1.02, 1, 0.82]), sash[1]), at=at, angle=180, wear=0)
+    fig.add(g, 'dusk', skirt, at=at, thick=0.025, angle=180, wear=0)
+    sash = lathe([(0.33, 1.43), (0.375, 1.46), (0.37, 1.515), (0.38, 1.54), (0.37, 1.6), (0.33, 1.64)], 40)
+    fig.add(g, 'silk', (sash[0] * A([1.0, 1, 0.84]), sash[1]), at=at, angle=180, wear=0)
     # A pouch and three throwing blades on the belt.
     fig.add(g, 'hide', mould(melt(0.02, slab((-0.3, 1.36, 0.2), (0.1, 0.1, 0.07), 0.035), slab((-0.3, 1.42, 0.21), (0.112, 0.055, 0.082), 0.03)), (-0.5, 1.2, 0.05), (-0.1, 1.55, 0.36), 0.02), at=at, tris=380, angle=60)
     fig.add(g, 'gold', bead((-0.3, 1.375, 0.295), (0.022, 0.022, 0.014), 8), at=at)
 
     # The sword lies across the small of the back.
     bow = lambda k: 0.05 * np.sin(np.pi * k)
-    lay = lambda shape: moved(shape, (0.02, 1.53, 0.335), [('z', -1.24)])
+    lay = lambda shape: moved(shape, (0.02, 1.53, 0.375), [('z', -1.24)])
     sheath = tube([(bow(k), -0.86 + k * 1.2, 0) for k in np.linspace(0, 1, 12)], 0.058, 10, flat=0.66)
     fig.add(g, 'plate', lay(sheath), at=at, angle=50)
     rings = [tube([(bow(k), -0.86 + k * 1.2, 0), (bow(k + d), -0.86 + (k + d) * 1.2, 0)], 0.066, 10, flat=0.68) for k, d in ((0.0, 0.07), (0.62, 0.035), (0.78, 0.035), (0.965, 0.035))]
@@ -70,7 +73,7 @@ def runner():
     hood = creased(melt(0.08, hood, drape), lambda p: soft(p) + 0.014 * np.sin(p[:, 1] * 26 + np.abs(p[:, 0]) * 14) * ease(-0.12, -0.3, p[:, 1]) + 0.008 * np.sin(p[:, 0] * 30) * ease(0.1, 0.3, p[:, 2]) * ease(0.0, 0.25, p[:, 1]))
     hood = carve(0.03, hood, slab((0, 0.035, -0.4), (0.25, 0.075, 0.2), 0.05))
     fig.add(g, 'robe', mould(hood, (-0.5, -0.62, -0.5), (0.5, 0.6, 0.62), 0.027), at=at, tris=2600, angle=180, wear=0)
-    fig.add(g, 'skin', mould(melt(0.03, ball((0, 0.02, -0.02), (0.335, 0.36, 0.325)), rod((0, 0.05, -0.33), (0, -0.05, -0.36), 0.022, 0.035)), (-0.36, -0.12, -0.45), (0.36, 0.2, 0.0), 0.026), at=at, tris=500, angle=180, wear=0)
+    fig.add(g, 'skin', mould(melt(0.03, ball((0, 0.02, -0.02), (0.335, 0.36, 0.325)), rod((0, 0.05, -0.325), (0, -0.05, -0.34), 0.02, 0.028)), (-0.36, -0.12, -0.45), (0.36, 0.2, 0.0), 0.026), at=at, tris=500, angle=180, wear=0)
     for s in (1, -1):
         fig.add(g, 'linen', bead((s * 0.125, 0.045, -0.312), (0.058, 0.036, 0.03), 12), at=at, angle=180, wear=0)
         fig.add(g, 'plate', bead((s * 0.12, 0.045, -0.335), (0.024, 0.03, 0.014), 10), at=at, angle=180, wear=0)
@@ -87,8 +90,8 @@ def runner():
         # Legs: loose trousers gathered under the knee, bandaged shins, split-toed boots.
         hip, knee = (s * 0.17, HIP, 0), (s * 0.17, HIP - KNEE, 0)
         thigh = melt(0.08, rod((0, 0.02, 0), (0, -KNEE * 0.62, 0.01), 0.175, 0.17), ball((0, -KNEE + 0.06, 0.0), (0.165, 0.15, 0.17)))
-        thigh = creased(thigh, folds(0.17, 0.012, 7.0 + i, 24, 0.8))
-        fig.add(f'thigh{i}', 'robe', mould(thigh, (-0.26, -KNEE - 0.16, -0.26), (0.26, 0.24, 0.26), 0.027), at=hip, tris=900, angle=180, wear=0)
+        thigh = creased(thigh, folds(0.17, 0.018, 7.0 + i, 24, 0.8))
+        fig.add(f'thigh{i}', 'dusk', mould(thigh, (-0.26, -KNEE - 0.16, -0.26), (0.26, 0.24, 0.26), 0.027), at=hip, tris=900, angle=180, wear=0)
         shin = creased(rod((0, 0.0, 0.0), (0, -0.56, 0.015), 0.125, 0.088), wound(0.085, 0.017))
         shin = melt(0.05, shin, creased(ball((0, -0.17, 0.05), (0.112, 0.2, 0.1)), wound(0.085, 0.017)))
         fig.add(f'shin{i}', 'linen', mould(shin, (-0.2, -0.7, -0.2), (0.2, 0.14, 0.22), 0.021), at=knee, tris=1100, angle=180, wear=0)
@@ -101,7 +104,7 @@ def runner():
 
         # Arms: sleeve, bandaged forearm with an iron guard on its back, gloved fist.
         shoulder, elbow = (s * 0.46, SHOULDER, 0), (s * 0.46, SHOULDER - ELBOW, 0)
-        sleeve = creased(melt(0.06, rod((0, 0.02, 0), (0, -ELBOW * 0.8, 0), 0.142, 0.115), ball((0, -ELBOW + 0.02, 0), (0.112, 0.1, 0.112))), folds(0.14, 0.01, 11.0 + i, 27, -0.9))
+        sleeve = creased(melt(0.06, rod((0, 0.02, 0), (0, -ELBOW * 0.8, 0), 0.142, 0.115), ball((0, -ELBOW + 0.02, 0), (0.112, 0.1, 0.112))), folds(0.14, 0.015, 11.0 + i, 27, -0.9))
         fig.add(f'upper{i}', 'robe', mould(sleeve, (-0.22, -ELBOW - 0.14, -0.22), (0.22, 0.2, 0.22), 0.024), at=shoulder, tris=700, angle=180, wear=0)
         fore = creased(rod((0, 0.0, 0), (0, -0.36, 0), 0.104, 0.075), wound(0.075, 0.014))
         fig.add(f'fore{i}', 'linen', mould(fore, (-0.17, -0.48, -0.17), (0.17, 0.13, 0.17), 0.019), at=elbow, tris=800, angle=180, wear=0)

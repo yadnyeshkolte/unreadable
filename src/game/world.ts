@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIR, air, HOURS, setHour } from './air.ts';
+import { paintOf, piecesOf } from './cast.ts';
 import { canvasTexture, NOISE, press } from './ink.ts';
 import { buildLand } from './land.ts';
 import { buildLeaves, crown, type Leaf } from './leaves.ts';
@@ -13,6 +14,10 @@ const LONG = 104;
 const FRONT = 24;
 const MIDDLE = FRONT - LONG / 2;
 const SEAT = 1.95;
+/** How many places along each row have a guard with a real body. A multiple of eight, like the pattern. */
+const NEAR = 24;
+/** Robe, vest, skin, linen, straw, lantern light, steel, hair, then three more robes. The order is the one in `models/guards.py`. */
+const INKS = [0x3b3a80, 0x1d1938, 0xd89a78, 0xe6dccb, 0xc89a58, 0xffc24a, 0x8a90a8, 0x17131f, 0x6a3560, 0x2c5a86, 0x5a4a88].map((c) => new THREE.Color(c));
 const MOTES = 150;
 /** Galleries, lanterns and trees repeat after this many units, so sliding back by that much is invisible. */
 const BAY = 4.5;
@@ -225,17 +230,39 @@ export class World {
     g.index = plane.index;
     g.setAttribute('position', plane.getAttribute('position'));
     g.setAttribute('uv', plane.getAttribute('uv'));
+    // Near ones have real bodies. Far away nobody can tell, so there the drawing is enough.
+    const near: { matrix: THREE.Matrix4; robe: number; beat: number }[][] = [[], [], [], []], turn = new THREE.Object3D();
     const at = new Float32Array(count * 3), who = new Float32Array(count * 2);
     let n = 0;
     for (const s of [-1, 1]) rows.forEach(([x, y], r) => { for (let i = 0; i < perRow; i++, n++) {
       // The pattern repeats every eight places, so sliding back by eight is invisible.
       const k = (i % 8) * 5 + r * 3 + (s > 0 ? 4 : 0);
-      at.set([s * x + Math.sin(k * 7.7) * 0.25, y, 12 - i * SEAT - (r % 2) * 0.95], n * 3);
-      who.set([k % 8, ((k * 0.37) % 1) * 6.28], n * 2);
+      const px = s * x + Math.sin(k * 7.7) * 0.25, pz = 12 - i * SEAT - (r % 2) * 0.95, beat = ((k * 0.37) % 1) * 6.28;
+      if (i < NEAR) {
+        turn.position.set(px, y, pz);
+        turn.rotation.y = -s * (0.75 + Math.sin(k * 3.1) * 0.35);
+        turn.scale.setScalar(1.06 + Math.sin(k * 5.3) * 0.06);
+        turn.updateMatrix();
+        near[[0, 1, 2, 3, 1, 0, 3, 2][k % 8]!]!.push({ matrix: turn.matrix.clone(), robe: k % 4, beat });
+        n--;
+        continue;
+      }
+      at.set([px, y, pz], n * 3);
+      who.set([k % 8, beat], n * 2);
     } });
+    const cheer = paintOf('crowd', 1, { crowd: { colours: INKS, hop: this.guards.uHop }, air: 1 });
+    near.forEach((list, kind) => {
+      for (const { geometry } of piecesOf(`guard${kind}`)) {
+        geometry.setAttribute('aWho', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((g3) => [g3.robe, g3.beat])), 2));
+        const mesh = new THREE.InstancedMesh(geometry, cheer, list.length);
+        list.forEach((g3, i) => mesh.setMatrixAt(i, g3.matrix));
+        mesh.frustumCulled = false;
+        this.seats.add(mesh);
+      }
+    });
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 3));
     g.setAttribute('aWho', new THREE.InstancedBufferAttribute(who, 2));
-    g.instanceCount = count;
+    g.instanceCount = n;
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { uFans: { value: canvasTexture(1024, 512, drawGuards) }, uHaze: press.uHaze, ...this.guards }, alphaToCoverage: true,
       vertexShader: /* glsl */ `

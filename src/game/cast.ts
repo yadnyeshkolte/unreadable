@@ -16,14 +16,16 @@ const PAINTS = {
   cord: { skin: 'thread', tint: 0x7a5cc8, bump: 0.8, through: 0.4 },
   cloth: { skin: 'cloth', tint: 0x3a3080, bump: 0.7, through: 0.5, scale: [2, 2] },
   linen: { skin: 'cloth', tint: 0xe4d8cc, bump: 0.9, through: 0.7, scale: [2, 2] },
-  glove: { skin: 'leather', tint: 0xd8cfe6, bump: 0.35, through: 0.35, rough: 0.75, scale: [0.6, 0.6] },
+  glove: { skin: 'leather', tint: 0xe6dcec, bump: 0.45, through: 0.35, rough: 0.85, scale: [0.9, 0.9] },
   // The ninja's own things, drawn finer because the runner is small and close.
-  robe: { skin: 'cloth', tint: 0x4a58b8, bump: 0.6, through: 0.35, scale: [3, 3] },
+  robe: { skin: 'cloth', tint: 0x3f4a9c, bump: 0.6, through: 0.35, scale: [3, 3] },
+  dusk: { skin: 'cloth', tint: 0x2a2c66, bump: 0.6, through: 0.3, scale: [3, 3] },
   silk: { skin: 'cloth', tint: 0xff3040, bump: 0.35, through: 1, rough: 0.6, scale: [3, 3] },
   hide: { skin: 'leather', tint: 0x4a3a58, worn: 0xa88878, bump: 0.6, scale: [2, 2] },
   plate: { skin: 'lacquer', tint: 0x262350, worn: 0xa09088, gloss: true, bump: 0.4, scale: [2, 2] },
   steel: { skin: 'iron', tint: 0x9aa0b8, worn: 0xe8e8f0, metal: 0.8, rough: 0.7, bump: 0.3, scale: [2, 2] },
   skin: { skin: 'leather', tint: 0xe0a080, bump: 0.2, through: 0.6, rough: 0.9 },
+  crowd: { skin: 'cloth', tint: 0xffffff, bump: 0.3, scale: [2, 2] },
   leather: { skin: 'leather', tint: 0x5a3a68, worn: 0xb08a78, bump: 0.8 },
   hair: { skin: 'thread', tint: 0xe8e2f0, bump: 0.7, through: 0.8 },
 } satisfies Record<string, MatterOptions & { skin: keyof ReturnType<typeof getSkins> }>;

@@ -91,6 +91,8 @@ export interface MatterOptions {
   through?: number;
   /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
   air?: number;
+  /** Many at once, that jump: their colours by number (the fourth vertex colour) and how hard they cheer. */
+  crowd?: { colours: readonly THREE.Color[]; hop: { value: number } };
 }
 
 /** Leaf shadows, drawn once and moved by the wind. */
@@ -113,6 +115,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
     uScale: { value: new THREE.Vector4(...(o.scale ?? [1, 1]), ...(o.slide ?? [0, 0])) },
     uGrain: { value: new THREE.Vector3(o.bump ?? 1, o.rough ?? 1, o.metal ?? 0) },
     ...(o.dapple ? { uLeaves: { value: leaves() } } : {}),
+    ...(o.crowd ? { uInks: { value: o.crowd.colours }, uHop: o.crowd.hop } : {}),
     ...(o.alive ? { uWorn: { value: new THREE.Color(o.worn ?? 0) }, uAlive: { value: new THREE.Vector3(o.worn === undefined ? 0 : 1, o.through ?? 0, o.air ?? 1) } } : {}),
   };
   m.userData.tint = own.uTint.value;
@@ -120,7 +123,17 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, air, own);
     s.vertexShader = s.vertexShader
-      .replace('void main() {', 'uniform vec4 uScale; uniform float uAlong; varying vec2 vSkin; varying vec3 vAt;\nvoid main() {')
+      .replace('void main() {', `uniform vec4 uScale; uniform float uAlong; varying vec2 vSkin; varying vec3 vAt;
+        ${o.crowd ? 'attribute vec2 aWho; uniform float uHop, uTime; varying vec2 vWho;' : ''}
+        void main() {`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${o.crowd ? `
+        // Bend, jump, and throw the arms up.
+        float beat = sin(uTime * (3.0 + uHop * 5.0) + aWho.y), jump = abs(beat);
+        transformed.y *= 0.96 + jump * 0.08;
+        transformed.x += beat * 0.05 * (transformed.y + 0.9);
+        transformed.y += jump * (0.05 + uHop * 0.6) + color.b * (jump - 0.5) * (0.1 + uHop * 0.3);
+        vWho = vec2(color.a * 255.0, aWho.x);` : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 placed = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
@@ -133,6 +146,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         uniform sampler2D uColor, uForm; uniform vec3 uTint, uGrain; varying vec2 vSkin; varying vec3 vAt;
         ${o.dapple ? 'uniform sampler2D uLeaves;' : ''}
         ${o.alive ? 'uniform vec3 uWorn, uAlive;' : ''}
+        ${o.crowd ? 'uniform vec3 uInks[11]; varying vec2 vWho;' : ''}
         void main() {`)
       // Vertex colours carry baked openness, not colour.
       .replace('#include <color_fragment>', '')
@@ -156,6 +170,9 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
           open *= vColor.r;
         #endif
         vec3 body = skin.rgb * uTint;
+        ${o.crowd ? `
+        // Robes come in four colours. Under the roof there is no sun, only paper windows behind and lanterns in front.
+        int ink = int(vWho.x + 0.5); body *= uInks[ink == 0 && vWho.y > 0.5 ? int(vWho.y + 7.5) : ink]; shade = 0.0;` : ''}
         ${o.alive ? `
         // Edges lose their paint first, and unevenly.
         float bare = uAlive.x * smoothstep(0.3, 0.75, vColor.g * (0.4 + skin.g * 0.9)) * 0.8;
@@ -169,11 +186,12 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         ${o.alive ? `
         vec3 lampV = vec3(-0.36, 0.62, 0.7), eyeV = normalize(vViewPosition);
         vec3 lamp = mix(vec3(dot(uSkyLight, vec3(0.3333))), uSkyLight, 0.35) * vec3(1.12, 1.0, 0.92) + uGlow * 0.12;
-        float soft = max(dot(normal, lampV) * 0.62 + 0.38, 0.0), rim = 1.0 - max(dot(normal, eyeV), 0.0);
+        float nv0 = max(dot(normal, eyeV), 0.0), soft = max(dot(normal, lampV) * 0.62 + 0.38, 0.0), rim = 1.0 - max(dot(normal, eyeV), 0.0);
         light += body * (1.0 - uGrain.z * 0.75) * lamp * soft * soft * open * 1.5;
         // Sun through thin cloth, and the hot edge.
         light += body * uAlive.y * uSunColor * max(-dot(normal, sunV) * 0.6 + 0.4, 0.0) * 0.16;
         light += (body * 0.65 + 0.06) * uSunColor * rim * rim * rim * smoothstep(-0.35, 0.5, dot(normal, sunV)) * 0.55 * open;` : ''}
+        ${o.crowd ? 'light += vec3(1.0, 0.5, 0.18) * (body + 0.05) * (0.5 + uLamp) * (rim * rim * 2.2 + 0.25 * open); if (ink == 5) light = vec3(1.5, 0.62, 0.14) * (0.7 + 0.6 * nv0);' : ''}
         ${o.far ? '' : `
         if (uDetail > 0.5) {
         vec3 toEye = normalize(vViewPosition), h = normalize(sunV + toEye), f0 = mix(vec3(0.04), body, uGrain.z);
@@ -195,7 +213,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         outgoingLight = film(${o.alive ? 'mix(light, veil(light, vAt), uAlive.z)' : 'veil(light, vAt)'});
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}`;
   return m;
 }
 
@@ -312,8 +330,8 @@ function makeSkins() {
     g.r = lerp(tone, 0.95, rust * 0.5); g.g = lerp(tone * 0.97, 0.6, rust * 0.5); g.b = lerp(tone, 0.42, rust * 0.5); g.high = n * 0.35 - pit * 0.6; g.rough = 0.38 + n * 0.2 + rust * 0.6 + pit * 0.2; g.open = 1 - pit * 0.35;
   });
   const leather = bake(S, 3.2, (x, y, g) => {
-    const n = at(fine, x, y), m = at(mid, x * 2, y * 2), s = at(soft, x, y), line = 1 - step(0, 0.09, Math.abs(m - 0.5)), tone = 0.72 + s * 0.3 + n * 0.1 - line * 0.14;
-    g.r = tone; g.g = tone * 0.98; g.b = tone * 0.96; g.high = n * 0.2 - line * 0.5; g.rough = 0.5 + n * 0.2 + line * 0.2; g.open = 1 - line * 0.25;
+    const n = at(fine, x, y), m = at(mid, x * 2, y * 2), s = at(soft, x, y), line = 1 - step(0, 0.05, Math.abs(m - 0.5)), tone = 0.8 + s * 0.14 + n * 0.1 - line * 0.05;
+    g.r = tone; g.g = tone * 0.98; g.b = tone * 0.96; g.high = n * 0.3 - line * 0.16; g.rough = 0.5 + n * 0.2 + line * 0.2; g.open = 1 - line * 0.25;
   });
   // Hair and silk cord: fine lines along V.
   const thread = bake(128, 3, (x, y, g) => {
