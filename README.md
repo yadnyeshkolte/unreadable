@@ -2,7 +2,8 @@
 
 **A one-minute booth game that scouts you.** You run at a wall with three gates. The giant behind it guesses which one you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have about a second to dodge. It starts knowing nothing about you, and it learns.
 
-**[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md)
+**[Play it](https://unreadable-game.vercel.app)** · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md) · [How JetBrains tools were used](AI_SHOWCASE.md)
+<!-- The video link goes here, first in the row. -->
 
 ![The home page: three games to choose from, each hunter leaning over its own sign](docs/images/title.jpg)
 
@@ -19,9 +20,21 @@ Each game has its own world, music, hunter and leaderboard, so scores are never 
 |---|---|---|
 | ![A hand bursts through the left gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
 
-Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
+## What a coach does to an opponent, done to a fan
+
+Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))
+
+A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "After getting caught, you tried the same gate again 18 of 27 times." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
 
 Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game category.
+
+| What to look for | Where to see it |
+|---|---|
+| JetBrains tools | Junie wrote two of the features you play: [the dodge](AI_SHOWCASE.md#2-the-dodge-limits-first) and [Challenge a friend](AI_SHOWCASE.md#1-challenge-a-friend-passing-is-not-finished), with the commits, what was sent back and what went wrong |
+| A complete game | Choose, play for 60 seconds, get your score and your report, and the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
+| A real audience | The person playing, the queue watching the giant think on the [crowd screen](https://unreadable-game.vercel.app/crowd.html), and the friend who gets the link later |
+| A new idea | The opponent is a model of you. It starts empty, learns while you run, and [cannot cheat](#is-the-scout-fair) |
+| Not tested yet | Visitors at a real event. The game results on this page come from bots and are marked as simulated |
 
 ## How to play
 
@@ -62,8 +75,8 @@ It keeps three letters, points and the username a champion chose to show. It is 
 | Under 3 minutes | The clock is 60 seconds, and a grab only ever takes time away | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (13.4 MB after 10 runs through all three games, 14.5 MB after 120) | `npm run check:soak` |
-| An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
+| Runs all day | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
+| An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower, hot or on battery, the picture gets softer to keep the game quick. The Storm is the heaviest: right after minutes of heavy tests it ran at 55 | `npm run check:browser` times all three games |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | The booth needs no server. After the first load the whole game works offline, with the day's board on that computer | `npm run check:browser` reloads with the network off |
 | A reason to come back | A friend's report link starts a challenge against that score | `npm run check:browser` plays one at phone and booth sizes |
@@ -122,12 +135,12 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 
 | Tool | What it did |
 |---|---|
-| **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
-| **Junie** again | Wrote **the dodge**: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
-| **JetBrains Air**, inside WebStorm | Where Junie was given the work, step by step, with each result played and tested before the next step |
-| **WebStorm** | Where the project is run, reviewed and committed. Its code inspections were run on the drawing files and on all three games, and led to small fixes in `matter.ts`, `place.ts` and `run.ts`. Its `.idea` folder is in this repository |
+| **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** in three rounds ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
+| **Junie** again | Wrote **the dodge**, the best second of the game: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then most of the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
+| **JetBrains Air**, inside WebStorm | Where Junie was given each task, and where its changes were read before the next one |
+| **WebStorm** | The project's editor. Its inspections have been run on every TypeScript, style and page file, and led to small fixes in six of them. Its `.idea` folder is in this repository |
 
-Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds, and the look of the castle and its characters were not made with Junie.
+Junie did not write everything. Its token budget ran out during the last step, and other AI coding agents built the first version, the look of the three worlds and the sounds. **[The full story, with what went wrong](AI_SHOWCASE.md).**
 
 ## How it is drawn
 

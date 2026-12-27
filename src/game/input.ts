@@ -9,7 +9,7 @@ const KEYS: Record<string, Press> = {
 };
 
 export class Input {
-  private listen: (p: Press, at: number, tapped: boolean) => void;
+  private readonly listen: (p: Press, at: number, tapped: boolean) => void;
   private held = new Set<string>();
 
   /** `at` is when the press happened, on the `performance.now()` clock. `tapped` is true for a finger or mouse. */

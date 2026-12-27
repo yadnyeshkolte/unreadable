@@ -35,7 +35,7 @@ function valid(e: unknown): e is Entry {
 
 export class Board {
   private shelf: Shelf;
-  private prefix: string;
+  private readonly prefix: string;
   /** Used when the browser refuses to store anything, so the booth keeps running. */
   private spare = new Map<string, Entry[]>();
   storageWorks = true;

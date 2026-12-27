@@ -4,6 +4,23 @@
 
 Being predictable loses rounds. Teams prepare for opponents by finding their habits, but a player at a fan booth has no way to feel that. Unreadable makes the lesson physical: a scout learns your habits in about a minute and reaches for you where you are about to go.
 
+## Do professionals have habits too?
+
+The game only makes sense if habits are worth scouting, and we had measured that just before building it, with the official GRID match data that comes with the hackathon.
+
+1. Take the 2026 Game Changers season (VALORANT). For each team, map, side and device that is placed and left behind (traps, cameras, turrets and similar), find the spot the team used most in its earlier matches. "Spot" means where the player stood, within 6 metres, up to 30 seconds into the round.
+2. Then look at the team's next match on that map: how many rounds did it use the same spot? Only cases with at least three earlier maps and twelve earlier rounds count.
+3. That gave 902 forecasts for 40 teams over 121 matches.
+
+| Rounds with the same spot so far | Forecasts | Same spot in the next match |
+|---|---|---|
+| Under 40% | 206 | 28% (534 of 1,920) |
+| 40 to 60% | 373 | 44% (1,657 of 3,794) |
+| 60 to 80% | 229 | 62% (1,403 of 2,279) |
+| 80% or more | 94 | **82% (783 of 958)** |
+
+So a strong habit mostly comes back, a little weaker than before. Two limits: the count covers only rounds where the team used that device, and some spots are simply good. For the strongest habits, other teams used the same spot in about half of their rounds. The match data itself is licensed and is not in this repository. The game does not use it.
+
 ## One rule
 
 You choose a gate. The scout chooses a gate. If they differ, you are through. If they match, a hand comes out, and you must dodge to the gate that turns green. Everything else exists to make those two moments interesting:
@@ -65,6 +82,6 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Do the three games really get harder? | Same four players in each | Usual hands get past 53, 47 and 26 walls in a middling run |
 | Does the report invent habits? | 2,000 random runs | 3.3% were told they have one |
 | Is the green gate always in sight? | Every picture checked at four screen sizes | Fully clear for the first 0.45 seconds, never more than a third covered |
-| Does it stay stable? | 120 runs with no reload, at high speed | Memory 13.4 MB after 10 runs through all three games, 14.5 MB after 120 |
+| Does it stay stable? | 120 runs with no reload, at high speed | Memory 15.3 MB after 10 runs through all three games, 16.8 MB after 120 |
 
 Bots prove that the rules work. They cannot prove that the scout reads real people. For that, **Booth settings** copies the day's runs, and `npm run playtest -- runs.json` compares the scout with blind guessing and with two simple rules, "always the coin" and "always their favourite gate", on the same choices.

@@ -89,7 +89,7 @@ export class Scout {
   private counts = PATTERNS.map(() => new Map<string, Odds>());
   private trust = PATTERNS.map(() => 1 / PATTERNS.length);
   private seen: Seen = { last: null, beforeLast: null, lastOutcome: null, tookCoin: null };
-  private rng: Rng;
+  private readonly rng: Rng;
 
   constructor(rng: Rng) {
     this.rng = rng;

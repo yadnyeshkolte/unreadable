@@ -1,0 +1,75 @@
+# "I am not getting any feeling": building a game with Junie
+
+Unreadable is a booth game that scouts you. You pick one of three gates, and a giant guesses which. This page is about how Junie, JetBrains Air and WebStorm were used to build it, including the parts that went wrong.
+
+**In short**
+
+- Junie wrote two features that players touch: **Challenge a friend** and **the dodge**.
+- That took five requests and a little over four hours of screen recordings.
+- Tests passed after the first request. The feature still went back with seven problems.
+- The dodge exists because a person played the game, with every test green, and said the words in the title.
+
+| Step | Tool | What came back | What a check found |
+|---|---|---|---|
+| Challenge a friend, round 1 | Junie in Air | 9 files, 36 tests passing | Seven problems, seen by playing it on two screen sizes |
+| Rounds 2 and 3 | The same Junie session | All seven fixed, then two new layout problems fixed | An older bug on large screens that nobody had seen |
+| The dodge: rules | Junie in Air | 18 files, 48 tests passing | One fairness test had become weaker, and simulated scores were off |
+| The dodge: on screen | Junie in Air | The hand, the green gate, the slow motion | The token budget ran out in the middle of an edit |
+| The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Six small fixes in all, and many false alarms |
+
+## 1. Challenge a friend: passing is not finished
+
+Scan the code after a run, send the link, and a friend plays against your score. The first request described what the player sees, how it must work, and what not to touch. One line mattered most:
+
+> Work the points out from the decoded run. Never trust points from a link.
+
+Junie read the project's rules, built it, and found a timing fault in its own new browser check on the way.
+
+![Junie's report after round 1: 36 tests passed, 9 files changed](docs/images/junie-challenge.jpg)
+
+Everything was green. Then the game was played at phone and laptop size, and seven things went back. The result, the big moment of the feature, was a small tag whose shadow covered the link below it. On a phone, the report closed itself after 35 seconds, before you could send it. "KAI 37,600, 37,600 to go" could not be read while running.
+
+None of those is a bug that a unit test looks for. They are what a tired visitor at a booth would meet first. The second request listed them by number, and each new rule also became a browser check. The third request had only two items left. Result: [`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845).
+
+## 2. The dodge: limits first
+
+At this point the game worked, the scout was fair, and the checks passed. Then the owner played it and said it gave no feeling at all. Being read meant waiting for the next wall. Winning felt like luck.
+
+So the main rule changed: **when the giant reads you, its hand comes, one gate turns green, and you have about a second.**
+
+That change could break the game quietly. If hammering keys won, there would be no skill left. So the request for Junie began with numbers, tried first in a throwaway copy, and listed seven tests that had to exist. It ended with this:
+
+> Do not loosen a limit to make a test pass: stop and tell me the number you got.
+
+Junie split the old single step into two, `pick` and `settle`, so that the engine and not the screen decides whether a dodge was in time. It also said openly what the request had left out:
+
+![Junie's notes on the dodge: a missing detail in the request, a check it did not run, and 18 changed files](docs/images/junie-dodge.jpg)
+
+Two things were found when its work was compared with the throwaway copy:
+
+- **A test had become weaker.** The fairness test now looked only at the first wall, before the scout has learned anything. It would have passed even if the scout cheated later. It went back, and now checks after 12 mixed walls, for 200 seeds and all three choices.
+- **The simulated scores did not match.** Someone hammering keys scored 8,297 instead of about 7,600. There were three causes: a dash was counted before the hand came, the coin chaser followed coins more than in the copy, and the key-hammerer always made its first press at the same moment. After the corrections it scores 7,555, and a player with normal reactions scores 50,966. Those are bots, not people.
+
+Result: [`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140).
+
+## 3. The hand, and an empty budget
+
+The next request was about timing: when the hand bursts out, how much the world slows down, and which sizes must keep the green gate in sight. Junie worked on it for almost three hours, played the game in a browser, looked at its own screenshots and corrected what it saw.
+
+Then the token budget ran out in the middle of an edit in `play.ts`. The commit [`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a) keeps that state, so it does **not** pass the type check by itself. The next commit finishes it. We left it that way because the history should show who wrote what.
+
+## 4. WebStorm's inspections
+
+The inspections were run on the drawing code, then on the three games, and finally on every file. In the last pass they found three fields that should have been read-only. Most other messages were false alarms: our helper is called `$`, so WebStorm took it for jQuery. The built game was identical before and after the fixes, which is how we knew nothing had to be played again.
+
+## What Junie did not do
+
+The first version, the look of the three worlds, the characters, the sounds, the world board and The Heist and The Storm were built with other AI coding agents, partly in WebStorm's terminal. An assistant also helped to test Junie's work and to write the requests. A person chose the idea, played the game, and decided what was not good enough.
+
+## What we would do again
+
+1. **Play it before you praise it.** Green tests said the game worked. Only a person could say it was dull.
+2. **Write the limit before the feature.** "Reacting must score at least four times as much as hammering keys" is a better request than "make it fair".
+3. **Say what must not change.** Every request had a "do not" list, and those files were not touched.
+4. **Read what a test checks, not its colour.** The weak fairness test was green.
+5. **Save the budget for the last mile.** The hardest step came last, with the least left to spend.
