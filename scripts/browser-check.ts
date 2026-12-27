@@ -1086,7 +1086,8 @@ try {
     if (level !== 'castle') await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => !('loading' in document.body.dataset), null, { polling: 100, timeout: 20_000 });
     assert.equal(await game(page, 'level'), level);
-    await page.waitForTimeout(500);
+    // A warm computer gets a slightly softer picture after a few seconds. What counts is the speed it then keeps.
+    await page.waitForTimeout(8000);
     const frames = await page.evaluate(async () => {
       const times: number[] = [];
       let last = 0;
@@ -1102,7 +1103,7 @@ try {
       });
       return times;
     });
-    const steady = frames.slice(-150);
+    const steady = frames;
     const fps = 1000 / (steady.reduce((sum, frame) => sum + frame, 0) / steady.length);
     assert.ok(fps >= 55, `${level} averaged ${fps.toFixed(1)} fps at 1920x1080 after adaptive quality settled`);
     rates.push(`${level} ${fps.toFixed(1)}`);
