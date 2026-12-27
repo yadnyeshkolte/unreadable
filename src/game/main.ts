@@ -37,10 +37,11 @@ let runChallenge: ChallengeTarget | null = null;
 
 const board = openBoard(space);
 const tell = crowdSender(space);
+const bodies = loadCast();
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
 await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
 const canvas = $<HTMLCanvasElement>('stage');
-await loadCast();
+await bodies;
 const stage = new Stage(canvas);
 const sound = new Sound(!soak && localGet('unreadable.sound') !== 'off');
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');

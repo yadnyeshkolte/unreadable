@@ -36,7 +36,9 @@ const cast = new Map<string, Piece[]>();
 
 /** Unpacks everyone. Must finish before the stage is built. */
 export async function loadCast(): Promise<void> {
-  const packed = await (await fetch(url)).blob();
+  // A booth's network can drop for a moment, so ask a second time before giving up.
+  const get = async () => { const r = await fetch(url); if (!r.ok) throw new Error(`The characters did not load (${r.status})`); return r.blob(); };
+  const packed = await get().catch(async () => { await new Promise((r) => setTimeout(r, 800)); return get(); });
   const data = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const long = new DataView(data).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, long))) as Record<string, Entry[]>;
   for (const [name, entries] of Object.entries(head)) cast.set(name, entries.map((e) => {

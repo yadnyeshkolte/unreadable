@@ -30,8 +30,9 @@ const first = await measure();
 await reach(RUNS);
 const last = await measure();
 console.log(`after 10 runs:  ${JSON.stringify(first)}\nafter ${RUNS} runs: ${JSON.stringify(last)}`);
+// A picture is sent to the graphics chip the first time it is seen, which can be after run 10. A leak would add one or more every run.
 const steady = last.heapMB - first.heapMB < 6 && last.listeners <= first.listeners + 10 && last.nodes < first.nodes + 800
-  && last.geometries === first.geometries && last.textures === first.textures && !errors.length;
+  && last.geometries === first.geometries && last.textures <= first.textures + 2 && !errors.length;
 console.log(steady ? 'pass  nothing keeps growing' : `FAIL  ${errors.join('; ') || 'something keeps growing'}`);
 await browser.close();
 server.stop();

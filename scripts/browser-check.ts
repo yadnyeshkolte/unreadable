@@ -29,7 +29,8 @@ async function open(ctx: BrowserContext, url: string): Promise<Page> {
   return page;
 }
 const game = <T>(page: Page, read: string) => page.evaluate(`unreadable.${read}`) as Promise<T>;
-const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`unreadable.${test}`, null, { timeout });
+/** The game appears once its characters have loaded, so it may not be there yet. */
+const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout });
 async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
   const metrics = await page.evaluate(() => {
     const verdict = document.querySelector<HTMLElement>('.verdict')!;
