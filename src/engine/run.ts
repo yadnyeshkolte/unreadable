@@ -58,8 +58,8 @@ export class Run {
   points = 0;
   streak = 0;
   bestStreak = 0;
-  #scout: Scout;
-  #handRng: Rng;
+  readonly #scout: Scout;
+  readonly #handRng: Rng;
   #locked: Read | null = null;
   #picked: { choice: Gate | null; result: Pick } | null = null;
   #doubled = false;

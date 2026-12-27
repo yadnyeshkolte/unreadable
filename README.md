@@ -52,7 +52,7 @@ The link holds the run itself, not a score. The game replays the run to work out
 | Under 3 minutes | The clock is 60 seconds, and a grab only ever takes time away | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (8.7 MB after 10 runs, 9.0 MB after 120) | `npm run check:soak` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (13.3 MB after 10 runs through all three games, 13.9 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
@@ -88,7 +88,7 @@ How often the scout reads each kind of player, with no dodging, over 50 walls:
 | Chases the coin 7 times in 10 | 66.0% | 2,287 | 99.3% |
 | Rotates left, middle, right | 75.0% | 1,798 | 100% |
 
-Full 60-second runs, with dodging:
+Full 60-second runs of The Castle, with dodging:
 
 | Player | Reaction | Dodged | Grabbed | Average points |
 |---|---|---|---|---|
@@ -96,6 +96,15 @@ Full 60-second runs, with dodging:
 | Slow hands, chases coins | 0.62 s | 10.5 | 7.0 | 14,064 |
 | Usual hands | 0.50 s | 16.8 | 1.5 | 50,966 |
 | Quick hands | 0.40 s | 20.9 | 0.9 | 68,682 |
+
+The same four players in all three games. The number is how many walls a middling run gets past:
+
+| Player | The Castle | The Heist | The Storm |
+|---|---|---|---|
+| Hammers random keys | 28 | 23 | 1 |
+| Slow hands, chases coins | 20 | 14 | 5 |
+| Usual hands | 53 | 47 | 26 |
+| Quick hands | 65 | 63 | 52 |
 
 Blind guessing would read anyone 33.3% of the time. So hammering keys loses badly, and quick, calm hands win. The report only names a habit that luck would rarely produce, so more than 95 in 100 random players are told "no clear habit".
 
@@ -106,7 +115,7 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 | **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
 | **Junie** again | Wrote **the dodge**: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
 | **JetBrains Air**, inside WebStorm | Where Junie was given the work, step by step, with each result played and tested before the next step |
-| **WebStorm** | Where the project is run, reviewed and committed. Its code inspections were run on the new drawing files and led to two small fixes in `matter.ts`. Its `.idea` folder is in this repository |
+| **WebStorm** | Where the project is run, reviewed and committed. Its code inspections were run on the drawing files and on all three games, and led to small fixes in `matter.ts`, `place.ts` and `run.ts`. Its `.idea` folder is in this repository |
 
 Junie's token budget ran out during the last step, which is why `908f88a` does not pass the type check by itself. The next commit finishes it. The first version of the game, the sounds, and the look of the castle and its characters were not made with Junie.
 

@@ -39,7 +39,7 @@ export abstract class Place {
   private burst = 0;
   private readonly shade = new THREE.Color();
 
-  constructor(look: Look) {
+  protected constructor(look: Look) {
     this.look = look;
     this.from = this.to = look.hours[0];
     this.sun.target.position.set(0, 0, -14);

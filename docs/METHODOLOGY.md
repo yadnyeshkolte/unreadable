@@ -13,6 +13,18 @@ You choose a gate. The scout chooses a gate. If they differ, you are through. If
 - **The dodge** pays more when the scout was surer. Being read is a risk you can choose to take.
 - **Streaks** make each wall matter more than the last.
 
+## Three games
+
+The rule never changes, only the pressure. Every game has its own leaderboard, because a point in The Storm is not worth the same as a point in The Castle.
+
+| | The Castle | The Heist | The Storm |
+|---|---|---|---|
+| Time to choose, first walls to last | 2.8 to 1 s | 2.4 to 0.85 s | 2.4 to 0.85 s |
+| Time to dodge, against The Castle | the same | 12% less | 8% less |
+| A grab costs | 3 seconds | 4 seconds | the run |
+
+A new player always starts on The Castle. Colours keep their meaning in all three: green is the way out, and nothing else in any world is green.
+
 ## Two design changes that mattered
 
 **Showing what the scout is watching.** The first version hid everything the scout was thinking. Bots showed the flaw. A random player scored about 6,300 points, and a bot that tried to outthink the scout by weighing coins against risk scored less, about 4,200. Mashing keys was the best plan, so the game taught nothing. The fix was to show **what kind of habit the scout is watching**, without showing the gate. A player who knows their own habits can break the right one. In simulation, with no dodging, that player scores 9,221 on average against 6,327 for random.
@@ -50,8 +62,9 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Does the scout read habits? | 2,000 simulated runs per bot | Habit bots were read 49% to 85% of the time; random 33% |
 | Does knowing yourself help? | Same, with no dodging | 9,221 points against 6,327 for random |
 | Does hammering keys win? | 2,000 simulated 60-second runs per player | No: 7,555 points, against 50,966 for a 0.50 second reaction |
+| Do the three games really get harder? | Same four players in each | Usual hands get past 53, 47 and 26 walls in a middling run |
 | Does the report invent habits? | 2,000 random runs | 3.3% were told they have one |
 | Is the green gate always in sight? | Every picture checked at four screen sizes | Fully clear for the first 0.45 seconds, never more than a third covered |
-| Does it stay stable? | 120 runs with no reload, at high speed | Memory 8.7 MB after 10 runs, 9.0 MB after 120 |
+| Does it stay stable? | 120 runs with no reload, at high speed | Memory 13.3 MB after 10 runs through all three games, 13.9 MB after 120 |
 
 Bots prove that the rules work. They cannot prove that the scout reads real people. For that, **Booth settings** copies the day's runs, and `npm run playtest -- runs.json` compares the scout with blind guessing and with two simple rules, "always the coin" and "always their favourite gate", on the same choices.

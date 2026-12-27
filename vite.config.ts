@@ -18,7 +18,7 @@ function offline(): Plugin {
           hash.update(name).update(item.type === 'chunk' ? item.code : item.source);
         }
         for (const at of readdirSync('public', { recursive: true, withFileTypes: true })) {
-          if (!at.isFile() || at.name === 'og.png') continue;
+          if (!at.isFile() || at.name === 'og.jpg') continue;
           const name = `${at.parentPath}/${at.name}`.slice('public/'.length);
           files.push(`/${name}`);
           hash.update(readFileSync(`public/${name}`));
