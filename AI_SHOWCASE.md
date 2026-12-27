@@ -6,6 +6,7 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 
 - Junie wrote two features that players touch: **Challenge a friend** and **the dodge**.
 - That took five requests and a little over four hours of screen recordings.
+- An AI assistant tested Junie's work and drafted the requests. A person read them, gave them to Junie, played the game and decided.
 - Tests passed after the first request. The feature still went back with seven problems.
 - The dodge exists because a person played the game, with every test green, and said the words in the title.
 
@@ -15,7 +16,7 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 | Rounds 2 and 3 | The same Junie session | All seven fixed, then two new layout problems fixed | An older bug on large screens that nobody had seen |
 | The dodge: rules | Junie in Air | 18 files, 48 tests passing | One fairness test had become weaker, and simulated scores were off |
 | The dodge: on screen | Junie in Air | The hand, the green gate, the slow motion | The token budget ran out in the middle of an edit |
-| The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Six small fixes in all, and many false alarms |
+| The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Small fixes in six files, and many false alarms |
 
 ## 1. Challenge a friend: passing is not finished
 
@@ -27,7 +28,7 @@ Junie read the project's rules, built it, and found a timing fault in its own ne
 
 ![Junie's report after round 1: 36 tests passed, 9 files changed](docs/images/junie-challenge.jpg)
 
-Everything was green. Then the game was played at phone and laptop size, and seven things went back. The result, the big moment of the feature, was a small tag whose shadow covered the link below it. On a phone, the report closed itself after 35 seconds, before you could send it. "KAI 37,600, 37,600 to go" could not be read while running.
+Everything was green. Then the assistant opened the game at phone and laptop size, and seven things went back. The result, the big moment of the feature, was a small tag whose shadow covered the link below it. On a phone, the report closed itself after 35 seconds, before you could send it. "KAI 37,600, 37,600 to go" could not be read while running.
 
 None of those is a bug that a unit test looks for. They are what a tired visitor at a booth would meet first. The second request listed them by number, and each new rule also became a browser check. The third request had only two items left. Result: [`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845).
 
@@ -60,11 +61,11 @@ Then the token budget ran out in the middle of an edit in `play.ts`. The commit 
 
 ## 4. WebStorm's inspections
 
-The inspections were run on the drawing code, then on the three games, and finally on every file. In the last pass they found three fields that should have been read-only. Most other messages were false alarms: our helper is called `$`, so WebStorm took it for jQuery. The built game was identical before and after the fixes, which is how we knew nothing had to be played again.
+The inspections were run on the drawing code, then on the three games, and finally on every TypeScript, style and page file. In the last pass they found three fields that should have been read-only. Most other messages were false alarms: our helper is called `$`, so WebStorm took it for jQuery. The built game was identical before and after the fixes, which is how we knew nothing had to be played again.
 
 ## What Junie did not do
 
-The first version, the look of the three worlds, the characters, the sounds, the world board and The Heist and The Storm were built with other AI coding agents, partly in WebStorm's terminal. An assistant also helped to test Junie's work and to write the requests. A person chose the idea, played the game, and decided what was not good enough.
+The first version, the look of the three worlds, the characters, the sounds, the world board and The Heist and The Storm were built with other AI coding agents, partly in WebStorm's terminal. An assistant did most of the testing of Junie's work and drafted the requests that Junie was given. A person chose the idea, played the game, and decided what was not good enough.
 
 ## What we would do again
 
