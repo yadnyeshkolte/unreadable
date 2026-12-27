@@ -279,7 +279,7 @@ def finish(shape, thick=0.0, bevel=0.0, smooth=0, tris=None, angle=40):
         m.thickness, m.offset = thick, 0
     if bevel:
         m = o.modifiers.new('b', 'BEVEL')
-        m.width, m.segments, m.limit_method, m.angle_limit = bevel, 2, 'ANGLE', np.radians(50)
+        m.width, m.segments, m.limit_method, m.angle_limit = bevel, 1, 'ANGLE', np.radians(50)
     if smooth:
         m = o.modifiers.new('c', 'SUBSURF')
         m.levels = m.render_levels = smooth

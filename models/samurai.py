@@ -2,21 +2,21 @@
 from kit import *
 
 
-def lame(angle0, angle1, r0, y0, r1, y1, z=0.0, steps=32, wave=0.0, squeeze=1.0):
+def lame(angle0, angle1, r0, y0, r1, y1, z=0.0, steps=24, wave=0.0, squeeze=1.0):
     """One curved plate of a neck or shoulder guard."""
     def at(u, v):
         a = angle0 + (angle1 - angle0) * u
         r = r0 + (r1 - r0) * (np.sign(v) * abs(v) ** 1.35)
         y = y0 + (y1 - y0) * v - wave * v * abs(np.sin(u * steps / 4 * np.pi))
         return np.sin(a) * r, y, np.cos(a) * r * squeeze + z
-    return sheet(at, steps, 3), lambda u, v, out=0.0: A(at(u, v)) + A([np.sin(angle0 + (angle1 - angle0) * u), 0, np.cos(angle0 + (angle1 - angle0) * u)]) * out
+    return sheet(at, steps, 2), lambda u, v, out=0.0: A(at(u, v)) + A([np.sin(angle0 + (angle1 - angle0) * u), 0, np.cos(angle0 + (angle1 - angle0) * u)]) * out
 
 
 def laced(fig, group, at, angle0, angle1, r0, y0, r1, y1, cords, place=(0, 0, 0), first=False, size=1.0, turn=(), **k):
     """A lacquered plate with a gold lip, hung from the one above by silk cords."""
     plate, on = lame(angle0, angle1, r0, y0, r1, y1, **k)
     fig.add(group, 'lacquer', moved(plate, place, turn), at=at, thick=0.05 * size, bevel=0.014 * size)
-    lip = tube([on(u, 1.0, 0.012 * size) for u in np.linspace(0, 1, 32)], 0.03 * size, 4)
+    lip = tube([on(u, 1.0, 0.012 * size) for u in np.linspace(0, 1, 25)], 0.03 * size, 4)
     fig.add(group, 'gold', moved(lip, place, turn), at=at)
     if first:
         return
@@ -41,7 +41,7 @@ def helmet(fig):
     ribs = 20
     bowl = [(0.05, 1.5), (0.26, 1.48), (0.5, 1.41), (0.73, 1.28), (0.93, 1.09), (1.08, 0.86), (1.165, 0.6), (1.2, 0.36), (1.205, 0.26)]
     ridge = lambda a, k: 1 + 0.036 * (np.abs(np.cos(a * ribs / 2)) ** 14) * ease(0.0, 0.35, k)
-    fig.add(g, 'lacquer', moved(lathe(bowl, ribs * 8, ridge=ridge), (0, 0, -0.05)), at=at, angle=30)
+    fig.add(g, 'lacquer', moved(lathe(bowl, ribs * 6, ridge=ridge), (0, 0, -0.05)), at=at, angle=30)
     rivets = []
     for i in range(ribs):
         a = (i + 0.5) / ribs * TAU
@@ -132,7 +132,7 @@ def face(fig):
     lip = bent([(-0.62, -0.86, 0.82), (-0.42, -0.7, 1.04), (-0.18, -0.6, 1.17), (0, -0.62, 1.2), (0.18, -0.6, 1.17), (0.42, -0.7, 1.04), (0.62, -0.86, 0.82)], [0.05, 0.075, 0.085, 0.07, 0.085, 0.075, 0.05])
     upper = carve(0.03, skull, lambda p: p[:, 1] + 0.66 + 0.5 * p[:, 0] ** 2)
     upper = carve(0.05, melt(0.06, upper, lip), ball((0, -0.86, 0.72), (0.56, 0.3, 0.42)))
-    fig.add('head', 'iron', mould(upper, (-1.15, -1.15, -0.25), (1.15, 0.45, 1.6), 0.026), at=at, tris=9000, angle=180)
+    fig.add('head', 'iron', mould(upper, (-1.15, -1.15, -0.25), (1.15, 0.45, 1.6), 0.026), at=at, tris=4950, angle=180)
 
     chin = melt(0.16, ball((0, -0.35, 0.02), (0.98, 1.08, 0.96)), ball((0, -1.24, 0.82), (0.27, 0.2, 0.26)), *pair(lambda s: ball((s * 0.55, -1.0, 0.62), (0.26, 0.24, 0.28))))
     for s in (1, -1):
@@ -141,7 +141,7 @@ def face(fig):
     low = bent([(-0.6, -0.86, 0.8), (-0.36, -0.95, 1.02), (0, -0.98, 1.13), (0.36, -0.95, 1.02), (0.6, -0.86, 0.8)], [0.05, 0.075, 0.08, 0.075, 0.05])
     chin = carve(0.03, chin, lambda p: -(p[:, 1] + 0.92 - 0.35 * p[:, 0] ** 2))
     chin = carve(0.04, melt(0.05, chin, low), ball((0, -0.8, 0.66), (0.54, 0.22, 0.42)))
-    fig.add('jaw', 'iron', mould(chin, (-1.15, -1.6, -0.3), (1.15, -0.6, 1.4), 0.028), at=at, tris=4200, angle=180)
+    fig.add('jaw', 'iron', mould(chin, (-1.15, -1.6, -0.3), (1.15, -0.6, 1.4), 0.028), at=at, tris=2310, angle=180)
     # Gold teeth, with fangs that pass each other.
     top, bottom = [], []
     for i in range(8):
@@ -176,7 +176,7 @@ def face(fig):
         shape = melt(0.08, bent([(-0.34, -0.07, 0.1), (-0.12, 0.0, 0.1), (0.16, 0.05, 0.0), (0.42, 0.03, -0.2)], [0.075, 0.1, 0.085, 0.035]), rod((-0.3, 0.0, 0.12), (0.1, 0.09, 0.02), 0.045, 0.035))
         shape = creased(shape, lambda p: 0.012 * np.sin(p[:, 0] * 44 + p[:, 1] * 16))
         piece = mould(shape, (-0.55, -0.25, -0.35), (0.55, 0.35, 0.35), 0.022)
-        fig.add(group, 'hair', piece if s > 0 else mirrored(piece), at=here, tris=1100, angle=180)
+        fig.add(group, 'hair', piece if s > 0 else mirrored(piece), at=here, tris=600, angle=180)
 
 
 def head():
@@ -213,7 +213,7 @@ def body():
     fig = Figure('body', 1.0)
     g, at = 'shoulders', (0, 0, 0)
     robe = creased(ball((0, -2.45, -0.35), (2.0, 1.5, 1.0)), lambda p: 0.05 * np.sin(p[:, 0] * 9 + ripple(p, 0.5) * 2) * ease(-3.4, -1.6, p[:, 1]))
-    fig.add(g, 'cloth', mould(melt(0.2, robe, rod((0, -1.3, -0.15), (0, -0.7, -0.1), 0.78, 0.62)), (-2.2, -4, -1.5), (2.2, -0.4, 1.0), 0.09), at=at, tris=2600, angle=180, wear=0)
+    fig.add(g, 'cloth', mould(melt(0.2, robe, rod((0, -1.3, -0.15), (0, -0.7, -0.1), 0.78, 0.62)), (-2.2, -4, -1.5), (2.2, -0.4, 1.0), 0.09), at=at, tris=1090, angle=180, wear=0)
     for i in range(4):
         laced(fig, g, at, -1.45, 1.45, 1.2 + i * 0.12, -1.42 - i * 0.34, 1.3 + i * 0.12, -1.78 - i * 0.35, 16, (0, 0, -0.42), first=i == 0)
     for s in (1, -1):
@@ -237,7 +237,7 @@ def body():
             plates += scales(line[:3], wide, lambda way: A([0, way[2], -way[1]]), 2)
         thumb = bent([(-s * 0.42, 0.0, 0.2), (-s * 0.66, -0.08, 0.48), (-s * 0.6, -0.34, 0.66)], [0.17, 0.15, 0.115])
         hand = melt(0.07, palm, *fingers, thumb, rod((0, 0.02, 0.0), (s * 0.05, 0.16, -0.5), 0.36, 0.34))
-        fig.add(name, 'glove', mould(hand, (-0.95, -0.8, -0.8), (0.95, 0.55, 1.0), 0.034), at=here, tris=3800, soft=0.4, angle=180)
+        fig.add(name, 'glove', mould(hand, (-0.95, -0.8, -0.8), (0.95, 0.55, 1.0), 0.034), at=here, tris=1600, soft=0.4, angle=180)
         fig.add(name, 'lacquer', plates, at=here, thick=0.025, wear=0.55)
         fig.add(name, 'lacquer', sheet(lambda u, v: (np.sin((u - 0.5) * 2.4) * (0.52 - 0.03 * v), 0.02 + np.cos((u - 0.5) * 2.4) * 0.31 - 0.04 * v, -0.28 + v * 0.62), 14, 4), at=here, thick=0.045, bevel=0.012)
         fig.add(name, 'gold', [tube([(np.sin(a) * 0.5, 0.02 + np.cos(a) * 0.28, 0.35) for a in np.linspace(-1.2, 1.2, 14)], 0.028, 5), moved(bead((0, 0, 0), (0.09, 0.05, 0.09), 10), (0, 0.33, 0.02))], at=here)
@@ -260,7 +260,7 @@ def hand():
     palm = melt(0.2, palm, rod((0, -0.02, -0.1), (0, 0, -0.75), 0.5, 0.52))
     lines = [bent([(-0.56, 0.16, 0.36), (-0.2, 0.0, 0.33), (0.2, 0.04, 0.36), (0.56, 0.26, 0.36)], [0.03] * 4), bent([(-0.02, 0.24, 0.32), (-0.16, 0.0, 0.33), (-0.1, -0.3, 0.38), (0.06, -0.58, 0.32)], [0.03] * 4), bent([(-0.5, 0.36, 0.34), (-0.1, 0.24, 0.32), (0.3, 0.3, 0.34)], [0.022] * 3)]
     palm = carve(0.09, palm, *lines)
-    fig.add('fist', 'glove', mould(palm, (-1, -1, -1), (1, 1, 0.7), 0.034), at=at, tris=4200, soft=0.4, angle=180)
+    fig.add('fist', 'glove', mould(palm, (-1, -1, -1), (1, 1, 0.7), 0.034), at=at, tris=2310, soft=0.4, angle=180)
     for i, (a, long, thumb) in enumerate(FINGERS):
         r = 0.215 if thumb else 0.185
         tip = long * 0.72
@@ -271,8 +271,8 @@ def hand():
         # The rest pose is half open, close enough for the baked shade.
         c, n = np.cos(a - np.pi / 2), np.sin(a - np.pi / 2)
         far = root + A([-n * long, c * long, 0.1])
-        fig.add(f'base{i}', 'glove', mould(base, (-0.35, -0.45, -0.35), (0.35, long + 0.35, 0.35), 0.03), at=root, tris=900, soft=0.4, angle=180)
-        fig.add(f'tip{i}', 'glove', mould(end, (-0.35, -0.35, -0.35), (0.35, tip + 0.35, 0.35), 0.03), at=far, tris=900, soft=0.4, angle=180)
+        fig.add(f'base{i}', 'glove', mould(base, (-0.35, -0.45, -0.35), (0.35, long + 0.35, 0.35), 0.03), at=root, tris=500, soft=0.4, angle=180)
+        fig.add(f'tip{i}', 'glove', mould(end, (-0.35, -0.35, -0.35), (0.35, tip + 0.35, 0.35), 0.03), at=far, tris=500, soft=0.4, angle=180)
         back = lambda way: A([0, 0, -1.0])
         fig.add(f'base{i}', 'lacquer', scales([(0, 0.05, 0), (0, long * 0.95, 0)], [r * 1.03, r * 0.98], back, 2), at=root, thick=0.03, bevel=0.008, wear=0.55)
         fig.add(f'tip{i}', 'lacquer', scales([(0, 0.06, 0), (0, tip * 0.95, 0)], [r * 0.99, r * 0.85], back, 2), at=far, thick=0.03, bevel=0.008, wear=0.55)
@@ -293,7 +293,7 @@ def hand():
             q, z = a + (u - 0.5) * 0.46, 0.85 + v * 3.3
             r = 0.86 + 0.17 * v ** 0.8 + 0.05 * (1 - abs(u - 0.5) * 2)
             return np.cos(q) * r, np.sin(q) * r, -z
-        splints.append(sheet(at_, 4, 7))
+        splints.append(sheet(at_, 2, 5))
     fig.add('arm', 'lacquer', splints, at=at, thick=0.05, bevel=0.014)
     for z, r in ((1.15, 0.98), (2.3, 1.05), (3.5, 1.1)):
         fig.add('arm', 'gold', tube([(np.cos(a) * r, np.sin(a) * r, -z) for a in np.arange(36) / 36 * TAU], 0.05, 6, closed=True, flat=0.7), at=at)

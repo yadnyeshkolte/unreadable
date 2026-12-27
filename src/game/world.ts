@@ -15,7 +15,7 @@ const FRONT = 24;
 const MIDDLE = FRONT - LONG / 2;
 const SEAT = 1.95;
 /** How many places along each row have a guard with a real body. A multiple of eight, like the pattern. */
-const NEAR = 24;
+const NEAR = 16;
 /** Robe, vest, skin, linen, straw, lantern light, steel, hair, then three more robes. The order is the one in `models/guards.py`. */
 const INKS = [0x3b3a80, 0x1d1938, 0xd89a78, 0xe6dccb, 0xc89a58, 0xffc24a, 0x8a90a8, 0x17131f, 0x6a3560, 0x2c5a86, 0x5a4a88].map((c) => new THREE.Color(c));
 const MOTES = 150;
@@ -28,19 +28,23 @@ const GROVE = 27;
  */
 const LIGHT = new THREE.Vector3(-0.46, 0.56, -0.66).normalize();
 
-/** Eight castle guards, seen as shadows against lit paper. */
+/** Eight castle guards as they look from far away. */
 function drawGuards(g: CanvasRenderingContext2D): void {
   g.lineJoin = g.lineCap = 'round';
   for (let i = 0; i < 8; i++) {
     g.save();
     g.beginPath(); g.rect((i % 4) * 256 + 2, Math.floor(i / 4) * 256 + 2, 252, 252); g.clip();
     g.translate((i % 4) * 256 + 128, Math.floor(i / 4) * 256);
-    const dark = '#191433', cloth = ['#3b3270', '#5a2f5c', '#2c4377', '#4a3a6e'][i % 4]!;
-    const arm = (pts: number[][]) => { g.lineWidth = 26; g.strokeStyle = dark; g.beginPath(); for (const [x, y] of pts) g.lineTo(x!, y!); g.stroke(); };
+    const dark = '#2a2140', cloth = ['#5a4a86', '#8a4560', '#3f6484', '#6a5288'][i % 4]!, skin = '#c98a6c', straw = '#c79a5c';
+    const arm = (pts: number[][]) => { g.lineWidth = 28; g.strokeStyle = cloth; g.beginPath(); for (const [x, y] of pts) g.lineTo(x!, y!); g.stroke(); const [x, y] = pts.at(-1)!; g.fillStyle = skin; g.beginPath(); g.arc(x!, y!, 12, 0, 7); g.fill(); };
     // Wide sleeves and shoulders, narrow belt.
-    g.fillStyle = dark; g.beginPath(); g.moveTo(-34, 142); g.lineTo(-74, 176); g.lineTo(-56, 262); g.lineTo(56, 262); g.lineTo(74, 176); g.lineTo(34, 142); g.fill();
-    g.fillStyle = cloth; g.beginPath(); g.moveTo(-24, 146); g.lineTo(0, 196); g.lineTo(24, 146); g.lineTo(40, 262); g.lineTo(-40, 262); g.fill();
-    g.fillStyle = dark; g.beginPath(); g.arc(0, 116, 33, 0, 7); g.fill();
+    g.fillStyle = cloth; g.beginPath(); g.moveTo(-34, 142); g.lineTo(-74, 176); g.lineTo(-56, 262); g.lineTo(56, 262); g.lineTo(74, 176); g.lineTo(34, 142); g.fill();
+    g.fillStyle = dark; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 66, 156); g.lineTo(s * 14, 142); g.lineTo(s * 16, 214); g.lineTo(s * 36, 214); g.fill(); }
+    g.fillRect(-42, 206, 84, 14);
+    g.fillStyle = '#e0d4c4'; g.beginPath(); g.moveTo(-14, 142); g.lineTo(0, 180); g.lineTo(14, 142); g.fill();
+    g.fillStyle = skin; g.beginPath(); g.arc(0, 116, 25, 0, 7); g.fill();
+    g.fillStyle = dark; g.beginPath(); g.arc(0, 111, 27, Math.PI, 0); g.fill();
+    if (i % 4 === 0) g.fillStyle = straw;
     if (i % 4 === 0) { g.beginPath(); g.moveTo(-74, 108); g.quadraticCurveTo(0, 28, 74, 108); g.quadraticCurveTo(0, 92, -74, 108); g.fill(); }
     if (i % 4 === 1) { g.beginPath(); g.ellipse(0, 72, 11, 20, 0.3, 0, 7); g.fill(); }
     if (i % 4 === 2) { g.beginPath(); g.moveTo(-42, 104); g.quadraticCurveTo(0, 48, 42, 104); g.fill(); g.beginPath(); g.arc(0, 66, 12, 0, 7); g.fill(); }

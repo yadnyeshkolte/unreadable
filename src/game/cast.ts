@@ -31,6 +31,7 @@ const PAINTS = {
 } satisfies Record<string, MatterOptions & { skin: keyof ReturnType<typeof getSkins> }>;
 export type Cloth = keyof typeof PAINTS;
 
+const BULK = new Set<Cloth>(['glove', 'cloth', 'robe', 'dusk', 'linen']);
 const cast = new Map<string, Piece[]>();
 
 /** Unpacks everyone. Must finish before the stage is built. */
@@ -72,7 +73,8 @@ export function paintOf(name: Cloth, size: number, over: MatterOptions = {}): TH
 export function dressUp(name: string, groups: Record<string, THREE.Object3D>, size: number, over: MatterOptions = {}, shadow = false): void {
   for (const p of piecesOf(name)) {
     const mesh = new THREE.Mesh(p.geometry, paintOf(p.material, size, over));
-    mesh.castShadow = shadow;
+    // Trims lie flat on something bigger, which already throws their shadow.
+    mesh.castShadow = shadow && BULK.has(p.material);
     groups[p.group]!.add(mesh);
   }
 }
