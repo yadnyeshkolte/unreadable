@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import url from './cast.bin?url';
+import type { Level } from '../engine/types.ts';
+import castle from './cast.bin?url';
 import { getSkins, matter, type MatterOptions } from './matter.ts';
 
 /**
@@ -39,8 +40,21 @@ export const BLANK = 'number';
 const BULK = new Set<Cloth>(['glove', 'cloth', 'robe', 'dusk', 'linen']);
 const cast = new Map<string, Piece[]>(), bones = new Map<string, Bone[]>();
 
-/** Unpacks everyone. Must finish before the stage is built. */
-export async function loadCast(): Promise<void> {
+/** One packed file for each game that has its own characters. */
+const FILES: Partial<Record<Level, string>> = { castle };
+const loads = new Map<Level, Promise<void>>();
+
+/** Unpacks everyone in one game. Must finish before the stage can show it. */
+export function loadCast(level: Level = 'castle'): Promise<void> {
+  const url = FILES[level];
+  if (!url) return Promise.resolve();
+  let job = loads.get(level);
+  // A failed download may be tried again.
+  if (!job) loads.set(level, (job = unpack(url).catch((e) => { loads.delete(level); throw e; })));
+  return job;
+}
+
+async function unpack(url: string): Promise<void> {
   // A booth's network can drop for a moment, so ask a second time before giving up.
   const get = async () => { const r = await fetch(url); if (!r.ok) throw new Error(`The characters did not load (${r.status})`); return r.blob(); };
   const packed = await get().catch(async () => { await new Promise((r) => setTimeout(r, 800)); return get(); });
@@ -69,6 +83,7 @@ export async function loadCast(): Promise<void> {
   }
 }
 
+export const hasFigure = (name: string) => cast.has(name);
 export const piecesOf = (name: string): readonly Piece[] => cast.get(name) ?? [];
 
 /** Where the joints of a figure are. */

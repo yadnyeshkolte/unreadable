@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Outfit } from './wardrobe.ts';
 import { BLANK, dressUp, Joints, paintOf, piecesOf } from './cast.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
@@ -49,7 +50,7 @@ export class Runner {
   readonly tails = new THREE.Group();
   private body = new THREE.Group();
   private middlePart = new THREE.Group();
-  private readonly joints = new Joints('ninja', this.body);
+  private readonly joints: Joints;
   private readonly shirt: THREE.CanvasTexture;
   private shown = '';
   private streak = 0;
@@ -58,13 +59,15 @@ export class Runner {
   private readonly sash: Ribbon[];
   private sewn = new THREE.Vector3();
 
-  constructor() {
-    dressUp('ninja', { skin: this.body }, 1, { air: 0 }, true, this.joints);
+  constructor(outfit: Outfit) {
+    const { figure } = outfit;
+    this.joints = new Joints(figure, this.body);
+    dressUp(figure, { skin: this.body }, 1, { air: 0 }, true, this.joints);
 
     // The number is a panel of its own on the back of the jacket, so it folds with the cloth.
     this.shirt = canvasTexture(256, 256, () => {});
     const ink = new THREE.MeshLambertMaterial({ map: this.shirt, emissive: 0xffffff, emissiveMap: this.shirt, emissiveIntensity: 0.5, transparent: true });
-    for (const { geometry } of piecesOf('ninja').filter((p) => p.material === BLANK)) {
+    for (const { geometry } of piecesOf(figure).filter((p) => p.material === BLANK)) {
       const at = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
       geometry.computeBoundingBox();
       const { min, max } = geometry.boundingBox!;
@@ -79,7 +82,7 @@ export class Runner {
     this.middlePart.add(this.body);
     this.root.add(this.middlePart);
 
-    const silk = paintOf('silk', 1, { air: 0, through: 1.6, side: THREE.DoubleSide });
+    const silk = paintOf(outfit.ribbon, 1, { air: 0, through: 1.6, side: THREE.DoubleSide });
     this.band = [-1, 1].map((s) => new Ribbon(silk, s, 0.13, 0.66));
     this.sash = [-1, 1].map((s) => new Ribbon(silk, s, 0.085, 0.4, 11, 3));
     this.tails.add(...[...this.band, ...this.sash].map((r) => r.mesh));

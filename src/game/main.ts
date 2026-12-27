@@ -61,7 +61,7 @@ const REPORT_SECONDS = 35;
 const GRACE = 0.55;
 /** Longer after a run, because people are still hammering keys. */
 const END_GRACE = 0.9;
-const graceOver = () => since >= (screen === 'end' ? END_GRACE : GRACE);
+const graceOver = () => !('loading' in document.body.dataset) && since >= (screen === 'end' ? END_GRACE : GRACE);
 const touch = window.matchMedia('(hover: none) and (pointer: coarse)');
 
 let screen: Screen = 'title';
@@ -298,8 +298,30 @@ function pickGame(next: Level): void {
   level = next;
   sound.letter();
   drawGames();
-  demo();
   tell({ type: 'idle' });
+  void dressStage();
+}
+
+/** Puts the chosen game on the stage. The first time that takes a moment, behind a curtain. */
+async function dressStage(): Promise<void> {
+  const wanted = level, slow = !stage.has(wanted);
+  if (slow) document.body.dataset.loading = '';
+  try {
+    if (slow) await new Promise((r) => setTimeout(r, 180));
+    await stage.change(wanted);
+    if (wanted !== level) return;
+    fit();
+    if (screen === 'title') demo();
+  } catch {
+    // Without its pictures a game cannot start, so go back to the one that is there.
+    if (wanted !== level) return;
+    level = 'castle';
+    drawGames();
+    await stage.change(level);
+    if (screen === 'title') demo();
+  } finally {
+    if (wanted === level || level === 'castle') delete document.body.dataset.loading;
+  }
 }
 
 function toTitle(): void {
@@ -311,6 +333,8 @@ function toTitle(): void {
   // The next player starts from the easy one again. The soak check goes round all three.
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   refreshChallenge();
+  if (stage.has(level)) void stage.change(level);
+  else void dressStage();
   demo();
   show('title');
   tell({ type: 'idle' });
@@ -662,7 +686,9 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 fit();
 stage.warm();
 window.addEventListener('hashchange', () => {
-  if (screen === 'title') refreshChallenge();
+  if (screen !== 'title') return;
+  refreshChallenge();
+  void dressStage();
 });
 // Add ?stats to the address to see how a screen or phone is coping.
 if (new URLSearchParams(location.search).has('stats')) {

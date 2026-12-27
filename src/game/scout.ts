@@ -79,7 +79,7 @@ export class ScoutHead {
   private open = 0;
 
   /** `size` is how many world units one unit of the head fills. */
-  constructor(size: number) {
+  constructor(size: number, figure = 'head') {
     const hang = new THREE.Group();
     hang.position.copy(HINGE).negate();
     this.jaw.position.copy(HINGE);
@@ -90,7 +90,7 @@ export class ScoutHead {
       this.brows.push(brow);
     }
     this.root.add(this.jaw, ...this.brows);
-    dressUp('head', { head: this.root, jaw: hang, browL: this.brows[0]!, browR: this.brows[1]! }, size, { air: 0.45 });
+    dressUp(figure, { head: this.root, jaw: hang, browL: this.brows[0]!, browR: this.brows[1]! }, size, { air: 0.45 });
 
     // Its crest is an eye.
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTexture(128, 128, (g) => {
@@ -204,10 +204,10 @@ export class Hand {
   private takes = 0;
   private restless = 0;
 
-  constructor() {
+  constructor(figure = 'hand') {
     this.root.add(this.fist);
-    this.joints = new Joints('hand', this.fist);
-    dressUp('hand', { arm: this.root, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
+    this.joints = new Joints(figure, this.fist);
+    dressUp(figure, { arm: this.root, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
     this.be('loose');
   }
 
@@ -265,7 +265,7 @@ export class Giant {
   /** Follows the scout's real sureness: 0 is blind luck, 1 is certain. */
   sure = 0;
   private wanted = 0;
-  private head = new ScoutHead(8);
+  private readonly head: ScoutHead;
   private hands: THREE.Group[] = [];
   private shoulders = new THREE.Group();
   private mood: 'watch' | 'laugh' | 'shock' = 'watch';
@@ -274,7 +274,8 @@ export class Giant {
   private gaze = 0;
   private spin = 0;
 
-  constructor() {
+  constructor(head = 'head', body = 'body') {
+    this.head = new ScoutHead(8, head);
     this.root.add(this.shoulders, this.head.root);
     // Two huge hands holding on to the end of the walkway.
     for (const s of [-1, 1]) {
@@ -283,7 +284,7 @@ export class Giant {
       this.hands.push(hand);
       this.root.add(hand);
     }
-    dressUp('body', { shoulders: this.shoulders, handL: this.hands[0]!, handR: this.hands[1]! }, 8, { air: 0.45 });
+    dressUp(body, { shoulders: this.shoulders, handL: this.hands[0]!, handR: this.hands[1]! }, 8, { air: 0.45 });
   }
 
   /** Where the middle of the head is in the world. */

@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { GAME } from '../engine/config.ts';
 import type { Hint } from '../engine/run.ts';
-import type { Gate, Outcome, Wall } from '../engine/types.ts';
+import type { Gate, Level, Outcome, Wall } from '../engine/types.ts';
 import { canvasTexture, css, paint, part, press } from './ink.ts';
+import { loadCast } from './cast.ts';
 import { C } from './palette.ts';
 import { air } from './air.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
-import { World } from './world.ts';
+import { wardrobeOf } from './wardrobe.ts';
+import type { Place } from './place.ts';
 
 const VISIBLE = 4;
 const FUSE = 11.6;
@@ -105,6 +107,9 @@ interface WallSet {
   index: number;
 }
 
+/** Everything on the stage that belongs to one of the three games. */
+interface Troupe { world: Place; runner: Runner; hand: Hand; giant: Giant; sets: WallSet[] }
+
 interface GateParts { papers: THREE.Material[]; torn: THREE.Material; open: THREE.Material[]; frame: THREE.Material; strip: THREE.Material; shut: THREE.Material; dark: THREE.Material }
 
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; life: number; size: number; fall: number }
@@ -140,11 +145,14 @@ export class Stage {
   private readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(50, 1, 0.3, 760);
-  private world = new World();
-  private runner = new Runner();
-  private hand = new Hand();
-  private giant = new Giant();
+  private readonly troupes = new Map<Level, Troupe>();
+  private playing: Level = 'castle';
+  private world!: Place;
+  private runner!: Runner;
+  private hand!: Hand;
+  private giant!: Giant;
   private sets: WallSet[] = [];
+  private readonly parts: GateParts;
   private walls: readonly Wall[] = [];
   private bits: Bit[] = [];
   private readonly bitMesh: THREE.InstancedMesh;
@@ -225,13 +233,9 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.fog = new THREE.Fog(0xffffff, 55, 230);
     this.scene.fog.color = press.uHaze.value;
-    this.giant.root.position.set(0, 0, END - 7);
-    this.runner.root.scale.setScalar(0.88);
-    canvas.addEventListener('webglcontextrestored', () => this.world.restore());
-    this.scene.add(this.world.root, this.runner.root, this.runner.tails, this.giant.root, this.hand.root);
-    this.hand.root.visible = false;
+    canvas.addEventListener('webglcontextrestored', () => { for (const t of this.troupes.values()) t.world.restore(); });
 
-    const parts: GateParts = {
+    const parts: GateParts = this.parts = {
       papers: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g) })),
       torn: new THREE.MeshBasicMaterial({ map: tornEdge(), alphaTest: 0.5, side: THREE.DoubleSide }),
       open: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g, true), fog: false })),
@@ -247,7 +251,7 @@ export class Stage {
       dark: new THREE.MeshBasicMaterial({ color: C.ink }),
     };
     this.openPaint = [parts.frame as THREE.MeshBasicMaterial, parts.strip as THREE.MeshBasicMaterial];
-    for (let i = 0; i < VISIBLE; i++) this.sets.push(this.buildWall(parts));
+    this.enter('castle');
 
     // Behind the wall it goes dark while the hand is out, so the green gate is the brightest thing there is.
     this.shadeMesh = new THREE.Mesh(new THREE.PlaneGeometry(260, 140).translate(0, 20, 0), this.shade);
@@ -339,6 +343,46 @@ export class Stage {
     this.bang.visible = false;
     this.scene.add(this.bang, this.bitMesh, this.strokes.mesh, this.rushMesh);
     this.resize();
+  }
+
+  /** Whether a game can start at once. */
+  has(level: Level): boolean {
+    return this.troupes.has(level);
+  }
+
+  /** Changes to another game. The first time it is built and drawn once, which takes a moment. */
+  async change(level: Level): Promise<void> {
+    if (!this.troupes.has(level)) await loadCast(level);
+    // Somebody may have moved on to a third game while this one was loading.
+    if (this.playing === level) return;
+    const fresh = !this.troupes.has(level);
+    this.enter(level);
+    if (fresh) this.warm();
+    this.resize();
+  }
+
+  private enter(level: Level): void {
+    const old = this.troupes.get(this.playing);
+    if (old) this.scene.remove(...this.onStage(old));
+    let next = this.troupes.get(level);
+    if (!next) {
+      const w = wardrobeOf(level);
+      next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body), sets: [] };
+      next.giant.root.position.set(0, 0, END - 7);
+      next.runner.root.scale.setScalar(0.88);
+      next.hand.root.visible = false;
+      this.troupes.set(level, next);
+      for (let i = 0; i < VISIBLE; i++) next.sets.push(this.buildWall(this.parts, next.world));
+    }
+    this.playing = level;
+    ({ world: this.world, runner: this.runner, hand: this.hand, giant: this.giant, sets: this.sets } = next);
+    this.scene.add(...this.onStage(next));
+    this.world.shadows(air.uDetail.value > 0 ? 1024 : 512);
+    this.world.mood(0, true);
+  }
+
+  private onStage(t: Troupe): THREE.Object3D[] {
+    return [t.world.root, t.runner.root, t.runner.tails, t.giant.root, t.hand.root, ...t.sets.map((s) => s.root)];
   }
 
   /** Put up a fresh set of walls and send the runner back to the start. */
@@ -906,9 +950,9 @@ export class Stage {
     set.coin.position.x = set.bigCoin.position.x = LANES[wall.coin];
   }
 
-  private buildWall(parts: GateParts): WallSet {
+  private buildWall(parts: GateParts, world: Place): WallSet {
     const root = new THREE.Group();
-    root.add(...this.world.wall());
+    root.add(...world.wall());
 
     const sheet = new THREE.PlaneGeometry(GATE_W, GATE_H);
     const hang = (m: THREE.Material, x: number) => {
@@ -964,7 +1008,6 @@ export class Stage {
     bigCoin.position.y = 3.85;
     coin.position.z = bigCoin.position.z = 0.95;
     root.add(coin, bigCoin);
-    this.scene.add(root);
     // The time left, burning down along the top of the wall, right where the player is looking.
     const fuse = new THREE.Group();
     const bar = new THREE.Mesh(new THREE.BoxGeometry(FUSE, 0.26, 0.1), new THREE.MeshBasicMaterial({ color: 0xffb03a }));
