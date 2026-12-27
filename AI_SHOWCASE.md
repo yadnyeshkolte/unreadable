@@ -71,6 +71,6 @@ The first version, the look of the three worlds, the characters, the sounds, the
 
 1. **Play it before you praise it.** Green tests said the game worked. Only a person could say it was dull.
 2. **Write the limit before the feature.** "Reacting must score at least four times as much as hammering keys" is a better request than "make it fair".
-3. **Say what must not change.** Every request had a "do not" list, and those files were not touched.
+3. **Say what must not change.** Both dodge requests ended with a "do not" list, such as "do not edit the README". Junie kept to it.
 4. **Read what a test checks, not its colour.** The weak fairness test was green.
 5. **Save the budget for the last mile.** The hardest step came last, with the least left to spend.
