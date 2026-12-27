@@ -65,6 +65,6 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Do the three games really get harder? | Same four players in each | Usual hands get past 53, 47 and 26 walls in a middling run |
 | Does the report invent habits? | 2,000 random runs | 3.3% were told they have one |
 | Is the green gate always in sight? | Every picture checked at four screen sizes | Fully clear for the first 0.45 seconds, never more than a third covered |
-| Does it stay stable? | 120 runs with no reload, at high speed | Memory 13.3 MB after 10 runs through all three games, 13.9 MB after 120 |
+| Does it stay stable? | 120 runs with no reload, at high speed | Memory 13.4 MB after 10 runs through all three games, 14.5 MB after 120 |
 
 Bots prove that the rules work. They cannot prove that the scout reads real people. For that, **Booth settings** copies the day's runs, and `npm run playtest -- runs.json` compares the scout with blind guessing and with two simple rules, "always the coin" and "always their favourite gate", on the same choices.

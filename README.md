@@ -52,7 +52,7 @@ The link holds the run itself, not a score. The game replays the run to work out
 | Under 3 minutes | The clock is 60 seconds, and a grab only ever takes time away | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
-| Runs all day | Memory stayed level over 120 runs in a row with no reload (13.3 MB after 10 runs through all three games, 13.9 MB after 120) | `npm run check:soak` |
+| Runs all day | Memory stayed level over 120 runs in a row with no reload (13.4 MB after 10 runs through all three games, 14.5 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower or on battery, the picture gets softer to keep the game quick | Measured by hand |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | No server. After the first load everything works offline | `npm run check:browser` reloads with the network off |
