@@ -1068,14 +1068,12 @@ async function check(name: string): Promise<void> {
     await Promise.all(owned.map((context) => context.close().catch(() => undefined)));
   }
 }
-// The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
 const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
-await Promise.all([
-  ...long.map(check),
-  (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),
-]);
+// Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
+const waiting = [...long, ...names.filter((n) => !long.includes(n))];
+await Promise.all(Array.from({ length: 4 }, async () => { for (let name = waiting.shift(); name; name = waiting.shift()) await check(name); }));
 for (const context of contexts) await context.close().catch(() => undefined);
 try {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
