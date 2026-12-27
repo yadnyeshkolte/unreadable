@@ -18,7 +18,7 @@ Each game has its own world, music, hunter and leaderboard, so scores are never 
 
 | The hand comes: go green | Dodged | Your report |
 |---|---|---|
-| ![A hand bursts through the left gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
+| ![A hand bursts through the middle gate and the left gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
 
 The scores in the pictures come from simulated players.
 

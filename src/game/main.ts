@@ -751,7 +751,11 @@ $('report-body').addEventListener('click', (e) => {
 
 const openCrowd = () => window.open(`/crowd.html${soak ? '?soak' : ''}`, 'unreadable-crowd', 'popup,width=1280,height=720');
 $('open-crowd').addEventListener('click', openCrowd);
-if (PORTAL) $('open-crowd').hidden = $('guide').hidden = true;
+if (PORTAL) {
+  $('open-crowd').hidden = $('guide').hidden = true;
+  // The visitor pressed a button on the page around the game, so that page still has the keyboard. Without this the first key does nothing.
+  window.focus();
+}
 
 function soundLabel(): void {
   $('sound').textContent = !sound.on ? 'Sound is off' : sound.live ? 'Sound is on' : 'Tap for sound';

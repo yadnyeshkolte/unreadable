@@ -39,10 +39,12 @@ const files = createServer(async (req, res) => {
 });
 const game = `http://127.0.0.1:${await listen(files)}${FOLDER}index.html`;
 // The page around the game is long, so a key that scrolls it would show.
-const site = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<body style="height:4000px;margin:40px"><iframe src="${game}" width="960" height="600" allow="autoplay; fullscreen; gamepad"></iframe>`));
+const box = `<iframe src="${game}" style="width:min(960px,100%);height:600px" allow="autoplay; fullscreen; gamepad"></iframe>`;
+const ask = `<div id="here"><button id="run" style="padding:2em">Run game</button></div><script>document.getElementById('run').onclick = () => { document.getElementById('here').innerHTML = ${JSON.stringify(box)}; };</script>`;
+const site = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta name="viewport" content="width=device-width"><body style="height:4000px;margin:20px">${req.url!.includes('ask') ? ask : box}`));
 const portal = `http://localhost:${await listen(site)}/`;
 
-/** One run from the title to the end screen, with every hand dodged. */
+/** Twenty walls with every hand dodged. The Storm then goes on to its end screen. */
 async function playRun(page: Page, frame: Frame, level: string): Promise<number> {
   const see = <T>(code: string) => frame.evaluate(code) as Promise<T>;
   await frame.waitForFunction(`!document.body.hasAttribute('data-loading') && document.body.dataset.screen === 'title'`, null, { timeout: 30_000 });
@@ -56,7 +58,10 @@ async function playRun(page: Page, frame: Frame, level: string): Promise<number>
   while (Date.now() < until) {
     const s = await see<{ screen: string; choosing: boolean; way: number | null }>('({ screen: document.body.dataset.screen, choosing: unreadable.choosing, way: unreadable.way })');
     if (s.screen === 'end') return see<number>('unreadable.points');
-    if (s.way !== null) {
+    // Twenty walls prove the keys arrive in time. Then leave, or in the Storm let the hand end the run.
+    const enough = await see<number>('unreadable.rounds') >= 20;
+    if (enough && level !== 'storm') return see<number>('unreadable.points');
+    if (s.way !== null && !enough) {
       // Faster than a person counts as a guess, not as a dodge.
       await page.waitForTimeout(230);
       await page.keyboard.press(KEYS[s.way]!);
@@ -65,6 +70,37 @@ async function playRun(page: Page, frame: Frame, level: string): Promise<number>
     await page.waitForTimeout(90);
   }
   throw new Error(`${level} never ended`);
+}
+
+/** The way a visitor really starts: a press on the page around the game loads it, and nothing inside it has been touched yet. */
+async function firstPress(touch: boolean): Promise<string> {
+  const browser = await launch();
+  try {
+    const page = await (await browser.newContext(touch ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 760 } })).newPage();
+    await page.goto(`${portal}?ask`);
+    if (touch) await page.tap('#run'); else await page.click('#run');
+    await page.waitForSelector('iframe');
+    const frame = await (await page.$('iframe'))!.contentFrame();
+    await frame!.waitForFunction(`window.unreadable?.ready && !document.body.hasAttribute('data-loading')`, null, { timeout: 40_000 });
+    await page.waitForTimeout(900);
+    if (touch) {
+      // A plain finger tap: the tap of the test tool scrolls the page by itself when a button is still moving.
+      assert.equal(await page.evaluate('scrollY'), 0, 'the page moved before anybody touched the game');
+      const start = (await (await frame!.$('#start'))!.boundingBox())!;
+      await page.touchscreen.tap(start.x + start.width / 2, start.y + start.height / 2);
+      await frame!.waitForFunction('unreadable.choosing', null, { timeout: 15_000 });
+      const box = (await (await page.$('iframe'))!.boundingBox())!, before = await frame!.evaluate('unreadable.rounds') as number;
+      await page.touchscreen.tap(box.x + box.width * 0.2, box.y + box.height * 0.75);
+      await frame!.waitForFunction((n) => (window as unknown as { unreadable: { rounds: number } }).unreadable.rounds > n, before, { timeout: 8000 });
+    } else {
+      await page.keyboard.press('ArrowUp');
+      await frame!.waitForFunction(`document.body.dataset.screen === 'play'`, null, { timeout: 5000 });
+    }
+    assert.equal(await page.evaluate('scrollY'), 0, 'the page around the game moved');
+    return touch ? 'one tap starts it, the next one chooses a gate' : 'the first key starts it, with no click inside the game';
+  } finally {
+    await browser.close();
+  }
 }
 
 async function visit(blocked: boolean, levels: string[]): Promise<string> {
@@ -106,9 +142,10 @@ async function visit(blocked: boolean, levels: string[]): Promise<string> {
 }
 
 try {
-  const [usual, blocked] = await Promise.all([visit(false, ['castle', 'storm']), visit(true, ['heist'])]);
+  const [key, tap] = await Promise.all([firstPress(false), firstPress(true)]);
+  const [usual, blocked] = await Promise.all([visit(false, ['castle', 'storm']), visit(true, ['heist', 'storm'])]);
   assert.deepEqual(missing, [], 'files the game asked for and did not get');
-  console.log(`pass  in a frame on another site: ${usual}\npass  with storage blocked: ${blocked}\npass  nothing missing, no page errors, the page around it stays still`);
+  console.log(`pass  from the button of a game site: ${key}; ${tap}\npass  in a frame on another site: ${usual}\npass  with storage blocked: ${blocked}\npass  nothing missing, no page errors, the page around it stays still`);
 } finally {
   files.close();
   site.close();

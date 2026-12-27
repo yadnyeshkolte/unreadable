@@ -238,6 +238,12 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   #report > * { flex: none; }
   .report-actions { position: sticky; bottom: 0; z-index: 1; width: 100%; padding: 12px 0 16px; background: linear-gradient(transparent, rgb(18 15 38 / 0.92) 45%); }
 }
+/* A phone on its side: one row of buttons, or they would cover a third of the report. */
+@media (min-aspect-ratio: 1/1) and (max-height: 430px) {
+  .report-actions { flex-wrap: nowrap; gap: 8px; padding: 8px 10px 8px; }
+  .report-actions button, .report-actions .report-link { min-height: 40px; padding: 0.3em 0.6em; font-size: clamp(12px, 2vw, 16px); white-space: nowrap; }
+  #reset-in { min-width: 0; font-size: 12px; }
+}
 @media (min-aspect-ratio: 1/1) and (max-height: 900px) {
   #report .pros { margin-top: 5px; padding-top: 5px; font-size: 12.5px; }
   #report .sheet > header { padding-block: 8px; }
@@ -338,7 +344,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .report-actions button, .report-actions .report-link { font-size: clamp(14px, 3.8vw, 16px); padding: 0.45em 0.65em; white-space: nowrap; }
   .score { display: grid; grid-template-columns: 1fr; align-items: start; max-width: 68vw; }
   .score-main { gap: 4px; }
-  #points.long { font-size: clamp(30px, 9vmin, 94px); }
+  #points.five, #points.long { font-size: clamp(30px, 8.6vmin, 94px); }
   #gain.dodged { top: 27%; }
   .challenge-status { max-width: min(52vw, 22em); font-size: clamp(12px, 3.2vw, 18px); }
   #multiplier { margin-top: 0.2em; }
