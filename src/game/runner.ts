@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Outfit } from './wardrobe.ts';
 import { BLANK, dressUp, Joints, paintOf, piecesOf } from './cast.ts';
+import { fightOf, hipHeight, legAt, paceOf } from './gait.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
 import { Ribbon } from './ribbon.ts';
@@ -13,32 +14,24 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 /** Height the body turns about in a somersault. */
 const PIVOT = 1.5;
 
-/**
- * One leg through one full stride of a sprint: part of the stride, then hip, knee and ankle.
- * The foot lands at 0, pushes off at 0.28, folds up behind, and the knee drives forward.
- */
-const STRIDE = [
-  [0, 0.72, 0.38, 0.02], [0.12, 0.34, 0.52, 0.28], [0.28, -0.42, 0.22, -0.6], [0.42, -0.22, 1.35, -0.55],
-  [0.56, 0.62, 2.1, -0.1], [0.72, 1.5, 1.7, 0.12], [0.88, 1.28, 0.7, 0.1],
-] as const;
-const PUSH = 0.28;
-
-/** A smooth curve through the stride, which joins up with itself. */
-function stride(at: number, joint: 1 | 2 | 3): number {
-  const t = at - Math.floor(at), n = STRIDE.length;
-  let i = n - 1;
-  while (STRIDE[i]![0] > t) i--;
-  const key = (k: number) => { const r = STRIDE[((k % n) + n) % n]!; return [r[0] + Math.floor(k / n), r[joint]] as const; };
-  const [t0, a] = key(i - 1), [t1, b] = key(i), [t2, c] = key(i + 1), [t3, d] = key(i + 2);
-  const k = (t - t1) / (t2 - t1), wide = t2 - t1, m1 = ((c - a) / (t2 - t0)) * wide, m2 = ((d - b) / (t3 - t1)) * wide;
-  return (2 * k ** 3 - 3 * k ** 2 + 1) * b + (k ** 3 - 2 * k ** 2 + k) * m1 + (3 * k ** 2 - 2 * k ** 3) * c + (k ** 3 - k ** 2) * m2;
-}
-
-/** How far under the hip joint the lowest part of a foot is, for a body that leans. */
-function reach(lean: number, hip: number, knee: number, ankle: number): number {
-  const down = (y: number, z: number, a: number) => y * Math.cos(a) - z * Math.sin(a);
-  const thigh = lean + hip, shin = thigh - knee, foot = shin + ankle;
-  return -(down(-0.74, -0.06, thigh) + down(-0.74, 0.12, shin) + Math.min(down(-0.19, 0.12, foot), down(-0.19, -0.3, foot)));
+/** What the runner is doing right now. */
+export interface Motion {
+  /** Seconds since the last picture. 0 while the picture is held still. */
+  dt: number;
+  /** How far along the walkway. */
+  distance: number;
+  /** 0 to 1 through a somersault. */
+  flip: number;
+  /** 0 to 1 through a dive. */
+  leap: number;
+  /** -1 to 1: how hard the runner is moving sideways. */
+  lean: number;
+  /** One sideways turn per unit. */
+  roll: number;
+  /** Extra height. */
+  lift: number;
+  /** Seconds in the giant's fist, or null. */
+  caught: number | null;
 }
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -58,6 +51,13 @@ export class Runner {
   private readonly band: Ribbon[];
   private readonly sash: Ribbon[];
   private sewn = new THREE.Vector3();
+  /** Strides run so far. Only the part after the point matters to the legs. */
+  private at = 0;
+  private was = NaN;
+  /** World units per second, evened out. */
+  private speed = 0;
+  /** 1 while the runner still fights the fist, 0 once they hang in it. */
+  private fight = 1;
 
   constructor(outfit: Outfit) {
     const { figure } = outfit;
@@ -114,51 +114,63 @@ export class Runner {
     return this.middlePart.position.y;
   }
 
-  /**
-   * `flip` is 0 to 1 through a somersault, `leap` 0 to 1 through a dive, `roll` one sideways turn per unit, `lift` extra height.
-   * `kick` is time spent in the giant's fist, where the legs run on nothing.
-   */
-  pose(distance: number, flip: number, leap: number, lean: number, roll = 0, lift = 0, kick = 0): void {
-    const at = (distance * 0.92 + kick * 24) / (Math.PI * 2), held = kick > 0;
-    const tuck = flip > 0 ? soft(flip / 0.16) * soft((1 - flip) / 0.2) : 0, dive = held ? 0 : leap * (1 - tuck), run = 1 - Math.max(tuck, dive);
-    const tilt = -0.24 - dive * 0.46;
+  pose({ dt, distance, flip, leap, lean, roll, lift, caught }: Motion): void {
+    const held = caught !== null, limp = held ? 1 - fightOf(caught) : 0;
+    this.fight = 1 - limp;
+    // A new run starts somewhere else. That is not a step.
+    const gone = distance - this.was, far = gone >= 0 && gone < 6 ? gone : 0;
+    this.was = distance;
+    if (dt > 0) this.speed += (Math.min(26, far / dt) - this.speed) * Math.min(1, dt * 9);
+    const pace = paceOf(this.speed);
+    // Legs that touch nothing run on the spot, slower and slower, and then not at all.
+    this.at = (this.at + (held ? dt * 3.4 * this.fight : far / pace.stride)) % 4096;
+    const at = this.at, sprint = held ? 0.7 : pace.sprint;
+    const tuck = flip > 0 ? soft(flip / 0.16) * soft((1 - flip) / 0.2) : 0, dive = held ? 0 : leap * (1 - tuck), run = (1 - Math.max(tuck, dive)) * (1 - limp);
+    // The faster, the further forward. No two strides are quite the same.
+    const tilt = mix(-(0.1 + sprint * 0.13) - dive * 0.6, 0.06, limp), alive = Math.sin(at * 2.3) * 0.5 + Math.sin(at * 3.9 + 1) * 0.5;
     const j = this.joints;
 
-    let low = 0;
     for (const i of [0, 1] as const) {
-      const t = at + i * 0.5, s = i ? 1 : -1;
-      const hip = mix(mix(stride(t, 1), 2.05, tuck), i ? 0.95 : -0.4, dive), knee = mix(mix(stride(t, 2), 2.2, tuck), i ? 1.6 : 0.3, dive), ankle = mix(stride(t, 3), -0.5, Math.max(tuck, dive));
+      const t = at + i * 0.5, s = i ? 1 : -1, leg = legAt(t, pace);
+      // Hanging, one leg a little in front of the other.
+      const hip = mix(mix(mix(leg.thigh - tilt, 2.05, tuck), i ? 0.95 : -0.4, dive), i ? 0.42 : 0.12, limp);
+      const knee = mix(mix(mix(leg.knee, 2.2, tuck), i ? 1.6 : 0.3, dive), i ? 0.72 : 0.34, limp);
       j.bend(HIP[i]!, hip);
       j.bend(KNEE[i]!, knee);
-      j.bend(ANKLE[i]!, ankle);
-      low = Math.max(low, reach(tilt, hip, knee, ankle));
+      j.bend(ANKLE[i]!, mix(mix(leg.ankle, -0.5, Math.max(tuck, dive)), -0.5, limp));
 
-      // Each arm goes with the other leg. The elbow opens behind and shuts in front.
-      const swing = Math.cos((t + 0.5 - 0.77) * Math.PI * 2);
-      j.bend(SHOULDER[i]!, mix(mix(0.42, 0.2, tuck), -0.1, dive), mix(mix(swing * 0.88 - 0.22, 1.25, tuck), 2.35, dive), X);
-      j.bend(ELBOW[i]!, mix(mix(1.02 + swing * 0.38, 0.85, tuck), -0.25, dive));
-      j.bend(WRIST[i]!, mix(-0.12 * swing, 0, 1 - run), s * 0.1, Y);
+      // Each arm goes with the other leg: the hand drives from beside the chin to behind the hip, and the elbow opens on the way back.
+      const swing = Math.cos((t - 0.3) * Math.PI * 2) * (1 + alive * 0.06), wide = mix(0.62, 0.95, sprint), late = Math.cos((t - 0.36) * Math.PI * 2);
+      j.bend(SHOULDER[i]!, mix(mix(mix(0.3 + swing * 0.08, 0.2, tuck), -0.1, dive), 0.24, limp), mix(mix(mix(swing * wide - 0.2, 1.25, tuck), 2.35, dive), 0.3, limp), X);
+      j.bend(ELBOW[i]!, mix(mix(mix(1.2 + late * mix(0.3, 0.42, sprint), 0.85, tuck), -0.25, dive), 0.12, limp));
+      j.bend(WRIST[i]!, mix(mix(-0.16 * late, 0, 1 - run), 0.35, limp), s * 0.1, Y);
     }
 
-    // The hips turn with the leading leg, the shoulders turn against them, and the head stays on the gates.
-    const twist = Math.cos((at - 0.75) * Math.PI * 2) * run, sink = Math.sin((at - 0.02) * Math.PI * 2) * run;
-    j.skeleton.bones[PELVIS]!.rotation.set(0, -twist * 0.2, sink * 0.07);
-    j.bend(SPINE, -0.1 * run - tuck * 0.75 + dive * 0.3, twist * 0.5, Y);
-    j.bend(NECK, 0.3 * run - tuck * 0.5 + dive * 0.55, -twist * 0.27 + lean * 0.3, Y);
+    // The hips turn with the leading leg and drop on the side that is in the air. The shoulders turn against them, and the head stays on the gates.
+    const twist = Math.cos((at - 0.78) * Math.PI * 2) * run, sink = Math.cos((at - pace.stand / 2) * Math.PI * 2) * run;
+    // The back gives a little each time a foot takes the weight.
+    const give = Math.cos((at - pace.stand / 2 - 0.05) * Math.PI * 4) * run;
+    j.skeleton.bones[PELVIS]!.rotation.set(-0.04 * give, -twist * mix(0.13, 0.2, sprint), -sink * 0.075);
+    j.bend(SPINE, -0.1 * run - give * 0.05 - tuck * 0.75 + dive * 0.3 - limp * 0.22, twist * mix(0.36, 0.5, sprint), Y);
+    j.bend(NECK, 0.26 * run + give * 0.05 - tuck * 0.5 + dive * 0.55 - limp * 0.62, -twist * mix(0.2, 0.27, sprint) + lean * 0.3 + limp * 0.18, Y);
 
-    // One foot stands on the walkway while it pushes. Between pushes the runner is in the air.
-    const step = (at * 2 - Math.floor(at * 2)) / 2;
-    const hop = step > PUSH ? Math.sin(((step - PUSH) / (0.5 - PUSH)) * Math.PI) * 0.2 : 0;
-    const stand = low - 0.17 * Math.cos(tilt) + hop;
+    // Hips ride at the height the standing leg asks for.
+    const stand = hipHeight(at, pace) - 0.17 * Math.cos(tilt);
     this.middlePart.rotation.set(tilt + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
+    this.middlePart.position.x = held ? 0 : -sink * 0.03;
     this.middlePart.position.y = PIVOT + (held ? 0 : (stand - PIVOT) * run) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
+  }
+
+  /** Where the feet are in their stride, for whatever they kick up: the left one lands at 0, the right one at 0.5. */
+  get steps(): number {
+    return this.at;
   }
 
   /** Moves the loose cloth. `short` tucks it in, so it cannot hide the green gate. */
   fly(dt: number, still: boolean, short = false): void {
     const want = short ? 0.6 : 0.75 + Math.min(12, this.streak) * 0.24;
     this.length += (want - this.length) * Math.min(1, dt * (want < this.length ? 14 : 4));
-    const wind = still ? 0.35 : 1, bones = this.joints.skeleton.bones;
+    const wind = (still ? 0.35 : 1) * (0.12 + 0.88 * this.fight), bones = this.joints.skeleton.bones;
     bones[HEAD]!.updateWorldMatrix(true, false);
     for (const r of this.band) r.fly(dt, bones[HEAD]!.localToWorld(this.sewn.set(r.side * 0.05, 0.38, 0.29)), this.length * (r.side > 0 ? 0.76 : 1), wind);
     for (const r of this.sash) r.fly(dt, bones[PELVIS]!.localToWorld(this.sewn.set(0.2 + r.side * 0.03, 0.17, 0.27)), r.side > 0 ? 0.72 : 0.9, wind * 0.7);

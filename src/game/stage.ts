@@ -8,6 +8,7 @@ import { C } from './palette.ts';
 import { doors, GATE_COLORS, GREEN, SCRAPS, type Door, type Doors } from './doors.ts';
 import { air } from './air.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
+import { RUNNER_SIZE } from './gait.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
@@ -321,7 +322,7 @@ export class Stage {
       const w = wardrobeOf(level);
       next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [], door: w.door, dust: w.dust };
       next.giant.root.position.set(0, 0, END - 7);
-      next.runner.root.scale.setScalar(0.88);
+      next.runner.root.scale.setScalar(RUNNER_SIZE);
       next.hand.root.visible = false;
       this.troupes.set(level, next);
       const parts = { ...this.parts, ...doors(w.door) };
@@ -719,7 +720,7 @@ export class Stage {
     const was = this.lastLane;
     this.lastLane = this.lane;
     this.runner.root.position.x = this.lane;
-    this.runner.pose(this.distance, this.flip, this.leap, this.strikeAt < 0 ? lean : 0, this.roll, this.lift, this.held ? this.clock : 0);
+    this.runner.pose({ dt: real, distance: this.distance, flip: this.flip, leap: this.leap, lean: this.strikeAt < 0 ? lean : 0, roll: this.roll, lift: this.lift, caught: this.held ? this.heldFor : null });
     this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
     this.moveHand(real, dt);
@@ -760,7 +761,7 @@ export class Stage {
         this.heldFor += always;
         // It is on the runner before the fingers shut, and only then are they its prisoner.
         const k = ease(this.heldFor / 0.07);
-        this.point.set(this.lane, this.runner.middle * 0.88 - 0.22, this.distance + 0.62);
+        this.point.set(this.lane, this.runner.middle * RUNNER_SIZE - 0.22, this.distance + 0.62);
         this.palm.lerpVectors(this.palmFrom, this.point, k);
         if (this.heldFor > 0.02) hand.to('hold', 0.1);
         [turn, size, wrist] = [1.3, 1.36, 0.14];
@@ -1048,14 +1049,17 @@ export class Stage {
   /** Drawn smoke from the runner's heels, and quick marks behind a runner on a streak. */
   private kickUp(dt: number): void {
     this.stepWait -= dt;
+    // One puff as each foot leaves the ground, behind that foot, so the feet themselves stay in sight.
+    const step = Math.floor(this.runner.steps * 2 - 0.45);
+    if (step === this.step) return;
+    this.step = step;
     if (this.stepWait > 0 || this.flip > 0 || this.leap > 0.2 || this.lift > 0.1 || this.held) return;
-    this.step++;
-    this.stepWait = this.calm ? 0.4 : 0.15;
-    const side = this.step % 2 ? 0.34 : -0.34, hot = this.streak >= 6;
-    this.strokes.add('smoke', this.lane + side, 0.34, 0.75, {
-      main: hot ? this.dust[0] : 0xf6f0ff, second: hot ? this.dust[1] : 0xa9a0dc, size: 0.95 + Math.random() * 0.4 + Math.min(8, this.streak) * 0.05,
-      turn: Math.random() * 6, speed: 15, v: this.calm ? [0, 0, 0] : [side * 1.2, 0.5, 6.5],
+    this.stepWait = this.calm ? 0.4 : 0.1;
+    const side = step % 2 ? 0.2 : -0.2, hot = this.streak >= 6;
+    this.strokes.add('smoke', this.lane + side, 0.2, 1.25, {
+      main: hot ? this.dust[0] : 0xf6f0ff, second: hot ? this.dust[1] : 0xa9a0dc, size: 0.62 + Math.random() * 0.3 + Math.min(8, this.streak) * 0.05,
+      turn: Math.random() * 6, speed: 15, v: this.calm ? [0, 0, 0] : [side * 2, 0.6, 7.5],
     });
-    if (hot && !this.calm && this.step % 3 === 0) this.strokes.add('dash', this.lane - side * 3.2, 0.9, 1, { main: C.paper, second: this.dust[0], size: 1.5, speed: 18, v: [0, 0, 5] });
+    if (hot && !this.calm && this.step % 3 === 0) this.strokes.add('dash', this.lane - side * 5.4, 0.9, 1, { main: C.paper, second: this.dust[0], size: 1.5, speed: 18, v: [0, 0, 5] });
   }
 }
