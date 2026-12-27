@@ -671,7 +671,7 @@ function step(dt: number): void {
       if (left <= 0) toTitle();
     }
   }
-  if (soak && screen === 'title' && since > 1) startRun();
+  if (soak && screen === 'title' && since > 1 && graceOver()) startRun();
 }
 
 let before = performance.now();

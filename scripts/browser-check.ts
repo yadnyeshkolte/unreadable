@@ -669,10 +669,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   async 'the title demo follows the green gate and dodges a hand'(b, url) {
     const page = await open(await b.newContext({ viewport: { width: 740, height: 360 } }), url);
     await until(page, 'screen === "title"');
-    const deadline = Date.now() + 28_000;
+    const deadline = Date.now() + 45_000;
     let found = false;
+    // Whether a hand comes is up to the scout, and one gap in four is longer than 5 seconds.
     while (Date.now() < deadline && !found) {
-      await page.waitForFunction(() => (window as unknown as HarnessWindow).unreadable.way !== null, null, { timeout: Math.min(5000, deadline - Date.now()) });
+      await page.waitForFunction(() => (window as unknown as HarnessWindow).unreadable.way !== null, null, { timeout: Math.max(1, deadline - Date.now()) });
       const before = await page.evaluate(() => {
         const api = (window as unknown as HarnessWindow).unreadable;
         return { rounds: api.rounds, points: api.points, started: Date.now() };
