@@ -5,6 +5,8 @@
 **[Play it](https://unreadable-game.vercel.app)** · [How to play](https://unreadable-game.vercel.app/how-to-play.html) · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md) · [How JetBrains tools were used](AI_SHOWCASE.md)
 <!-- The video link goes here, first in the row. -->
 
+Also on [itch.io](https://yadnyeshkolte.itch.io/unreadable) and [Game Jolt](https://gamejolt.com/games/unreadable/1138763), without the world board.
+
 ![The home page: three games to choose from, each hunter leaning over its own sign](docs/images/title.jpg)
 
 ## Three games, one rule
