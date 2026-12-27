@@ -5,10 +5,10 @@ body { user-select: none; -webkit-user-select: none; }
 #stage, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
 #taps { touch-action: none; }
 /* A curtain between two games. It closes at once and opens slowly. */
-#stage { transition: filter 0.45s ease-out; }
-body[data-loading] #stage { filter: brightness(0) contrast(0.9); transition: filter 0.15s ease-in; }
-/* One drawn frame of pure contrast on a hit. */
-#stage.impact { transition: none; filter: grayscale(1) contrast(7) brightness(1.1); }
+#stage { transition: opacity 0.45s ease-out; }
+body[data-loading] #stage { opacity: 0; transition: opacity 0.15s ease-in; }
+/* A twentieth of a second of pure contrast on a hit. It must end at once, so nothing may fade `filter`. */
+#stage.impact { filter: grayscale(1) contrast(7) brightness(1.1); }
 
 main > section { position: fixed; inset: 0; pointer-events: none; display: none; }
 body[data-screen='title'] #title,

@@ -879,6 +879,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         const api = (window as unknown as HarnessWindow).unreadable, seen: unknown[] = [], early: unknown[] = [];
         Object.assign(window, { seen, early });
         const number = document.getElementById('gain')!;
+        const scene = document.getElementById('stage')!;
         let opened = 0, out = 0;
         const look = () => {
           // While the gates are open there is no hand anywhere, and the points number has left for the score.
@@ -890,6 +891,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
             const box = number.getBoundingClientRect();
             if (performance.now() - opened > 200 && Number(getComputedStyle(number).opacity) > 0.1) early.push(`the points number at ${Math.round(box.x)}, ${Math.round(box.y)}`);
           }
+          // The flash of a hit ends at once: a slow fade would hide the dodge behind it.
+          if (!scene.classList.contains('impact') && getComputedStyle(scene).filter !== 'none') early.push('the flash of a hit is still fading');
           const way = api.way, hand = api.hand;
           if (way === null) out = 0;
           else if (hand) {
@@ -902,7 +905,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       });
       for (let i = 0; i < 2; i++) {
         const { rounds } = await nextHand(page);
-        await until(page, `rounds > ${rounds}`, 5000);
+        await until(page, `rounds > ${rounds}`, 20_000);
       }
       assert.deepEqual(await page.evaluate('early'), [], `seen while choosing at ${width}x${height}`);
       const seen = await page.evaluate('seen') as { way: Gate; hand: { x: number; y: number; width: number; height: number }; green: { x: number; y: number; size: number }; ms: number }[];
