@@ -233,7 +233,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
   #clock-block { right: clamp(12px, 3vmin, 40px); }
   #count { font-size: clamp(34px, 11vmin, 90px); }
   /* The bubble is under the clock here, so the three seconds go beside it. */
-  #penalty { right: 100%; top: 0.1em; font-size: clamp(26px, 8vmin, 60px); }
+  #penalty { right: calc(100% + 0.35em); top: 0.1em; font-size: clamp(26px, 8vmin, 60px); }
   .hint { grid-row: 2; padding-block: 10px; }
   .hint-line b { min-height: 1.1em; }
   .hint-line, .sure { font-size: 0.94em; }

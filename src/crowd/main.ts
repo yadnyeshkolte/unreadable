@@ -94,7 +94,7 @@ function hear(m: CrowdMessage): void {
     case 'reveal':
       headline(fmt(m.points));
       face(m.outcome === 'escaped' || m.outcome === 'dodged' ? 'dizzy' : 'happy', m.outcome === 'escaped' || m.outcome === 'dodged' ? 'escaped' : 'caught');
-      $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'dodged' ? 'They dodged me. I thought:' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
+      $('line').textContent = m.outcome === 'escaped' ? 'They got past me. I thought:' : m.outcome === 'dodged' ? 'They dodged me in' : m.outcome === 'caught' ? 'Read them! Because' : 'Too slow!';
       $('scrawl').textContent = m.reason;
       $('trail').insertAdjacentHTML('beforeend', `<i class="${m.outcome}"></i>`);
       drawGates(m);
