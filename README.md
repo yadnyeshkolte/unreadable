@@ -31,7 +31,7 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | What to look for | Where to see it |
 |---|---|
 | JetBrains tools | Junie wrote two of the features you play: [the dodge](AI_SHOWCASE.md#2-the-dodge-limits-first) and [Challenge a friend](AI_SHOWCASE.md#1-challenge-a-friend-passing-is-not-finished), with the commits, what was sent back and what went wrong |
-| A complete game | Choose, play for 60 seconds, get your score and your report, and the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
+| A complete game | Choose, play for 60 seconds, get your score and your report, and [at a booth](https://unreadable-game.vercel.app/?booth) the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
 | A real audience | The person playing, the queue watching the giant think on the [crowd screen](https://unreadable-game.vercel.app/crowd.html), and the friend who gets the link later |
 | A new idea | The opponent is a model of you. It starts empty, learns while you run, and [cannot cheat](#is-the-scout-fair) |
 | Not tested yet | Visitors at a real event. The game results on this page come from bots and are marked as simulated |

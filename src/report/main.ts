@@ -27,7 +27,8 @@ function draw(): void {
   link.innerHTML = `<a class="challenge-button slab" href="/#${target.card}">Beat ${target.name}'s ${fmt(target.points)}</a>
     <button id="share" class="share-button slab" type="button">Send to a friend</button>
     <p id="share-status" aria-live="polite" hidden></p>
-    <textarea id="share-url" readonly aria-label="Report link" hidden></textarea>`;
+    <textarea id="share-url" readonly aria-label="Report link" hidden></textarea>
+    <a class="home-link slab" href="/">Back to the game</a>`;
   document.getElementById('share')!.addEventListener('click', async () => {
     const status = document.getElementById('share-status')!;
     const field = document.getElementById('share-url') as HTMLTextAreaElement;

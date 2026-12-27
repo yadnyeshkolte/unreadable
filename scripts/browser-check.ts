@@ -234,6 +234,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await settle(page);
     assert.deepEqual([await page.locator('#who').isVisible(), await page.locator('#my-report').isVisible()], [false, false], 'the next visitor sees the last one');
     assert.equal(await page.evaluate(() => Object.keys(sessionStorage).length), 0, 'a booth keeps something of the last visitor');
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.includes('board') && !k.includes('sound'))), [], 'a booth keeps something of the last visitor');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.textContent('#points'), '0');
     assert.equal(await page.textContent('#multiplier'), '');
@@ -281,6 +282,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           value: { writeText: async (text: string) => { if (app.blockCopy) throw new DOMException('blocked', 'NotAllowedError'); app.copied = text; } },
         });
       });
+      // On the big screen the player has been here before, so the report also has a button to all runs. It must still fit.
+      if (width !== 390) await ctx.addInitScript((card) => {
+        if (!localStorage.getItem('unreadable.player.runs.AAA')) localStorage.setItem('unreadable.player.runs.AAA', JSON.stringify([card, card, card]));
+      }, encodeCard({ level: 'castle', name: 'AAA', day: '2026-12-25', rounds: challengeRounds }));
       const damaged = await open(ctx, `${url}/report.html#damaged`);
       assert.match((await damaged.textContent('#card'))!, /no complete report/);
       assert.equal((await damaged.textContent('.play-link a'))?.trim(), 'Play Unreadable');
@@ -383,6 +388,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         assert.equal(await phone.locator('#reset-in').textContent(), '');
       }
       if (width === 1600) {
+        assert.equal(await phone.locator('#report .all-runs').count(), 1, 'the report of a player with more runs has no way to all of them');
         for (const viewport of [{ width: 1600, height: 900 }, { width: 1366, height: 768 }]) {
           await phone.setViewportSize(viewport);
           const fit = await phone.evaluate(() => {
@@ -637,6 +643,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.match((await report.textContent('.who'))!, /KAI, all 2 runs/);
     await report.click('[data-run="1"]');
     assert.equal(await report.textContent('.challenge-button'), `Beat KAI's ${points.toLocaleString('en')}`);
+    await report.click('.home-link');
+    await until(report, 'screen === "title"');
     return 'left by key and by button; one name and one report for every game, still there after 38 seconds and after closing the page';
   },
 
@@ -792,6 +800,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         await until(page, 'screen === "end"');
       }
       walls.push(await game<number>(page, 'rounds'));
+      assert.match((await page.textContent('#end-best'))!, /^(Your first score here|Nothing to beat yet\. Go again)$/, 'a new visitor is compared with somebody else');
       await settle(page);
       await page.keyboard.press('ArrowLeft');
       await until(page, 'screen === "sign"');

@@ -6,7 +6,7 @@ import { randomSeed } from '../engine/rng.ts';
 import { multiplier, type Hint, type Reveal, type Run } from '../engine/run.ts';
 import { LEVEL_IDS, type Gate, type Level, type Outcome } from '../engine/types.ts';
 import { reasonText, watchingText } from '../engine/words.ts';
-import { dayOf, openBoard, shelfOf, type Board, type Entry } from '../shared/board.ts';
+import { dayOf, openBoard, type Board, type Entry } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender, type CrowdMessage } from '../shared/channel.ts';
 import { challengeProgress, challengeResult, challengeTitle, readChallenge, type ChallengeTarget } from '../shared/challenge.ts';
@@ -492,8 +492,8 @@ function toEnd(run: Run): void {
   wipe();
   runs++;
   const s = summarise(run.rounds);
-  const key = `unreadable.best2.${shelfOf(space, level)}`, best = Number(localGet(key)) || 0, gap = run.points - best;
-  if (gap > 0) localSet(key, String(run.points));
+  const best = player.best(level), gap = run.points - best;
+  player.reach(level, run.points);
   // Somebody who has signed once does not have to do it again.
   saved = player.name && run.points ? save(run, player.name) : null;
   const place = saved?.place ?? boards[level].placeFor(run.points, dayOf(Date.now()));

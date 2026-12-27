@@ -45,9 +45,24 @@ describe('the player', () => {
 
   it('leaves nothing behind at a booth', () => {
     const at = shelf(), p = new Player(at, '', true);
-    p.sign('KAI'); p.keep(card(3)); p.crown('castle', { key: 'k', points: 1, asked: true });
+    p.sign('KAI'); p.keep(card(3)); p.crown('castle', { key: 'k', points: 1, asked: true }); p.reach('castle', 9);
     p.leave();
     expect(at.map.size).toBe(0);
+  });
+
+  it('compares a score with the same player only, and keeps what was reached before signing', () => {
+    const p = new Player(shelf(), '', false);
+    p.reach('castle', 500); p.reach('castle', 300);
+    expect([p.best('castle'), p.best('storm')]).toEqual([500, 0]);
+    p.sign('KAI');
+    expect(p.best('castle')).toBe(500);
+    p.leave();
+    expect(p.best('castle')).toBe(0);
+    p.reach('castle', 100);
+    p.sign('MIA');
+    expect(p.best('castle')).toBe(100);
+    p.sign('KAI');
+    expect(p.best('castle')).toBe(500);
   });
 
   it('works without storage, ignores damage and keeps a sensible number of runs', () => {

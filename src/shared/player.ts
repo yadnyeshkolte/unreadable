@@ -20,6 +20,8 @@ export class Player {
   private readonly shared: boolean;
   /** Used when the browser refuses to store anything, so nothing is lost until the page closes. */
   private readonly spare = new Map<string, string>();
+  /** Best scores of somebody who has not signed yet. */
+  private guest: Partial<Record<Level, number>> = {};
 
   constructor(shelf: Shelf, space: string, shared: boolean) {
     this.shelf = shelf;
@@ -33,11 +35,31 @@ export class Player {
   }
 
   /** Letters that were used here before get their runs back. */
-  sign(name: string): void { this.write('name', name); }
+  sign(name: string): void {
+    const before = this.guest;
+    this.write('name', name);
+    this.guest = {};
+    for (const l of LEVEL_IDS) this.reach(l, before[l] ?? 0);
+  }
 
   leave(): void {
-    if (this.shared && this.name) for (const what of ['runs', 'crowns']) this.write(`${what}.${this.name}`, null);
+    if (this.shared && this.name) for (const what of ['runs', 'crowns', 'best']) this.write(`${what}.${this.name}`, null);
     this.write('name', null);
+    this.guest = {};
+  }
+
+  /** This player's own best score in a game, or 0. */
+  best(level: Level): number {
+    const all = this.name ? this.parse(`best.${this.name}`) as Record<string, unknown> | null : this.guest, n = all?.[level];
+    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  }
+
+  /** Remembers a score when it is better than the last best. */
+  reach(level: Level, points: number): void {
+    if (points <= this.best(level)) return;
+    const all = { ...Object.fromEntries(LEVEL_IDS.map((l) => [l, this.best(l)])), [level]: points };
+    if (this.name) this.write(`best.${this.name}`, JSON.stringify(all));
+    else this.guest = all;
   }
 
   /** The runs of this player, packed by `encodeCard`, newest first. */
