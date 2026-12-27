@@ -74,7 +74,7 @@ export function playBot(bot: Bot, seed: number, rng: Rng, walls = 50, level: Lev
   return run;
 }
 
-type TimedHands = typeof SIMULATION.slow | typeof SIMULATION.usual | typeof SIMULATION.quick | typeof SIMULATION.masher;
+export type TimedHands = typeof SIMULATION.slow | typeof SIMULATION.usual | typeof SIMULATION.quick | typeof SIMULATION.masher;
 
 function normal(mean: number, spread: number, rng: Rng): number {
   if (!spread) return Math.max(0, mean);

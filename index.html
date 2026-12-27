@@ -32,10 +32,13 @@
         </button>
         <p class="choose-help for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow right"></i></kbd> Choose a game</p>
         </div>
-        <div class="today slab">
-          <h2>Today's best in <span id="today-name">The Castle</span></h2>
-          <ol class="board num" id="title-board"></ol>
-        </div>
+        <aside>
+          <div id="champion" class="slab" hidden><h2>All-time record</h2><p><b class="num" id="champion-points"></b> <span id="champion-name"></span> <a id="champion-link" target="_blank" rel="noopener noreferrer nofollow ugc"></a></p><button id="champion-edit" type="button" hidden></button></div>
+          <div class="today slab">
+            <h2>Today's best in <span id="today-name">The Castle</span><span id="today-where"></span></h2>
+            <ol class="board num" id="title-board"></ol>
+          </div>
+        </aside>
         <nav>
           <button id="who" type="button" hidden></button>
           <button id="open-crowd" type="button">Open crowd screen</button>
@@ -86,6 +89,7 @@
         <h2 id="sign-place"></h2>
         <div id="letters" role="group" aria-label="Your three letters"></div>
         <p class="sign-help"><span class="for-keys">Up and down change the letter. Right moves on.</span><span class="for-touch">Tap the arrows to change a letter.</span></p>
+        <p id="sign-world" hidden>Your letters and score also go on the world board.</p>
         <div class="sign-actions"><button id="sign-done" type="button">Sign the board</button><button id="sign-skip" type="button">Don't save it</button></div>
       </section>
 
@@ -103,12 +107,26 @@
       <button id="leave" type="button" aria-label="Leave" title="Leave (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
     </main>
 
+    <dialog id="claim" aria-labelledby="claim-title">
+      <form id="claim-form" autocomplete="off">
+        <h2 id="claim-title"></h2>
+        <p>Add your account, so people can see who to beat. It stays on the home page until somebody beats your score.</p>
+        <div class="networks" role="radiogroup" aria-label="Which account">
+          <label><input type="radio" name="network" value="instagram" checked /> Instagram</label>
+          <label><input type="radio" name="network" value="x" /> X</label>
+        </div>
+        <label class="handle"><span>@</span><input id="handle" type="text" maxlength="31" placeholder="your username" aria-label="Your username" autocapitalize="none" autocorrect="off" spellcheck="false" /></label>
+        <p id="claim-status" role="status">Everybody can see this. Use only your own account.</p>
+        <div class="claim-actions"><button type="submit">Put it on the page</button><button type="button" id="claim-no">No thanks</button></div>
+      </form>
+    </dialog>
     <dialog id="staff">
       <h2>Booth settings</h2>
       <p id="staff-status"></p>
       <button type="button" data-do="fullscreen">Full screen</button>
       <button type="button" data-do="crowd">Open crowd screen</button>
       <button type="button" data-do="copy">Copy today's runs as JSON</button>
+      <button type="button" data-do="world"></button>
       <button type="button" data-do="clear">Clear today's boards</button>
       <button type="button" data-do="close">Close</button>
     </dialog>

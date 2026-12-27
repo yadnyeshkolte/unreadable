@@ -6,6 +6,7 @@ import { GAME } from '../src/engine/config.ts';
 import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
 import type { Gate } from '../src/engine/types.ts';
 import { launch } from './browser.ts';
+import { memoryStore } from '../src/online/server.ts';
 import { serveGame } from './server.ts';
 
 const KEYS = ['ArrowLeft', 'ArrowUp', 'ArrowRight'];
@@ -592,6 +593,61 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'left by key and by button; one name for two games; gone for the next player';
   },
 
+  async 'the world board plays the run again and shows the champion an account box'(b) {
+    // The same server code as the live site, with the board kept in memory.
+    const store = memoryStore(), online = await serveGame(0, store);
+    try {
+      const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 } }), online.url);
+      await settle(page);
+      await page.waitForFunction(() => !document.getElementById('champion')!.hidden);
+      assert.match((await page.textContent('#champion'))!, /Not set yet/);
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+      await until(page, 'screen === "end"');
+      const points = await game<number>(page, 'points');
+      assert.equal(store.world, null, 'a run was sent before anybody signed it');
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'screen === "sign"');
+      assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
+      await settle(page);
+      await page.keyboard.type('KAI');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => (document.getElementById('claim') as HTMLDialogElement).open && !document.getElementById('claim')!.inert, null, { timeout: 10_000 });
+      assert.equal(store.world!.champions.castle!.points, points, 'the server worked out another score than the game');
+
+      // These letters are also the keys of the game.
+      await page.keyboard.type('not a name');
+      await page.keyboard.press('Enter');
+      assert.match((await page.textContent('#claim-status'))!, /username has up to 30/);
+      await page.fill('#handle', '');
+      await page.keyboard.type('@wasd.123');
+      assert.equal(await page.inputValue('#handle'), '@wasd.123', 'the game took letters from the box');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
+      assert.equal(await game(page, 'screen'), 'report');
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'screen === "title"');
+      assert.equal(await page.locator('#champion-edit').isVisible(), false, 'the next player can change the account of the last one');
+
+      // Everybody else sees it too, and the link goes to that network and nowhere else.
+      for (const [width, height] of [[390, 844], [1920, 1080]] as const) {
+        const other = await open(await b.newContext({ viewport: { width, height } }), online.url);
+        await settle(other);
+        await other.waitForSelector('#champion-link:not([hidden])');
+        assert.equal(await other.textContent('#champion-link'), '@wasd.123 on Instagram');
+        assert.equal(await other.getAttribute('#champion-link', 'href'), 'https://www.instagram.com/wasd.123');
+        assert.equal(await other.textContent('#champion-points'), points.toLocaleString('en'));
+        await other.close();
+      }
+      return `the server got the same ${points.toLocaleString('en')} points from a real run; @wasd.123 shown on a phone and a big screen`;
+    } finally {
+      online.stop();
+    }
+  },
+
   async 'changing your mind while a game loads'(b, url) {
     const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), url);
     // A slow network, so the second choice always comes before the first has arrived.
@@ -954,7 +1010,7 @@ async function check(name: string): Promise<void> {
 // The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|leaving|early, shut|score, clock|the end of)/.test(n));
+const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 await Promise.all([
   ...long.map(check),
   (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),

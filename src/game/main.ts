@@ -22,6 +22,8 @@ import { Input, type Press } from './input.ts';
 import { Play, type PlayEvents } from './play.ts';
 import { Sound } from './sound.ts';
 import { Stage } from './stage.ts';
+import { WorldBoard } from '../online/client.ts';
+import { cleanHandle, NETWORKS, type Network } from '../online/world.ts';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
@@ -67,6 +69,7 @@ const touch = window.matchMedia('(hover: none) and (pointer: coarse)');
 let screen: Screen = 'title';
 let since = 0;
 let play: Play | null = null;
+const claim = $<HTMLDialogElement>('claim');
 let finished: Run | null = null;
 /** The run on show, once it is on the board. */
 interface Saved { run: Run; name: string; code: string; place: number }
@@ -74,6 +77,11 @@ let saved: Saved | null = null;
 /** Three letters, once somebody has signed. They last until the next player, or until this tab closes. */
 const NAME_KEY = `unreadable.name.${space}`;
 let player = sessionGet();
+/** The number this run was built from. With it the world board can play the run again. */
+let seed = 0;
+/** This player holds the best score ever in a game, and may put an account beside it. */
+let crown: { level: Level; key: string } | null = null;
+const world = new WorldBoard(!soak && localGet('unreadable.world') !== 'off', () => drawGames());
 /** The game somebody asked for while their score still needs a name. */
 let bound: Level | null = null;
 /** A title that nobody touches for this long belongs to the next player. */
@@ -125,6 +133,8 @@ function show(next: Screen): void {
   since = 0;
   document.body.dataset.screen = next;
   frameTitle();
+  // A record that was sent while the next run had already started.
+  offerClaim();
 }
 
 // Pop-ups run on their own clocks, so they never hold up the next wall.
@@ -305,20 +315,33 @@ const hunterOf = (l: Level) => HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!
 for (const l of LEVEL_IDS) document.querySelector<HTMLImageElement>(`#games [data-level='${l}'] .hunter`)!.src = hunterOf(l);
 
 function drawGames(): void {
-  const today = dayOf(Date.now());
+  const today = dayOf(Date.now()), all = world.now;
   document.body.dataset.level = level;
   for (const card of cards) {
-    const id = card.dataset.level as Level, theme = THEMES[id], top = boards[id].day(today)[0];
+    const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0], top = there && (!here || there.points >= here.points) ? there : here;
     card.setAttribute('aria-pressed', String(id === level));
     card.querySelector('.game-name')!.textContent = theme.name;
     card.querySelector('.game-hard')!.textContent = theme.difficulty;
     card.querySelector('.game-stakes')!.textContent = theme.stakes;
-    card.querySelector('.game-best')!.textContent = top ? `${top.name} ${fmt(top.points)}` : 'No score yet';
+    card.querySelector('.game-best')!.textContent = top ? `${cleanName(top.name)} ${fmt(top.points)}` : 'No score yet';
   }
   $('says').textContent = challenge ? challengeTitle(challenge) : THEMES[level].dare;
   $('start-name').textContent = THEMES[level].name;
   $('today-name').textContent = THEMES[level].name;
-  $('title-board').innerHTML = boardHtml(boards[level].day(today), 5, newId);
+  $('today-where').textContent = all ? ', worldwide' : '';
+  $('title-board').innerHTML = all ? boardHtml(all.today[level].map(({ name, points }) => ({ name: cleanName(name), points })), 5) : boardHtml(boards[level].day(today), 5, newId);
+  const best = all?.champions[level], link = $<HTMLAnchorElement>('champion-link');
+  $('champion').hidden = !all;
+  $('champion-points').textContent = best ? fmt(best.points) : 'Not set yet.';
+  $('champion-name').textContent = best ? `by ${cleanName(best.name)}` : 'Play to be the first.';
+  // Checked here as well, so a link can only ever go to that network.
+  const handle = best && cleanHandle(best.network, best.handle);
+  link.hidden = !handle;
+  link.textContent = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
+  if (handle) link.href = NETWORKS[best!.network!].at + handle;
+  else link.removeAttribute('href');
+  $('champion-edit').hidden = crown?.level !== level;
+  $('champion-edit').textContent = handle ? 'Change' : 'Add your account';
 }
 
 function pickGame(next: Level): void {
@@ -362,6 +385,7 @@ async function dressStage(): Promise<void> {
 function goHome(): void {
   wipe();
   sound.stop();
+  world.load();
   finished = saved = bound = null;
   overFor = -1;
   runChallenge = null;
@@ -376,6 +400,7 @@ function goHome(): void {
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
   remember(null);
+  crown = null;
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
 }
@@ -394,7 +419,7 @@ async function playOther(next: Level): Promise<void> {
   if (finished?.points && !saved && !player) { toSign(finished, next); return; }
   choose(next);
   await dressStage();
-  if (screen === 'title' && level === next && !staff.open && !('loading' in document.body.dataset)) startRun();
+  if (screen === 'title' && level === next && !staff.open && !claim.open && !('loading' in document.body.dataset)) startRun();
 }
 
 /** One step back, from wherever this is. */
@@ -420,7 +445,8 @@ function startRun(): void {
   document.body.dataset.level = level;
   $('penalty').textContent = `−${LEVELS[level].penaltySeconds}`;
   $('one-life').hidden = !LEVELS[level].oneCatch;
-  play = new Play(randomSeed(), stage, live, level);
+  seed = randomSeed();
+  play = new Play(seed, stage, live, level);
   showPoints(play.run);
   $('count').textContent = String(GAME.seconds);
   $('watch-intro').textContent = 'Pick a gate.';
@@ -507,6 +533,7 @@ function toSign(run: Run, then: Level | null = null): void {
   $('sign-points').classList.toggle('long', run.points >= 100_000);
   $('sign-place').textContent = `${ordinal(boards[level].placeFor(run.points, dayOf(Date.now())))} today in ${THEMES[level].name}. Leave your letters.`;
   $('sign-done').textContent = then ? `Sign and play ${THEMES[then].name}` : 'Sign the board';
+  $('sign-world').hidden = !world.now;
   drawLetters();
   show('sign');
 }
@@ -525,25 +552,33 @@ function turn(i: number, by: number): void {
   drawLetters();
 }
 
-function sign(): void {
+function sign(byHand = true): void {
   const run = finished;
   if (!run || screen !== 'sign') return;
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
   remember(name);
-  saved = save(run, name);
+  saved = save(run, name, byHand);
   sound.signed();
   tell({ type: 'board' });
   if (bound) void playOther(bound);
   else toReport(saved);
 }
 
-/** Puts a run on today's board of its game. */
-function save(run: Run, name: string): Saved {
+/** Puts a run on today's board of its game, and sends it to the world board, unless nobody was there to sign it. */
+function save(run: Run, name: string, byHand = true): Saved {
   const at = Date.now(), s = summarise(run.rounds);
   const code = encodeCard({ level, name, day: dayOf(at), rounds: run.rounds });
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
   const place = boards[level].add(entry);
   newId = entry.id;
+  const of = level;
+  if (byHand) void world.send(run, seed, name).then((key) => {
+    if (!key || player !== name) return;
+    crown = { level: of, key };
+    asked = false;
+    drawGames();
+    offerClaim();
+  });
   return { run, name, code, place };
 }
 
@@ -578,6 +613,7 @@ function onward(): void {
 }
 
 function press(p: Press, at: number, tapped: boolean): void {
+  if (claim.open) { waitForTyping(); if (p === 'back') claim.close(); return; }
   if (staff.open || stage.blind) return;
   sound.wake();
   if (p === 'back') { if (screen === 'play' || graceOver()) goBack(); return; }
@@ -619,7 +655,7 @@ input.taps($('taps'));
 
 // On the sign screen a real keyboard can simply type the letters.
 window.addEventListener('keydown', (e) => {
-  if (staff.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (staff.open || claim.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (screen === 'sign' && since >= GRACE) {
     if (/^Key[A-Z]$/.test(e.code) && e.key.length === 1 && !e.repeat) {
       e.preventDefault();
@@ -639,7 +675,7 @@ $('letters').addEventListener('click', (e) => {
   const to = (e.target as Element).closest<HTMLElement>('[data-turn]')?.dataset.turn;
   if (to) { const [i, by] = to.split(',').map(Number); turn(i!, by!); }
 });
-$('sign-done').addEventListener('click', sign);
+$('sign-done').addEventListener('click', () => sign());
 $('end-again').addEventListener('click', () => graceOver() && startRun());
 $('end-sign').addEventListener('click', () => graceOver() && onward());
 $('others').addEventListener('click', (e) => {
@@ -673,6 +709,52 @@ $('sound').addEventListener('click', () => {
 soundLabel();
 
 // Staff panel
+// ---- the champion's account
+let asked = false, typing: ReturnType<typeof setTimeout> | undefined;
+/** The game waits behind the form, so a form that nobody fills in closes itself. */
+function waitForTyping(): void {
+  clearTimeout(typing);
+  typing = setTimeout(() => claim.close(), 60_000);
+}
+/** Asks once for each record, and never in the middle of a run. */
+function offerClaim(again = false): void {
+  if (!crown || (asked && !again) || claim.open || staff.open || screen === 'play' || screen === 'sign') return;
+  asked = true;
+  const best = world.now?.champions[crown.level], had = best && cleanHandle(best.network, best.handle);
+  $('claim-title').textContent = `You hold the all-time record in ${THEMES[crown.level].name}!`;
+  $<HTMLInputElement>('handle').value = had ?? '';
+  if (had) document.querySelector<HTMLInputElement>(`#claim [value='${best!.network}']`)!.checked = true;
+  $('claim-status').textContent = 'Everybody can see this. Use only your own account.';
+  $('claim-no').textContent = had ? 'Take it off' : 'No thanks';
+  claim.showModal();
+  // A key or a tap meant for the game must not answer the question.
+  claim.inert = true;
+  setTimeout(() => { claim.inert = false; if (!touch.matches) $('handle').focus(); }, 600);
+  waitForTyping();
+}
+$('champion-edit').addEventListener('click', () => offerClaim(true));
+claim.addEventListener('input', waitForTyping);
+claim.addEventListener('close', () => clearTimeout(typing));
+$('claim-no').addEventListener('click', async () => {
+  const best = crown && world.now?.champions[crown.level];
+  if (crown && best?.handle && !(await world.claim(crown.level, crown.key, 'x', null))) { $('claim-status').textContent = 'That did not work. Please try again.'; return; }
+  claim.close();
+});
+$('claim-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const network = new FormData($<HTMLFormElement>('claim-form')).get('network') as Network, handle = cleanHandle(network, $<HTMLInputElement>('handle').value), send = claim.querySelector<HTMLButtonElement>('[type=submit]')!;
+  if (!crown || send.disabled) return;
+  if (!handle) {
+    $('claim-status').textContent = network === 'x' ? 'An X username has up to 15 letters, numbers or _.' : 'An Instagram username has up to 30 letters, numbers, dots or _.';
+    return;
+  }
+  send.disabled = true;
+  const done = await world.claim(crown.level, crown.key, network, handle);
+  send.disabled = false;
+  if (done) claim.close();
+  else $('claim-status').textContent = 'That did not work. Somebody may have beaten your score.';
+});
+
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
 let clearArmed = false;
@@ -680,6 +762,7 @@ const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now()
 function openStaff(): void {
   clearArmed = false;
   staff.querySelector('[data-do="clear"]')!.textContent = "Clear today's boards";
+  staff.querySelector('[data-do="world"]')!.textContent = `World board is ${world.on ? 'on' : 'off'}`;
   const n = todaysRuns().length;
   status.textContent = `${n} ${n === 1 ? 'run' : 'runs'} on today's three boards.${LEVEL_IDS.every((l) => boards[l].storageWorks) ? '' : ' This browser is not saving scores. They will be lost when the page closes.'}`;
   staff.showModal();
@@ -689,6 +772,11 @@ staff.addEventListener('click', async (e) => {
   const button = (e.target as Element).closest<HTMLElement>('[data-do]');
   const today = dayOf(Date.now());
   switch (button?.dataset.do) {
+    case 'world':
+      world.on = !world.on;
+      localSet('unreadable.world', world.on ? 'on' : 'off');
+      button!.textContent = `World board is ${world.on ? 'on' : 'off'}`;
+      break;
     case 'fullscreen':
       await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { status.textContent = 'This browser does not allow full screen.'; });
       break;
@@ -765,7 +853,7 @@ function step(dt: number): void {
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
   if (screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
   if (screen === 'title' && player && !soak && since > AWAY_SECONDS) nextPlayer();
-  if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign();
+  if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
     if (runChallenge) $('reset-in').textContent = '';
     else {
@@ -785,7 +873,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
   before = now;
   input.poll();
-  if (!staff.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
+  if (!staff.open && !claim.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);
   canvas.classList.toggle('impact', stage.impact > 0 && !stage.calm);

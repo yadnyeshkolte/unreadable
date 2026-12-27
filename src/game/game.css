@@ -77,7 +77,15 @@ kbd:nth-child(3) { background: #ff7d3c; }
 .choose-help kbd { width: 1.6em; height: 1.6em; background: var(--paper); }
 .choose-help kbd:last-of-type { margin-right: 0.35em; }
 .lanes kbd { width: 1.3em; height: 1.3em; }
-.today { grid-column: 2; grid-row: 3 / 5; align-self: end; padding: 0.9em 1em; font-size: clamp(14px, 2vmin, 24px); }
+.today { padding: 0.9em 1em; }
+#title aside { grid-column: 2; grid-row: 3 / 5; align-self: end; display: grid; gap: 1.6vmin; font-size: clamp(14px, 2vmin, 24px); }
+/* Whoever holds the record, with the account they chose to show. */
+#champion { --slip: var(--coin); background-color: var(--coin); padding: 0.75em 1em; }
+#champion h2 { font-size: 1.02em; font-weight: 900; }
+#champion b { font-size: 1.5em; font-weight: 900; }
+#champion a { font-weight: 900; text-decoration: underline; text-underline-offset: 0.2em; overflow-wrap: anywhere; }
+#champion a:hover { background: var(--paper); }
+#champion button { font-weight: 800; text-decoration: underline; text-underline-offset: 0.2em; padding: 0.4em 0; }
 .today h2 { font-size: 1.02em; font-weight: 900; margin-bottom: 0.35em; }
 #title nav { grid-column: 1 / -1; grid-row: 5; display: flex; gap: 8px 22px; flex-wrap: wrap; font-size: clamp(13px, 1.7vmin, 18px); font-weight: 700; margin-top: 2.2vmin; }
 #title nav button { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
@@ -242,6 +250,26 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 
 #stats { position: fixed; inset: auto 0 0 0; z-index: 9; padding: 4px 8px; background: rgb(18 15 38 / 0.85); color: var(--paper); font-size: 12px; pointer-events: none; }
 
+/* The champion's account */
+#claim { border: 0; padding: 0; background: none; color: var(--ink); width: min(560px, 94vw); }
+#claim::backdrop { background: color-mix(in srgb, var(--ink) 72%, transparent); }
+#claim form { display: grid; gap: 14px; padding: clamp(18px, 3.4vmin, 32px); background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); font-size: 17px; line-height: 1.4; }
+#claim h2 { font-size: clamp(22px, 5.4vw, 34px); font-weight: 900; line-height: 1.08; }
+.networks { display: flex; gap: 8px 26px; flex-wrap: wrap; font-weight: 800; }
+.networks label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.networks input { width: 22px; height: 22px; accent-color: var(--ink); }
+.handle { display: flex; align-items: center; border: var(--line) solid var(--ink); font-weight: 900; font-size: 22px; background: white; }
+.handle span { padding: 0 0.1em 0 0.5em; }
+.handle input { flex: 1; min-width: 0; font: inherit; border: 0; background: none; color: inherit; padding: 0.5em 0.4em 0.5em 0.1em; user-select: text; -webkit-user-select: text; }
+.handle input::placeholder { font-weight: 600; color: rgb(18 15 38 / 0.55); }
+.handle:focus-within { outline: 3px solid var(--wall); outline-offset: 2px; }
+#claim-status { font-size: 15px; font-weight: 700; min-height: 1.4em; }
+.claim-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.claim-actions [type=submit] { background: var(--coin); border: var(--line) solid var(--ink); font-weight: 900; font-size: 19px; padding: 0.6em 1.1em; }
+.claim-actions [type=submit]:disabled { opacity: 0.6; }
+#claim-no { font-weight: 800; padding: 0.7em 0.4em; text-decoration: underline; text-underline-offset: 0.2em; }
+#sign-world { font-size: clamp(13px, 2vmin, 22px); font-weight: 600; color: var(--paper); }
+
 /* Staff */
 #staff { border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); padding: 28px; width: min(420px, 92vw); color: var(--ink); }
 #staff::backdrop { background: color-mix(in srgb, var(--ink) 60%, transparent); }
@@ -251,7 +279,10 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 #staff-status { line-height: 1.4; margin-bottom: 6px; }
 
 @media (max-aspect-ratio: 1/1) {
-  #title { grid-template: auto auto 1fr auto auto auto / minmax(0, 1fr); gap: 12px; }
+  #title { grid-template: auto auto 1fr auto auto auto auto / minmax(0, 1fr); gap: 12px; }
+  #title aside { grid-column: 1; grid-row: 6; font-size: clamp(12px, 3.3vw, 24px); }
+  #champion { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 0.6em; padding: 0.55em 0.9em; }
+  #champion b { font-size: 1.15em; }
   .logo { font-size: min(19vw, 12vh); }
   .says { justify-self: end; max-width: 66vw; padding: 0.5em 0.9em; font-size: clamp(14px, 3.9vw, 30px); }
   .bubble { --tail: 100%; }
@@ -277,7 +308,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   #others { width: 100%; margin: 0; flex-wrap: nowrap; }
   .end-actions #others button { font-size: clamp(13px, 3.7vw, 30px); padding-left: 3.3em; line-height: 1.1; }
   #others img { width: 3.1em; }
-  #title nav { grid-row: 6; justify-content: center; margin-top: 0; }
+  #title nav { grid-row: 7; justify-content: center; margin-top: 0; }
   #hud { grid-template: auto auto 1fr / minmax(0, 1fr); gap: 8px; }
   .report-actions { width: 100%; gap: 10px 12px; }
   .report-actions button, .report-actions .report-link { font-size: clamp(14px, 3.8vw, 16px); padding: 0.45em 0.65em; white-space: nowrap; }
@@ -308,6 +339,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   #end-habit { font-size: 13px; }
   .logo { font-size: min(9vw, 15vh); }
   #title .today, #games .game-stakes, .choose-help { display: none; }
+  #title aside { font-size: 11.5px; }
   #games { font-size: 10.5px; width: 62vw; }
   #games button { padding: 0.8em 0.9em 0.6em; gap: 0.1em 0.6em; }
   .go { margin-top: 10px; }
