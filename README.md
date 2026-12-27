@@ -28,7 +28,7 @@ The scores in the pictures come from simulated players.
 
 Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** Other teams used those same spots in about half of their rounds, so this is not only the map. The report at the end of a run quotes this number. ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))
 
-A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "After getting caught, you tried the same gate again 18 of 27 times." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
+A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "You went for the coin 20 of 31 times. Luck alone would give about 10." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
 
 Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game category.
 
