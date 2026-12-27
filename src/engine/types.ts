@@ -1,5 +1,9 @@
 /** 0 is left, 1 is middle, 2 is right. */
 export type Gate = 0 | 1 | 2;
+/** The three games: same scout, same scoring, less time and dearer mistakes as they get harder. */
+export type Level = 'castle' | 'heist' | 'storm';
+export const LEVEL_IDS: readonly Level[] = ['castle', 'heist', 'storm'];
+
 export const GATES: readonly Gate[] = [0, 1, 2];
 export const GATE_NAMES = ['left', 'middle', 'right'] as const;
 

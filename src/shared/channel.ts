@@ -1,4 +1,4 @@
-import type { Gate, Outcome } from '../engine/types.ts';
+import type { Gate, Level, Outcome } from '../engine/types.ts';
 import type { Look } from './looks.ts';
 
 /**
@@ -13,15 +13,18 @@ export type CrowdMessage =
   | { type: 'finish'; points: number; verdict: string; read: number; caught: number; choices: number; habit: string | null }
   | { type: 'board' };
 
+/** Every message says which of the three games it is about. */
+export type Told = CrowdMessage & { level: Level };
+
 const NAME = 'unreadable';
 
-export function crowdSender(space = ''): (m: CrowdMessage) => void {
+export function crowdSender(space = ''): (m: Told) => void {
   if (!('BroadcastChannel' in globalThis)) return () => {};
   const channel = new BroadcastChannel(NAME + space);
   return (m) => channel.postMessage(m);
 }
 
-export function onCrowdMessage(listen: (m: CrowdMessage) => void, space = ''): void {
+export function onCrowdMessage(listen: (m: Told) => void, space = ''): void {
   if (!('BroadcastChannel' in globalThis)) return;
-  new BroadcastChannel(NAME + space).onmessage = (e: MessageEvent<CrowdMessage>) => listen(e.data);
+  new BroadcastChannel(NAME + space).onmessage = (e: MessageEvent<Told>) => listen(e.data);
 }

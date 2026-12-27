@@ -3,6 +3,7 @@ import { decodeCard } from '../shared/codec.ts';
 import { readChallenge } from '../shared/challenge.ts';
 import { goOffline } from '../shared/offline.ts';
 import { fmt, reportHtml } from '../shared/reportView.ts';
+import { THEMES } from '../shared/themes.ts';
 
 /** The run travels in the part of the link after #, which browsers never send to a server. */
 function draw(): void {
@@ -10,6 +11,7 @@ function draw(): void {
   const link = document.getElementById('play-link')!;
   document.getElementById('card')!.innerHTML = card
     ? reportHtml({
+        level: card.level,
         name: card.name,
         points: card.rounds.reduce((sum, r) => sum + r.points, 0),
         rounds: card.rounds,
@@ -38,7 +40,7 @@ function draw(): void {
     const url = reportUrl.href;
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: `Unreadable report for ${card.name}`, text: `Can you beat ${card.name}'s ${fmt(target.points)} points?`, url });
+        await navigator.share({ title: `Unreadable report for ${card.name}`, text: `Can you beat ${card.name}'s ${fmt(target.points)} points in ${THEMES[card.level].name}?`, url });
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
         showLink(url, 'Sharing did not open. Select this link:');

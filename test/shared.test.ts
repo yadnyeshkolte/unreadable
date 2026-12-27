@@ -28,7 +28,7 @@ describe('card', () => {
     for (let i = 0; i < 200; i++) {
       const run = playBot(Object.values(BOTS)[i % 7]!, i, makeRng(i));
       const card = {
-        name: 'KAI', day: '2027-01-05',
+        level: 'castle' as const, name: 'KAI', day: '2027-01-05',
         rounds: run.rounds.map(({ dodgeMs: _dodgeMs, ...round }) => round),
       };
       const text = encodeCard(card);
@@ -47,7 +47,7 @@ describe('card', () => {
       return { choice: i % 3 === 0 ? guess : ((guess + 1) % 3) as 0 | 1 | 2, guess, coin: ((i + 1) % 3) as 0 | 1 | 2, big: i % 2 === 0, doubled, prize: 0 };
     });
     const rounds = replay(raw);
-    const card = { name: 'KAI', day: '2027-01-05', rounds };
+    const card = { level: 'castle' as const, name: 'KAI', day: '2027-01-05', rounds };
     const text = encodeCard(card);
     const decoded = decodeCard(text)!;
     expect(text).toHaveLength(232);
@@ -67,12 +67,12 @@ describe('card', () => {
       expect(decodeCard(bad)).toBeNull();
 
     const impossibleDodge = encodeCard({
-      name: 'KAI', day: '2027-01-05',
+      level: 'castle' as const, name: 'KAI', day: '2027-01-05',
       rounds: replay([{ choice: 0, guess: 1, coin: 0, big: false, prize: 200 }]),
     });
     expect(decodeCard(impossibleDodge)).toBeNull();
     const turnedOff = encodeCard({
-      name: 'KAI', day: '2027-01-05',
+      level: 'castle' as const, name: 'KAI', day: '2027-01-05',
       rounds: replay([
         { choice: 0, guess: 1, coin: 0, big: false, doubled: true },
         { choice: 1, guess: 2, coin: 0, big: false, doubled: false },

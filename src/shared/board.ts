@@ -1,4 +1,6 @@
-/** Today's leaderboard. It lives in this browser's storage, so it needs no server and no Wi-Fi. */
+import type { Level } from '../engine/types.ts';
+
+/** Today's leaderboard, one for each game. It lives in this browser's storage, so it needs no server and no Wi-Fi. */
 export interface Entry {
   id: string;
   name: string;
@@ -101,7 +103,11 @@ export class Board {
   }
 }
 
-export function openBoard(space = ''): Board {
+/** Where a game keeps its scores. The castle has no name of its own, so scores from before the other two are still there. */
+export const shelfOf = (space: string, level: Level) => `${space}${level === 'castle' ? '' : `${level}.`}`;
+
+export function openBoard(space = '', level: Level = 'castle'): Board {
+  space = shelfOf(space, level);
   try {
     return new Board(window.localStorage, space);
   } catch {

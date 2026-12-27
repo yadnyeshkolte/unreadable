@@ -1,11 +1,11 @@
+import type { Level } from './types.ts';
+
 /** Every number that changes how the game plays or how the scout learns. Tune here, then run `npm run simulate`. */
 export const GAME = {
   /** Walls laid out for one run; the clock usually ends it first. */
   rounds: 110,
   /** Length of a run. The screen owns this clock. */
   seconds: 60,
-  /** Time lost after a grab or a missed choice. */
-  penaltySeconds: 3,
   /** Points double with this much time left. */
   doubleSeconds: 10,
   /** Points for getting past the scout. */
@@ -23,11 +23,34 @@ export const GAME = {
   abandonAfter: 5,
 } as const;
 
+export interface Tuning {
+  /** Seconds to choose at the first three walls, at the fourth, and from wall 43 on. */
+  choose: readonly [first: number, from: number, to: number];
+  /** Share of the usual time to dodge. */
+  dodge: number;
+  /** Shortest dodge time for the first hands, in seconds. */
+  protectedSeconds: number;
+  /** Seconds lost after a grab or a missed choice. */
+  penaltySeconds: number;
+  /** The first grab ends the run. */
+  oneCatch: boolean;
+}
+
+/**
+ * What makes one game harder than the next. Points, prizes and the scout's learning are the same in all three,
+ * so a score only has to be compared with others from the same game.
+ */
+export const LEVELS: Record<Level, Tuning> = {
+  castle: { choose: [2.8, 1.8, 1], dodge: 1, protectedSeconds: 1.25, penaltySeconds: 3, oneCatch: false },
+  heist: { choose: [2.4, 1.5, 0.85], dodge: 0.88, protectedSeconds: 1.05, penaltySeconds: 4, oneCatch: false },
+  storm: { choose: [2.4, 1.5, 0.85], dodge: 0.92, protectedSeconds: 1.05, penaltySeconds: 0, oneCatch: true },
+};
+
 /** Seconds a player has to choose, per wall. The first walls are slow, so nobody needs a tutorial. */
-export function chooseSeconds(round: number): number {
-  if (round < 3) return 2.8;
-  const t = Math.min(1, (round - 3) / 39);
-  return 1.8 - 0.8 * t;
+export function chooseSeconds(round: number, level: Level = 'castle'): number {
+  const [first, from, to] = LEVELS[level].choose;
+  if (round < 3) return first;
+  return from - (from - to) * Math.min(1, (round - 3) / 39);
 }
 
 export const HAND = {
@@ -46,8 +69,6 @@ export const HAND = {
   tooSoonSeconds: 0.2,
   /** Number of first hands with the longer minimum reaction time. */
   protectedHands: 2,
-  /** Minimum dodge time for the first two hands. */
-  protectedSeconds: 1.25,
   /** Base dodge prize, before streak and double-points multipliers. */
   prize: 200,
   /** Additional prize at full confidence. */
@@ -76,9 +97,9 @@ export function howSure(sureness: number): number {
 }
 
 /** Time allowed to dodge, in seconds. Wall is one-based; handsSoFar excludes this hand. */
-export function dodgeSeconds(sure: number, wall: number, handsSoFar: number): number {
-  const seconds = HAND.seconds - HAND.sureSeconds * sure - HAND.wallSeconds * Math.min(1, wall / HAND.wallCap);
-  return handsSoFar < HAND.protectedHands ? Math.max(HAND.protectedSeconds, seconds) : seconds;
+export function dodgeSeconds(sure: number, wall: number, handsSoFar: number, level: Level = 'castle'): number {
+  const seconds = (HAND.seconds - HAND.sureSeconds * sure - HAND.wallSeconds * Math.min(1, wall / HAND.wallCap)) * LEVELS[level].dodge;
+  return handsSoFar < HAND.protectedHands ? Math.max(LEVELS[level].protectedSeconds, seconds) : seconds;
 }
 
 export function dodgePrize(sure: number): number {

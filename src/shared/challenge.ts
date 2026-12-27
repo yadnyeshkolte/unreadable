@@ -1,6 +1,8 @@
+import type { Level } from '../engine/types.ts';
 import { decodeCard } from './codec.ts';
 
 export interface ChallengeTarget {
+  level: Level;
   name: string;
   points: number;
   card: string;
@@ -25,7 +27,7 @@ export function readChallenge(fragment: string): ChallengeTarget | null {
   const cardText = fragment.startsWith('#') ? fragment.slice(1) : fragment;
   const card = decodeCard(cardText);
   return card
-    ? { name: card.name, points: card.rounds.reduce((sum, round) => sum + round.points, 0), card: cardText }
+    ? { level: card.level, name: card.name, points: card.rounds.reduce((sum, round) => sum + round.points, 0), card: cardText }
     : null;
 }
 

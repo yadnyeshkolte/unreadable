@@ -4,6 +4,7 @@ import { replay, encodeCard } from '../src/shared/codec.ts';
 import { challengeProgress, challengeResult, challengeTitle, readChallenge } from '../src/shared/challenge.ts';
 
 const card = encodeCard({
+  level: 'castle',
   name: 'KAI',
   day: '2026-12-25',
   rounds: replay(Array.from({ length: GAME.rounds }, () => ({ choice: null, guess: 0, coin: 0, big: false }))),
@@ -13,7 +14,7 @@ const target = { ...decoded, points: 8_300 };
 
 describe('challenge links', () => {
   it('accepts a valid fragment and derives points from its rounds', () => {
-    expect(decoded).toEqual({ name: 'KAI', points: 0, card });
+    expect(decoded).toEqual({ level: 'castle', name: 'KAI', points: 0, card });
     expect(challengeTitle(target)).toBe("Can you beat KAI's 8,300 points?");
   });
 

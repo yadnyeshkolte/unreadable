@@ -1,6 +1,6 @@
-import { chooseSeconds, GAME, HAND, PICTURES } from '../engine/config.ts';
+import { chooseSeconds, GAME, HAND, LEVELS, PICTURES } from '../engine/config.ts';
 import { Run, type Hint, type Reveal } from '../engine/run.ts';
-import type { Gate, Outcome } from '../engine/types.ts';
+import type { Gate, Level, Outcome } from '../engine/types.ts';
 import { reasonText } from '../engine/words.ts';
 import { GAP, LANES, type Stage } from './stage.ts';
 
@@ -40,7 +40,7 @@ export class Play {
   readonly run: Run;
   private readonly stage: Stage;
   private on: PlayEvents;
-  private phase: 'ready' | 'open' | 'dash' | 'lunge' | 'roll' | 'hold' | 'toss' | 'pause' | 'over' = 'ready';
+  private phase: 'ready' | 'open' | 'dash' | 'lunge' | 'roll' | 'hold' | 'toss' | 'kept' | 'pause' | 'over' = 'ready';
   private t = 0;
   private from = 0;
   private fromLane = 0;
@@ -61,8 +61,8 @@ export class Play {
   /** A press that came just before the next wall opened. */
   private early: Gate | null = null;
 
-  constructor(seed: number, stage: Stage, on: PlayEvents) {
-    this.run = new Run(seed);
+  constructor(seed: number, stage: Stage, on: PlayEvents, level: Level = 'castle') {
+    this.run = new Run(seed, level);
     this.stage = stage;
     this.on = on;
     stage.reset(this.run.walls);
@@ -80,7 +80,7 @@ export class Play {
 
   /** 1 down to 0 while choosing. */
   get timeLeft(): number {
-    return this.phase === 'open' ? 1 - this.t / chooseSeconds(this.run.index) : this.phase === 'ready' ? 1 : 0;
+    return this.phase === 'open' ? 1 - this.t / chooseSeconds(this.run.index, this.run.level) : this.phase === 'ready' ? 1 : 0;
   }
 
   /** The green gate while a dodge is still possible, otherwise null. */
@@ -123,7 +123,7 @@ export class Play {
       s.leap = Math.max(0, s.leap - dt * 5);
       return;
     }
-    if (this.phase !== 'ready') {
+    if (this.phase !== 'ready' && this.phase !== 'kept') {
       this.seconds = Math.max(0, this.seconds - dt);
       if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
       // Out of time between walls ends the run. A wall that is under way is played out and counts.
@@ -142,7 +142,7 @@ export class Play {
         if (this.t >= READY) this.next();
         break;
       case 'open': {
-        const k = Math.min(1, this.t / chooseSeconds(this.run.index));
+        const k = Math.min(1, this.t / chooseSeconds(this.run.index, this.run.level));
         s.distance = this.from + ((this.run.index + 1) * GAP - BRINK - this.from) * k;
         s.lane += (0 - s.lane) * Math.min(1, dt * 6);
         s.leap = Math.max(0, s.leap - dt * 5);
@@ -188,7 +188,14 @@ export class Play {
       case 'hold':
         s.lift = s.calm ? 0 : HOIST * (1 - (1 - Math.min(1, this.t / 0.16)) ** 3) + Math.sin(this.t * 46) * 0.06 * (1 - this.t / this.holdFor);
         s.lane = this.fromLane + (s.calm ? 0 : Math.sin(this.t * 38) * 0.09 * (1 - this.t / this.holdFor));
-        if (this.t >= this.holdFor) this.go('toss');
+        if (this.t < this.holdFor) break;
+        if (this.run.lost) this.keep();
+        else this.go('toss');
+        break;
+      case 'kept':
+        // It is over. The runner hangs in the fist and swings a little.
+        s.lift = s.calm ? 0 : HOIST + Math.sin(this.t * 2.1) * 0.05;
+        s.lane = this.fromLane + (s.calm ? 0 : Math.sin(this.t * 1.7) * 0.05);
         break;
       case 'toss': {
         const k = Math.min(1, this.t / THROW), arc = Math.sin(Math.PI * k ** 1.6);
@@ -347,8 +354,16 @@ export class Play {
   }
 
   private penalty(): void {
-    this.seconds = Math.max(0, this.seconds - GAME.penaltySeconds);
+    this.seconds = Math.max(0, this.seconds - LEVELS[this.run.level].penaltySeconds);
     if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
+  }
+
+  private keep(): void {
+    this.stage.keep();
+    this.go('kept');
+    // Somebody who never chose a gate has walked away.
+    if (this.run.rounds.every((r) => r.choice === null)) this.on.abandoned();
+    else this.on.done(this.run);
   }
 
   private finish(): void {

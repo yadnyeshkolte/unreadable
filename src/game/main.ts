@@ -1,14 +1,14 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { dodgePrize, GAME, howSure } from '../engine/config.ts';
+import { dodgePrize, GAME, howSure, LEVELS } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
 import { multiplier, type Hint, type Reveal, type Run } from '../engine/run.ts';
-import type { Gate, Outcome } from '../engine/types.ts';
+import { LEVEL_IDS, type Gate, type Level, type Outcome } from '../engine/types.ts';
 import { reasonText, watchingText } from '../engine/words.ts';
-import { dayOf, openBoard, type Entry } from '../shared/board.ts';
+import { dayOf, openBoard, shelfOf, type Board, type Entry } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
-import { crowdSender } from '../shared/channel.ts';
+import { crowdSender, type CrowdMessage } from '../shared/channel.ts';
 import { challengeProgress, challengeResult, challengeTitle, readChallenge, type ChallengeTarget } from '../shared/challenge.ts';
 import { encodeCard } from '../shared/codec.ts';
 import { lookFor } from '../shared/looks.ts';
@@ -16,6 +16,7 @@ import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
 import { qrSvg, reportLink } from '../shared/qr.ts';
 import { fmt, ordinal, reportHtml } from '../shared/reportView.ts';
+import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
 import { Input, type Press } from './input.ts';
 import { Play, type PlayEvents } from './play.ts';
@@ -35,8 +36,11 @@ const space = soak ? 'soak.' : '';
 let challenge = readChallenge(location.hash);
 let runChallenge: ChallengeTarget | null = null;
 
-const board = openBoard(space);
-const tell = crowdSender(space);
+const boards = Object.fromEntries(LEVEL_IDS.map((l) => [l, openBoard(space, l)])) as Record<Level, Board>;
+/** Which of the three games is chosen on the title or being played. */
+let level: Level = 'castle';
+const send = crowdSender(space);
+const tell = (m: CrowdMessage) => send({ ...m, level });
 const bodies = loadCast();
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
 await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
@@ -76,6 +80,8 @@ let doubled = false;
 let newId: string | undefined;
 let runs = 0;
 let challengePassed = false;
+/** What the hunter said about the last wall. */
+let lastReason = '';
 
 function localGet(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -212,13 +218,14 @@ const live: PlayEvents = {
     showPoints(run);
     $('lanes').classList.remove('on');
     $('prompt').textContent = '';
+    lastReason = detail;
     if (round.outcome !== 'escaped') scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
     if (round.outcome === 'dodged') {
       // The prize shows on the press, not after the roll.
       showGain(round.points, play?.way ?? round.choice!, true);
       sound.dodge(streak, howSure(read.sureness));
       sound.layer = multiplier(streak);
-    } else if (round.outcome !== 'escaped') {
+    } else if (round.outcome !== 'escaped' && LEVELS[level].penaltySeconds) {
       const penalty = $('penalty');
       penalty.classList.remove('on');
       void penalty.offsetWidth;
@@ -255,12 +262,44 @@ const silent: PlayEvents = { open() {}, hand() {}, settle() {}, impact() {}, don
 
 function demo(): void {
   wipe();
-  play = new Play(randomSeed(), stage, silent);
+  play = new Play(randomSeed(), stage, silent, level);
 }
 
 function refreshChallenge(): void {
   challenge = readChallenge(location.hash);
-  $('says').textContent = challenge ? challengeTitle(challenge) : 'I will guess your gate. If I guess right, dodge my hand.';
+  if (challenge) level = challenge.level;
+  // A challenge is about one game, so the other two step aside.
+  $('games').toggleAttribute('data-one', !!challenge);
+  drawGames();
+}
+
+const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')];
+
+/** The three games side by side: how hard, what a grab costs, and the score to beat today. */
+function drawGames(): void {
+  const today = dayOf(Date.now());
+  document.body.dataset.level = level;
+  for (const card of cards) {
+    const id = card.dataset.level as Level, theme = THEMES[id], top = boards[id].day(today)[0];
+    card.setAttribute('aria-pressed', String(id === level));
+    card.querySelector('.game-name')!.textContent = theme.name;
+    card.querySelector('.game-hard')!.textContent = theme.difficulty;
+    card.querySelector('.game-stakes')!.textContent = theme.stakes;
+    card.querySelector('.game-best')!.textContent = top ? `${top.name} ${fmt(top.points)}` : 'No score yet';
+  }
+  $('says').textContent = challenge ? challengeTitle(challenge) : THEMES[level].dare;
+  $('start-name').textContent = THEMES[level].name;
+  $('today-name').textContent = THEMES[level].name;
+  $('title-board').innerHTML = boardHtml(boards[level].day(today), 5, newId);
+}
+
+function pickGame(next: Level): void {
+  if (challenge || next === level) return;
+  level = next;
+  sound.letter();
+  drawGames();
+  demo();
+  tell({ type: 'idle' });
 }
 
 function toTitle(): void {
@@ -269,9 +308,10 @@ function toTitle(): void {
   finished = null;
   overFor = -1;
   runChallenge = null;
+  // The next player starts from the easy one again. The soak check goes round all three.
+  level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   refreshChallenge();
   demo();
-  $('title-board').innerHTML = boardHtml(board.day(dayOf(Date.now())), 5, newId);
   show('title');
   tell({ type: 'idle' });
 }
@@ -287,7 +327,10 @@ function startRun(): void {
   $('challenge-status').classList.remove('pop', 'won');
   sound.wake();
   sound.start();
-  play = new Play(randomSeed(), stage, live);
+  document.body.dataset.level = level;
+  $('penalty').textContent = `−${LEVELS[level].penaltySeconds}`;
+  $('one-life').hidden = !LEVELS[level].oneCatch;
+  play = new Play(randomSeed(), stage, live, level);
   showPoints(play.run);
   $('count').textContent = String(GAME.seconds);
   $('watch-intro').textContent = 'Pick a gate.';
@@ -311,9 +354,9 @@ function toEnd(run: Run): void {
   wipe();
   runs++;
   const s = summarise(run.rounds);
-  const key = `unreadable.best2.${space}`, best = Number(localGet(key)) || 0, gap = run.points - best;
+  const key = `unreadable.best2.${shelfOf(space, level)}`, best = Number(localGet(key)) || 0, gap = run.points - best;
   if (gap > 0) localSet(key, String(run.points));
-  const place = board.placeFor(run.points, dayOf(Date.now()));
+  const place = boards[level].placeFor(run.points, dayOf(Date.now()));
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const won = $('end-result');
   won.hidden = !result;
@@ -322,13 +365,17 @@ function toEnd(run: Run): void {
   $('end-best').textContent = gap > 0 ? (best ? `New best! ${fmt(gap)} better` : 'Your first score here') : gap === 0 ? 'Level with your best' : `${fmt(-gap)} short of your best`;
   $('end-best').classList.toggle('new', gap > 0 && best > 0);
   const fastest = Math.min(...run.rounds.map((r) => r.dodgeMs ?? Infinity));
+  const met = s.dodged + s.caught + s.frozen;
   const lines: [string, string][] = [
-    ['Hands dodged', s.dodged + s.caught + s.frozen ? `${s.dodged} of ${s.dodged + s.caught + s.frozen}` : 'none came'],
+    ...(LEVELS[level].oneCatch ? [['Walls passed', String(run.rounds.length - Number(run.lost))] as [string, string]] : []),
+    ['Hands dodged', met ? `${s.dodged} of ${met}` : 'none came'],
     ['Fastest dodge', Number.isFinite(fastest) ? `${(fastest / 1000).toFixed(2)} s` : 'none yet'],
     ['Longest streak', String(run.bestStreak)],
   ];
   $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
-  $('end-habit').textContent = s.habits[0] ? `I know you now. ${s.habits[0].text}.` : 'I could not find one clear habit in you.';
+  $('end-habit').textContent = run.lost ? `Got you at wall ${run.rounds.length}: ${lastReason}.`
+    : LEVELS[level].oneCatch ? 'You got past me every time. Nobody does that.'
+    : s.habits[0] ? `I know you now. ${s.habits[0].text}.` : 'I could not find one clear habit in you.';
   $('end-first').hidden = place !== 1 || run.points === 0;
   $('end-points').classList.toggle('long', run.points >= 100_000);
   countUp(run.points);
@@ -354,7 +401,7 @@ function toSign(run: Run): void {
   spot = 0;
   $('sign-points').textContent = fmt(run.points);
   $('sign-points').classList.toggle('long', run.points >= 100_000);
-  $('sign-place').textContent = `${ordinal(board.placeFor(run.points, dayOf(Date.now())))} today. Leave your letters.`;
+  $('sign-place').textContent = `${ordinal(boards[level].placeFor(run.points, dayOf(Date.now())))} today in ${THEMES[level].name}. Leave your letters.`;
   drawLetters();
   show('sign');
 }
@@ -380,7 +427,7 @@ function sign(): void {
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
   const at = Date.now();
   const s = summarise(run.rounds);
-  const code = encodeCard({ name, day: dayOf(at), rounds: run.rounds });
+  const code = encodeCard({ level, name, day: dayOf(at), rounds: run.rounds });
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const verdict = $('challenge-verdict');
   verdict.hidden = !result;
@@ -392,10 +439,11 @@ function sign(): void {
   returnLink.textContent = runChallenge ? 'Send your report back' : 'Open my report';
   returnLink.href = offer ? reportLink(code) : '';
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
-  const place = board.add(entry);
+  const place = boards[level].add(entry);
   newId = entry.id;
   $('report-body').innerHTML = reportHtml({
     name,
+    level,
     points: run.points,
     rounds: run.rounds,
     place: `${ordinal(place)} today`,
@@ -407,7 +455,7 @@ function sign(): void {
   tell({ type: 'board' });
 }
 
-function press(p: Press, at: number): void {
+function press(p: Press, at: number, tapped: boolean): void {
   if (staff.open) return;
   sound.wake();
   if (screen === 'play') {
@@ -416,7 +464,10 @@ function press(p: Press, at: number): void {
     return;
   }
   if (!graceOver()) return;
-  if (screen === 'title') startRun();
+  if (screen === 'title') {
+    if (p === 'up' || tapped) startRun();
+    else if (p !== 'down') pickGame(LEVEL_IDS[(LEVEL_IDS.indexOf(level) + (p === 'left' ? 2 : 1)) % 3]!);
+  }
   else if (screen === 'end') {
     if (p === 'up') startRun();
     else if (p === 'left' && finished) toSign(finished);
@@ -430,6 +481,13 @@ function press(p: Press, at: number): void {
   } else if (p === 'up') startRun();
   else if (p !== 'down') toTitle();
 }
+
+for (const card of cards) card.addEventListener('click', () => {
+  if (screen !== 'title') return;
+  sound.wake();
+  if (card.dataset.level === level) { if (graceOver()) startRun(); } else pickGame(card.dataset.level as Level);
+});
+$('start').addEventListener('click', () => screen === 'title' && graceOver() && startRun());
 
 const input = new Input(press);
 input.taps($('taps'));
@@ -479,11 +537,12 @@ soundLabel();
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
 let clearArmed = false;
+const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now())));
 function openStaff(): void {
   clearArmed = false;
-  staff.querySelector('[data-do="clear"]')!.textContent = "Clear today's board";
-  const n = board.day(dayOf(Date.now())).length;
-  status.textContent = `${n} ${n === 1 ? 'run' : 'runs'} on today's board.${board.storageWorks ? '' : ' This browser is not saving scores. They will be lost when the page closes.'}`;
+  staff.querySelector('[data-do="clear"]')!.textContent = "Clear today's boards";
+  const n = todaysRuns().length;
+  status.textContent = `${n} ${n === 1 ? 'run' : 'runs'} on today's three boards.${LEVEL_IDS.every((l) => boards[l].storageWorks) ? '' : ' This browser is not saving scores. They will be lost when the page closes.'}`;
   staff.showModal();
 }
 $('open-staff').addEventListener('click', openStaff);
@@ -497,16 +556,16 @@ staff.addEventListener('click', async (e) => {
     case 'crowd': openCrowd(); break;
     case 'copy':
       try {
-        await navigator.clipboard.writeText(JSON.stringify(board.day(today), null, 1));
-        status.textContent = `Copied ${board.day(today).length} runs.`;
+        await navigator.clipboard.writeText(JSON.stringify(todaysRuns(), null, 1));
+        status.textContent = `Copied ${todaysRuns().length} runs.`;
       } catch { status.textContent = 'The browser blocked copying. Click the page and try again.'; }
       break;
     case 'clear':
       if (!clearArmed) {
         clearArmed = true;
-        button.textContent = 'Press again to delete every score from today';
+        button.textContent = 'Press again to delete every score from today, in all three games';
       } else {
-        board.clear(today);
+        for (const l of LEVEL_IDS) boards[l].clear(today);
         newId = undefined;
         tell({ type: 'board' });
         staff.close();
@@ -618,6 +677,7 @@ Object.assign(window, { unreadable: {
   get runs() { return runs; },
   get memory() { return stage.memory; },
   get screen() { return screen; },
+  get level() { return level; },
   get choosing() { return !!play?.choosing; },
   get ready() { return graceOver(); },
   get way() { return play?.way ?? null; },

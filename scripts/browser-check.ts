@@ -13,11 +13,12 @@ const problems: string[] = [];
 const contexts = new Set<BrowserContext>();
 const challengeRounds = replay(Array.from({ length: GAME.rounds }, (_, i) => ({ choice: (i % 3) as Gate, guess: ((i + 1) % 3) as Gate, coin: ((i + 2) % 3) as Gate, big: false })));
 const challengeCard = encodeCard({
+  level: 'castle',
   name: 'KAI',
   day: '2026-12-25',
   rounds: challengeRounds,
 });
-const secondChallengeCard = encodeCard({ name: 'MIA', day: '2026-12-25', rounds: challengeRounds });
+const secondChallengeCard = encodeCard({ level: 'castle', name: 'MIA', day: '2026-12-25', rounds: challengeRounds });
 const challengePoints = decodeCard(challengeCard)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
 
 async function open(ctx: BrowserContext, url: string): Promise<Page> {
@@ -226,7 +227,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowLeft');
     await until(page, 'screen === "title"');
     await settle(page);
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowUp');
     assert.equal(await page.textContent('#points'), '0');
     assert.equal(await page.textContent('#multiplier'), '');
     return `simulated pilot dodged ${pilot.dodged}/${pilot.hands} hands; ${points} points matched both screens and the scanned QR code`;
@@ -306,7 +307,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await phone.waitForFunction(() => document.getElementById('says')?.textContent?.startsWith("Can you beat KAI's"));
       const titleText = await phone.locator('#says').boundingBox();
       assert.ok(titleText);
-      for (const selector of ['.logo', '.start', '.today', '#title nav']) {
+      for (const selector of ['.logo', '#games', '.start', '.today', '#title nav']) {
         const other = phone.locator(selector);
         if (!(await other.isVisible())) continue;
         const box = await other.boundingBox();
@@ -461,10 +462,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       return { count: all.length, gone: all.filter((img) => !img.naturalWidth).map((img) => img.dataset['is']) };
     });
     assert.deepEqual(await missing(), { count: 12, gone: [] }, 'a crowd picture is missing offline');
-    await page.evaluate(() => new BroadcastChannel('unreadable').postMessage({ type: 'start' }));
+    await page.evaluate(() => new BroadcastChannel('unreadable').postMessage({ type: 'start', level: 'castle' }));
     await crowd.waitForSelector('#court');
     for (const [outcome, hand] of [['caught', 'hand-fist'], ['dodged', 'hand-open']] as const) {
-      await page.evaluate((o) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), outcome);
+      await page.evaluate((o) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', level: 'castle', round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), outcome);
       await crowd.waitForSelector(`.gate img[data-is="${hand}"]`);
       assert.deepEqual(await missing(), { count: 13, gone: [] }, `${hand} is missing offline`);
     }
@@ -505,6 +506,61 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await until(page, 'screen === "play"');
     assert.equal(await page.textContent('#points'), '0');
     return 'waited 15 seconds for the letters; a phone can open its own report';
+  },
+
+  async 'three games keep three scores, and one catch ends the storm'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const crowd = await open(ctx, `${url}/crowd.html`);
+    const page = await open(ctx, url);
+    const walls: number[] = [];
+    for (const [at, level, name] of [[1, 'heist', 'ZOE'], [2, 'storm', 'LEO']] as const) {
+      await until(page, 'screen === "title"');
+      await settle(page);
+      assert.equal(await game(page, 'level'), 'castle', 'the next player does not start from the easy game');
+      for (let i = 0; i < at; i++) await page.keyboard.press('ArrowRight');
+      assert.equal(await game(page, 'level'), level);
+      await until(page, 'ready');
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      if (level === 'storm') {
+        // One real choice, then nothing: the hand that comes for a player who stops is the end.
+        await until(page, 'choosing');
+        await page.keyboard.press('ArrowLeft');
+        await until(page, 'screen === "end"', 20_000);
+        assert.match((await page.textContent('#end-habit'))!, /^Got you at wall \d+: /);
+        assert.equal(await page.locator('#penalty.on').count(), 0, 'a storm took seconds away');
+      } else {
+        await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+        await until(page, 'screen === "end"');
+      }
+      walls.push(await game<number>(page, 'rounds'));
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'screen === "sign"');
+      await settle(page);
+      await page.keyboard.type(name);
+      await page.keyboard.press('Enter');
+      await until(page, 'screen === "report"');
+      assert.match((await page.textContent('#report .who'))!, new RegExp(`${name} in The ${level}`, 'i'));
+      assert.equal(await crowd.textContent('#board .who'), name);
+      assert.equal(await crowd.locator('#board li').count(), 1, 'scores of two games are on one board');
+      const link = new URL(await scan(page));
+      assert.equal(decodeCard(link.hash.slice(1))!.level, level);
+      const friend = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), `${url}/${link.hash}`);
+      await until(friend, 'screen === "title"');
+      assert.equal(await game(friend, 'level'), level, 'a challenge opened another game');
+      await friend.keyboard.press('ArrowRight');
+      assert.equal(await game(friend, 'level'), level, 'a challenge can be moved to another game');
+      await friend.close();
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+    }
+    await until(page, 'screen === "title"');
+    const best = await page.locator('#games .game-best').allTextContents();
+    assert.equal(best[0], 'No score yet');
+    assert.match(best[1]!, /^ZOE /);
+    assert.match(best[2]!, /^LEO /);
+    return `the heist went on for ${walls[0]} walls, the storm ended at wall ${walls[1]}`;
   },
 
   async 'a key held down chooses only once'(b, url) {
@@ -688,8 +744,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       // Small screens leave the board out, so the scout's face stays in view.
       const board = await page.locator('.today').isVisible();
       assert.equal(board, width > height && height > 560, `the board is wrong on the title at ${width}x${height}`);
-      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
-      const boxes = await Promise.all(['.logo', '#says', '.start', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
+      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '#games [data-level="castle"]', '#games [data-level="heist"]', '#games [data-level="storm"]', '.start', '#open-staff', ...(board ? ['.today'] : [])]);
+      const boxes = await Promise.all(['.logo', '#says', '#games', '.start', '#title nav', ...(board ? ['.today'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
       for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) {
         const over = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 12 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 12;
         assert.ok(!over, `${a.id} and ${c.id} overlap on the title at ${width}x${height}`);
@@ -767,7 +823,7 @@ async function check(name: string): Promise<void> {
 // The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-const long = names.filter((n) => /^a (full run|player who|title demo)|^(early, shut|score, clock|the end of)/.test(n));
+const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|early, shut|score, clock|the end of)/.test(n));
 await Promise.all([
   ...long.map(check),
   (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),

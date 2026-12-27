@@ -592,6 +592,13 @@ export class Stage {
     this.slow = this.frozen = false;
   }
 
+  /** The run is over and the hand keeps what it caught. The walls drop away, so the giant can be seen with its prize. */
+  keep(): void {
+    this.ended = true;
+    this.slow = this.frozen = this.dark = false;
+    this.cracks.visible = this.ring.visible = false;
+  }
+
   /** Where a gate is on screen, in CSS pixels, with a size to draw around it. */
   gateOnScreen(index: number, gate: Gate): { x: number; y: number; size: number } | null {
     const z = this.zOf(index);

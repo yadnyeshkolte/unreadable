@@ -1,6 +1,7 @@
 import { summarise, type Habit } from '../engine/habits.ts';
-import type { Round } from '../engine/types.ts';
+import type { Level, Round } from '../engine/types.ts';
 import { scoutFace, type Look } from './looks.ts';
+import { THEMES } from './themes.ts';
 import './report.css';
 
 export const fmt = (n: number) => n.toLocaleString('en');
@@ -44,6 +45,7 @@ function habitItem(h: Habit): string {
 }
 
 export interface ReportData {
+  level: Level;
   name: string;
   points: number;
   rounds: readonly Round[];
@@ -70,7 +72,7 @@ export function reportHtml(d: ReportData): string {
     <header>
       ${scoutFace(mood)}
       <div>
-        <p class="who">Scouting report on <b>${d.name}</b></p>
+        <p class="who">Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}</p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
         <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${s.caught} ${s.caught === 1 ? 'time' : 'times'}. Blind guessing would get about ${luck}.</p>
         <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.read)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>

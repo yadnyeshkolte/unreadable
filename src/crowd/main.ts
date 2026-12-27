@@ -1,16 +1,19 @@
 import './crowd.css';
-import { GATES } from '../engine/types.ts';
-import { dayOf, openBoard } from '../shared/board.ts';
+import { GATES, LEVEL_IDS, type Level } from '../engine/types.ts';
+import { dayOf, openBoard, type Board } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
-import { onCrowdMessage, type CrowdMessage } from '../shared/channel.ts';
+import { onCrowdMessage, type CrowdMessage, type Told } from '../shared/channel.ts';
 import type { Look } from '../shared/looks.ts';
 import { goOffline } from '../shared/offline.ts';
 import { fmt } from '../shared/reportView.ts';
+import { THEMES } from '../shared/themes.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const space = new URLSearchParams(location.search).has('soak') ? 'soak.' : '';
-const board = openBoard(space);
-const seen = new Set(board.day(dayOf(Date.now())).map((e) => e.id));
+const boards = Object.fromEntries(LEVEL_IDS.map((l) => [l, openBoard(space, l)])) as Record<Level, Board>;
+/** The game whose scores are on show. While nobody plays, the three take turns. */
+let level: Level = 'castle';
+const seen = new Set(LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now()))).map((e) => e.id));
 /** Photographs of the game's own models, made by scripts/pictures.ts. */
 const PICTURES = import.meta.glob<string>('./pictures/*.webp', { eager: true, query: '?url', import: 'default' });
 const picture = (name: string) => `<img src="${PICTURES[`./pictures/${name}.webp`]}" alt="" data-is="${name}" draggable="false" />`;
@@ -26,7 +29,9 @@ let idleTimer = 0;
 let open: Extract<CrowdMessage, { type: 'open' }> | null = null;
 
 function drawBoard(): void {
-  const list = board.day(dayOf(Date.now()));
+  document.body.dataset.level = level;
+  $('board-name').textContent = THEMES[level].name;
+  const list = boards[level].day(dayOf(Date.now()));
   const fresh = list.find((e) => !seen.has(e.id));
   if (fresh) newest = fresh.id;
   for (const e of list) seen.add(e.id);
@@ -64,7 +69,8 @@ function idle(): void {
   $('line').textContent = 'I learn how you think. Step up and try to get past me.';
 }
 
-function hear(m: CrowdMessage): void {
+function hear(m: Told): void {
+  if (m.level !== level) { level = m.level; drawBoard(); }
   clearTimeout(idleTimer);
   // If the game window closes in the middle of a run, do not leave a frozen run on show.
   idleTimer = window.setTimeout(idle, m.type === 'finish' ? 60_000 : 15_000);
@@ -113,6 +119,11 @@ window.addEventListener('storage', drawBoard);
 $('full').addEventListener('click', () => void document.documentElement.requestFullscreen().catch(() => {}));
 // The board turns over at midnight even when nobody is playing.
 setInterval(drawBoard, 60_000);
+setInterval(() => {
+  if (!document.body.classList.contains('idle')) return;
+  level = LEVEL_IDS[(LEVEL_IDS.indexOf(level) + 1) % LEVEL_IDS.length]!;
+  drawBoard();
+}, 9_000);
 idle();
 drawBoard();
 goOffline();

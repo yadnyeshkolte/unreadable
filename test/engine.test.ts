@@ -210,7 +210,7 @@ describe('scoring and pace', () => {
   it('uses the 60-second run and the new choice-time schedule', () => {
     expect(GAME.seconds).toBe(60);
     expect(GAME.rounds).toBe(110);
-    expect([0, 1, 2].map(chooseSeconds)).toEqual([2.8, 2.8, 2.8]);
+    expect([0, 1, 2].map((wall) => chooseSeconds(wall))).toEqual([2.8, 2.8, 2.8]);
     expect(chooseSeconds(3)).toBe(1.8);
     expect(chooseSeconds(42)).toBe(1);
     expect(chooseSeconds(100)).toBe(1);

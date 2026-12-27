@@ -1,7 +1,7 @@
-import { GAME, HAND, PICTURES, SIMULATION, chooseSeconds } from './config.ts';
+import { GAME, HAND, LEVELS, PICTURES, SIMULATION, chooseSeconds } from './config.ts';
 import type { Rng } from './rng.ts';
 import { escapeValue, Run, type Hint } from './run.ts';
-import { GATES, type Gate, type Round, type Wall } from './types.ts';
+import { GATES, type Gate, type Level, type Round, type Wall } from './types.ts';
 
 /** Everything a bot is allowed to use. It is what a player sees on screen, never the locked guess. */
 export interface View {
@@ -62,8 +62,8 @@ export const BOTS: Record<string, Bot> = {
   'Rotates left, middle, right': mostly(0.7, (v) => (((lastOf(v)?.choice ?? 2) + 1) % 3) as Gate),
 };
 
-export function playBot(bot: Bot, seed: number, rng: Rng, walls = 50): Run {
-  const run = new Run(seed);
+export function playBot(bot: Bot, seed: number, rng: Rng, walls = 50, level: Level = 'castle'): Run {
+  const run = new Run(seed, level);
   while (!run.done && run.index < walls) {
     const hint = run.open();
     run.pick(bot({ wall: run.wall, past: run.rounds, streak: run.streak, hint, rng }));
@@ -81,8 +81,8 @@ function normal(mean: number, spread: number, rng: Rng): number {
 }
 
 /** A 60-second run with measured choice/reaction times, wrong presses and picture timing. */
-export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): Run {
-  const run = new Run(seed);
+export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng, level: Level = 'castle'): Run {
+  const run = new Run(seed, level), { penaltySeconds } = LEVELS[level];
   let secondsLeft = GAME.seconds;
   const spend = (seconds: number) => {
     const before = secondsLeft;
@@ -91,14 +91,14 @@ export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): 
   };
 
   while (!run.done && secondsLeft > 0) {
-    const choiceLimit = chooseSeconds(run.index);
+    const choiceLimit = chooseSeconds(run.index, level);
     const choiceTime = normal(hands.chooseMean, hands.chooseSpread, rng);
     if (choiceTime > choiceLimit) {
       if (secondsLeft <= choiceLimit) break;
       run.open();
       run.pick(null);
       run.settle(null);
-      spend(choiceLimit + GAME.penaltySeconds + PICTURES.grab);
+      spend(choiceLimit + penaltySeconds + PICTURES.grab);
       continue;
     }
     if (choiceTime >= secondsLeft) break;
@@ -134,7 +134,7 @@ export function playTimed(bot: Bot, hands: TimedHands, seed: number, rng: Rng): 
       spend(reaction);
       const reveal = run.settle(reactionMs);
       if (reveal.round.outcome === 'dodged') spend(PICTURES.dodge + PICTURES.pause);
-      else spend(GAME.penaltySeconds + PICTURES.grab);
+      else spend(penaltySeconds + PICTURES.grab);
     } else {
       run.settle(null);
       spend(PICTURES.dash + PICTURES.pause);

@@ -1,12 +1,14 @@
-import { GAME } from '../engine/config.ts';
+import { GAME, LEVELS } from '../engine/config.ts';
 import { wallPoints } from '../engine/run.ts';
-import type { Gate, Outcome, Round } from '../engine/types.ts';
+import { LEVEL_IDS, type Gate, type Level, type Outcome, type Round } from '../engine/types.ts';
 
 /**
  * Packs a whole run into a short piece of text, so a QR code can carry it to a phone
  * with no server in between. Points are worked out again from the choices, never trusted.
  */
 export interface Card {
+  /** Which of the three games it was. */
+  level: Level;
   name: string;
   /** Day the run was played, as YYYY-MM-DD. */
   day: string;
@@ -14,7 +16,8 @@ export interface Card {
 }
 
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const VERSION = '2';
+/** Links from the castle look the way they did before there were three games, so old ones still open. */
+const MARKS: Record<Level, string> = { castle: '2', heist: '3h', storm: '3s' };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Fill in outcome and points from the three gates of each wall. */
@@ -42,12 +45,13 @@ export function encodeCard(card: Card): string {
       return DIGITS[n >> 6]! + DIGITS[n & 63]!;
     })
     .join('');
-  return `${VERSION}${card.name}${card.day.replaceAll('-', '')}${body}`;
+  return `${MARKS[card.level]}${card.name}${card.day.replaceAll('-', '')}${body}`;
 }
 
 export function decodeCard(text: string): Card | null {
-  const m = /^2([A-Z]{3})(\d{4})(\d{2})(\d{2})([\w-]+)$/.exec(text);
+  const m = /^(?:2|3[hs])([A-Z]{3})(\d{4})(\d{2})(\d{2})([\w-]+)$/.exec(text);
   if (!m || m[5]!.length < 2 || m[5]!.length > GAME.rounds * 2 || m[5]!.length % 2 !== 0) return null;
+  const level = LEVEL_IDS.find((l) => text.startsWith(MARKS[l]))!;
   const raw = [];
   let doubledStarted = false;
   for (let i = 0; i < m[5]!.length; i += 2) {
@@ -75,5 +79,8 @@ export function decodeCard(text: string): Card | null {
     });
   }
   const day = `${m[2]}-${m[3]}-${m[4]}`;
-  return DAY.test(day) ? { name: m[1]!, day, rounds: replay(raw) } : null;
+  const rounds = replay(raw);
+  // Where one catch is the end, nothing can come after it.
+  if (LEVELS[level].oneCatch && rounds.slice(0, -1).some((r) => r.outcome === 'caught' || r.outcome === 'froze')) return null;
+  return DAY.test(day) ? { level, name: m[1]!, day, rounds } : null;
 }

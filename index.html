@@ -20,12 +20,20 @@
       <section id="title">
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
         <p id="says" class="says bubble">I will guess your gate. If I guess right, dodge my hand.</p>
-        <div class="start">
-          <div class="keys for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
-          <p><span class="for-keys">Press any arrow to play</span><span class="for-touch">Tap to play</span></p>
+        <div id="games" role="group" aria-label="Choose a game">
+          <button type="button" data-level="castle"><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
+          <button type="button" data-level="heist"><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
+          <button type="button" data-level="storm"><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
+        </div>
+        <div class="go">
+        <button id="start" class="start" type="button">
+          <kbd class="for-keys"><i class="arrow"></i></kbd>
+          <span>Play <span id="start-name">The Castle</span></span>
+        </button>
+        <p class="choose-help for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow right"></i></kbd> Choose a game</p>
         </div>
         <div class="today slab">
-          <h2>Today's best</h2>
+          <h2>Today's best in <span id="today-name">The Castle</span></h2>
           <ol class="board num" id="title-board"></ol>
         </div>
         <nav>
@@ -43,6 +51,7 @@
         <div id="clock-block" class="clock-block">
           <p id="count" class="num"></p>
           <p id="double-label" hidden>Points count double</p>
+          <p id="one-life" hidden>One grab ends it</p>
           <p id="penalty" class="num" aria-hidden="true">−3</p>
         </div>
         <div class="hint bubble">
@@ -95,7 +104,7 @@
       <button type="button" data-do="fullscreen">Full screen</button>
       <button type="button" data-do="crowd">Open crowd screen</button>
       <button type="button" data-do="copy">Copy today's runs as JSON</button>
-      <button type="button" data-do="clear">Clear today's board</button>
+      <button type="button" data-do="clear">Clear today's boards</button>
       <button type="button" data-do="close">Close</button>
     </dialog>
     <script type="module" src="/src/game/main.ts"></script>

@@ -1,7 +1,7 @@
-import { dodgePrize, dodgeSeconds, GAME, HAND, howSure } from './config.ts';
+import { dodgePrize, dodgeSeconds, GAME, HAND, howSure, LEVELS } from './config.ts';
 import { makeRng, type Rng } from './rng.ts';
 import { Scout, type Read, type Watching } from './scout.ts';
-import type { Gate, Outcome, Round, Wall } from './types.ts';
+import type { Gate, Level, Outcome, Round, Wall } from './types.ts';
 
 export function multiplier(streak: number): number {
   return Math.min(GAME.maxMultiplier, 1 + Math.floor(streak / GAME.streakStep));
@@ -52,6 +52,7 @@ export interface Pick {
  * `open()` fixes the scout's guess, `pick()` takes the player's choice, then `settle()` resolves it.
  */
 export class Run {
+  readonly level: Level;
   readonly walls: readonly Wall[];
   readonly rounds: Round[] = [];
   points = 0;
@@ -64,7 +65,8 @@ export class Run {
   #doubled = false;
   #hands = 0;
 
-  constructor(seed: number) {
+  constructor(seed: number, level: Level = 'castle') {
+    this.level = level;
     // Separate streams, so coins never depend on what the scout did.
     this.walls = buildWalls(makeRng(seed));
     this.#scout = new Scout(makeRng(seed ^ 0x9e3779b9));
@@ -76,7 +78,13 @@ export class Run {
   }
 
   get done(): boolean {
-    return this.rounds.length >= GAME.rounds;
+    return this.rounds.length >= GAME.rounds || this.lost;
+  }
+
+  /** Caught in a game where one catch is the end. */
+  get lost(): boolean {
+    const last = this.rounds.at(-1)?.outcome;
+    return LEVELS[this.level].oneCatch && (last === 'caught' || last === 'froze');
   }
 
   get wall(): Wall {
@@ -101,7 +109,7 @@ export class Run {
     const result: Pick = {
       hand,
       open,
-      ms: hand ? dodgeSeconds(sure, this.index + 1, this.#hands) * 1000 : null,
+      ms: hand ? dodgeSeconds(sure, this.index + 1, this.#hands, this.level) * 1000 : null,
       prize: hand ? dodgePrize(sure) : 0,
       read,
     };

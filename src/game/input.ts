@@ -8,11 +8,11 @@ const KEYS: Record<string, Press> = {
 };
 
 export class Input {
-  private listen: (p: Press, at: number) => void;
+  private listen: (p: Press, at: number, tapped: boolean) => void;
   private held = new Set<string>();
 
-  /** `at` is when the press happened, on the `performance.now()` clock. */
-  constructor(listen: (p: Press, at: number) => void) {
+  /** `at` is when the press happened, on the `performance.now()` clock. `tapped` is true for a finger or mouse. */
+  constructor(listen: (p: Press, at: number, tapped: boolean) => void) {
     this.listen = listen;
     window.addEventListener('keydown', (e) => {
       const press = KEYS[e.code];
@@ -20,7 +20,7 @@ export class Input {
       e.preventDefault();
       // A key held down from the last wall must not choose the next one.
       if (e.repeat) return;
-      this.listen(press, performance.now());
+      this.listen(press, performance.now(), false);
     });
   }
 
@@ -29,7 +29,7 @@ export class Input {
     el.addEventListener('pointerdown', (e) => {
       const box = el.getBoundingClientRect();
       const third = Math.floor(((e.clientX - box.left) / box.width) * 3);
-      this.listen(third <= 0 ? 'left' : third === 1 ? 'up' : 'right', performance.now());
+      this.listen(third <= 0 ? 'left' : third === 1 ? 'up' : 'right', performance.now(), true);
     });
   }
 
@@ -45,7 +45,7 @@ export class Input {
       };
       for (const press of Object.keys(on) as Press[]) {
         const id = `${pad.index}${press}`;
-        if (on[press] && !this.held.has(id)) this.listen(press, performance.now());
+        if (on[press] && !this.held.has(id)) this.listen(press, performance.now(), false);
         if (on[press]) this.held.add(id);
         else this.held.delete(id);
       }
