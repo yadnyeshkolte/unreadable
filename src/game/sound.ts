@@ -7,15 +7,19 @@ type Hit = (typeof HITS)[number];
 /** What each game has of its own, in a folder. Everything else is shared. Nobody watches on the storm bridge, so thunder and ice take the place of the audience. */
 const OWN: Record<Level, readonly string[]> = {
   castle: [],
-  heist: [...STEMS, 'murmur', 'laugh', 'roar'],
-  storm: [...STEMS, 'murmur', 'laugh', 'roar', 'cheer', 'gasp', 'groan'],
+  heist: [...STEMS, 'murmur', 'laugh', 'roar', 'huh', 'nooo', 'punch', 'slam', 'slip', 'stab', 'horn', 'rip-1', 'rip-2', 'rip-3'],
+  storm: [...STEMS, 'murmur', 'laugh', 'roar', 'huh', 'nooo', 'cheer', 'gasp', 'groan', 'punch', 'slam', 'slip', 'stab', 'horn', 'heart', 'rip-1', 'rip-2', 'rip-3'],
 };
 /** Eight bars at 140 beats per minute, and a loop that starts inside the file, past any silence MP3 adds. */
 const BAR = (60 / 140) * 4, SONG = BAR * 8, IN = 0.2, MURMUR = 7;
 /** How much faster the music runs at the end of a run. */
 const RUSH = 0.16;
-/** Which multiplier brings in which instrument. */
-const JOINS: Record<(typeof STEMS)[number], number> = { drums: 1, bass: 1, hats: 2, lead: 3, hype: 4 };
+/** Which multiplier brings in which instrument. The harder two games start with their tune, because a run there can be over before x3. */
+const JOINS: Record<Level, Record<(typeof STEMS)[number], number>> = {
+  castle: { drums: 1, bass: 1, hats: 2, lead: 3, hype: 4 },
+  heist: { drums: 1, bass: 1, lead: 1, hats: 2, hype: 3 },
+  storm: { drums: 1, bass: 1, lead: 1, hype: 2, hats: 3 },
+};
 
 interface Loop { src: AudioBufferSourceNode; gain: GainNode }
 
@@ -178,7 +182,7 @@ export class Sound {
   private mix(speed: number): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.song.forEach((l, i) => l.gain.gain.setTargetAtTime(this.#layer >= JOINS[STEMS[i]!] ? 1 : 0, t, speed));
+    this.song.forEach((l, i) => l.gain.gain.setTargetAtTime(this.#layer >= JOINS[this.level][STEMS[i]!] ? 1 : 0, t, speed));
     this.crowd?.gain.gain.setTargetAtTime(0.1 + this.#layer * 0.035, t, 0.2);
   }
 

@@ -33,6 +33,8 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | Streak | Every 3 walls in a row raises the multiplier, up to 5 |
 | Get grabbed | It costs your streak and 3 seconds, or 4 in The Heist. In The Storm the run is over |
 | Finish | 60 seconds. Points count double in the last 10 |
+| Leave | The cross in the corner, Escape, or Select on a gamepad. A run you leave is not saved |
+| Next game | The end screen offers the other two. You sign once: your three letters stay with you until the next player |
 
 The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Its eyes show it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
@@ -173,6 +175,6 @@ The two browser checks need Google Chrome or Chromium installed.
 
 The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds the dodge, time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
 
-All characters, art and sounds are original. The world is made in code, and the characters are shaped by the scripts in [`models/`](models), run with [Blender](https://www.blender.org). The 46 sounds, with a different song for each game, are built from maths by [`scripts/sounds.py`](scripts/sounds.py) and [`scripts/sounds_more.py`](scripts/sounds_more.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+All characters, art and sounds are original. The world is made in code, and the characters are shaped by the scripts in [`models/`](models), run with [Blender](https://www.blender.org). The 67 sounds, with a different song for each game, are built from maths by [`scripts/sounds.py`](scripts/sounds.py) and [`scripts/sounds_more.py`](scripts/sounds_more.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
 
 [MIT licence](LICENSE)

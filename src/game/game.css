@@ -94,8 +94,9 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 #hud .score { padding-left: calc(clamp(38px, 5.4vmin, 60px) + clamp(8px, 1.6vmin, 20px)); }
 #points { font-size: clamp(34px, 8.4vmin, 104px); font-stretch: 115%; padding-left: 0.06em; }
 /* A score in six figures gives way, so it never reaches the clock. */
-#points.long { font-size: clamp(28px, 7vmin, 88px); }
-.score-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 18px; }
+#points.long { font-size: clamp(26px, 5.8vmin, 72px); }
+/* One under the other, because the way out has taken the space beside the score. */
+.score-main { display: grid; justify-items: start; gap: 8px; }
 .challenge-status { max-width: min(100%, 22em); padding: 0.38em 0.65em; font-size: clamp(17px, 2.4vmin, 29px); font-weight: 900; line-height: 1.15; transform-origin: left center; }
 .challenge-status.won { background: var(--coin); }
 .challenge-status.won::before { content: '★'; display: inline-block; margin-right: 0.45em; color: var(--marker); }
@@ -281,7 +282,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .report-actions { width: 100%; gap: 10px 12px; }
   .report-actions button, .report-actions .report-link { font-size: clamp(14px, 3.8vw, 16px); padding: 0.45em 0.65em; white-space: nowrap; }
   .score { display: grid; grid-template-columns: 1fr; align-items: start; max-width: 68vw; }
-  .score-main { align-items: center; gap: 4px 10px; }
+  .score-main { gap: 4px; }
   #points.long { font-size: clamp(30px, 9vmin, 94px); }
   #gain.dodged { top: 27%; }
   .challenge-status { max-width: min(52vw, 22em); font-size: clamp(12px, 3.2vw, 18px); }

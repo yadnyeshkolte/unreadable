@@ -518,6 +518,80 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'waited 15 seconds for the letters; a phone can open its own report';
   },
 
+  async 'leaving a run, other games and a name that stays'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await open(ctx, url);
+    const saved = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board')).length);
+    const playing = async (level: string) => {
+      await until(page, `screen === "play" && unreadable.level === "${level}"`, 25_000);
+      assert.equal(await page.evaluate(() => document.getElementById('points')!.textContent), '0');
+    };
+    /** Straight through one wall, then stand still until the storm ends the run. */
+    const storm = async () => {
+      await playing('storm');
+      for (let i = 0; i < 40 && await game(page, 'screen') === 'play'; i++) {
+        if (await game(page, 'choosing') && await game<number>(page, 'points') === 0) await page.keyboard.press(KEYS[i % 3]!);
+        await page.waitForTimeout(400);
+      }
+      await until(page, 'screen === "end"', 25_000);
+      await settle(page);
+      return game<number>(page, 'points');
+    };
+
+    // Out of a run by key and by button. The same game stays chosen and nothing is kept.
+    await settle(page);
+    await page.click('#games [data-level="heist"]');
+    await until(page, 'ready && !("loading" in document.body.dataset)', 20_000);
+    for (const leave of [() => page.keyboard.press('Escape'), () => page.click('#leave')]) {
+      await page.keyboard.press('ArrowUp');
+      await playing('heist');
+      await leave();
+      await until(page, 'screen === "title"');
+      assert.equal(await game(page, 'level'), 'heist', 'leaving forgot which game was chosen');
+      await settle(page);
+    }
+    assert.equal(await saved(), 0, 'a run that was left is on the board');
+    assert.equal(await page.locator('#who').isVisible(), false);
+
+    // A score without a name asks for one before the next game, then never again.
+    await page.keyboard.press('ArrowRight');
+    await until(page, 'level === "storm" && unreadable.ready && !("loading" in document.body.dataset)', 20_000);
+    let points = 0;
+    for (let i = 0; i < 6 && !points; i++) { await page.keyboard.press('ArrowUp'); points = await storm(); }
+    assert.ok(points, 'no storm gave a single point');
+    assert.deepEqual(await page.locator('#others button').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset['level'])), ['castle', 'heist']);
+    await page.click('#others [data-level="heist"]');
+    await until(page, 'screen === "sign"');
+    await settle(page);
+    await page.keyboard.type('KAI');
+    assert.equal(await page.textContent('#sign-done'), 'Sign and play The Heist');
+    await page.keyboard.press('Enter');
+    await playing('heist');
+    assert.equal(await saved(), 1);
+    await page.keyboard.press('Escape');
+    await until(page, 'screen === "title"');
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/);
+    assert.match((await page.locator('#games .game-best').allTextContents())[2]!, /^KAI /);
+    await page.reload();
+    await settle(page);
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/, 'a reload forgot the name');
+    await page.click('#games [data-level="storm"]');
+    await until(page, 'level === "storm" && unreadable.ready && !("loading" in document.body.dataset)', 20_000);
+    for (let i = 0, more = 0; i < 6 && !more; i++) { await page.keyboard.press('ArrowUp'); more = await storm(); }
+    assert.match((await page.textContent('#end-saved'))!, /^Saved as KAI, \d+\w\w today$/);
+    await page.keyboard.press('ArrowLeft');
+    await until(page, 'screen === "report"');
+    assert.match((await page.textContent('#report .who'))!, /KAI in The Storm/);
+    await settle(page);
+
+    // The next player starts from the beginning.
+    await page.click('#next');
+    await until(page, 'screen === "title"');
+    assert.equal(await page.locator('#who').isVisible(), false, 'the next player has the name of the last one');
+    assert.equal(await game(page, 'level'), 'castle');
+    return 'left by key and by button; one name for two games; gone for the next player';
+  },
+
   async 'changing your mind while a game loads'(b, url) {
     const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' }), url);
     // A slow network, so the second choice always comes before the first has arrived.
@@ -700,7 +774,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await until(page, 'choosing');
       // The longest score, in the smaller letters the game gives to six figures. Measure the letters, not the empty box around them.
       await page.evaluate(() => { const points = document.getElementById('points')!; points.textContent = '999,999'; points.classList.add('long'); });
-      const hud = await page.evaluate(() => ['#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
+      const hud = await page.evaluate(() => ['#leave', '#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
         const el = document.querySelector<HTMLElement>(selector)!;
         const r = el.getBoundingClientRect();
         return { selector, visible: getComputedStyle(el).display !== 'none' && r.width > 0, x: r.x, y: r.y, width: r.width, height: r.height };
@@ -880,7 +954,7 @@ async function check(name: string): Promise<void> {
 // The long ones run side by side and the short ones in a row, so a busy computer is not drawing ten games at once.
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|early, shut|score, clock|the end of)/.test(n));
+const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|leaving|early, shut|score, clock|the end of)/.test(n));
 await Promise.all([
   ...long.map(check),
   (async () => { for (const name of names) if (!long.includes(name)) await check(name); })(),
