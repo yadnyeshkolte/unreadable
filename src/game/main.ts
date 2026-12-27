@@ -53,6 +53,8 @@ const send = crowdSender(space);
 const tell = (m: CrowdMessage) => send({ ...m, level });
 const bodies = loadCast();
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
+// The handwriting shows for the first time in the middle of a run, so fetch it now.
+void document.fonts.load('40px "Covered By Your Grace"').catch(() => {});
 await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
 const canvas = $<HTMLCanvasElement>('stage');
 await bodies;
