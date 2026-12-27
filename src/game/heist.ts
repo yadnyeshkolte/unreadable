@@ -16,11 +16,13 @@ const NIGHT: readonly [Hour, Hour, Hour] = [
 ];
 
 const FRONT = 24, LONG = 104, ROW = 36, SPACING = 9, POST = 7.72;
+// Stagger the two pavements by half a lamp. The lamp lit later is different on each side.
+const LEFT = { start: 18, late: 1 }, RIGHT = { start: 22.5, late: 3 };
 const HALF = Math.PI / 2;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 
-/** The sets of stones bow a little across the crown of the road. Water fills the joints first. */
+/** The courses bow a little across the crown of the road. Water fills the joints first. */
 function cobbles(): Skin {
   const n = 512, pool = noiseTile(n, 5, 4, 129), grain = noiseTile(n, 86, 3, 87), ripple = noiseTile(n, 22, 4, 12);
   const roll = dice(479), rows = 28;
@@ -38,7 +40,7 @@ function cobbles(): Skin {
     const face = smooth(0.018, 0.145, edge), joint = smooth(0.005, 0.068, edge);
     const grey = (0.38 + 0.16 * tone + grit * 0.16 + wave * 0.09 - wet * 0.105) * (0.58 + 0.42 * joint);
     // Long broken amber streaks along the gutters, silver in the middle.
-    const side = Math.abs(across - 0.5) * 2, streak = ripple[(y & 511) * n + (x >> 2)]!;
+    const side = Math.abs(across - 0.5) * 2, streak = ripple[y * n + (x >> 2)]!;
     const gold = smooth(0.27, 0.02, Math.abs(side - 0.75 + wave * 0.24)) * (0.11 + wet * 0.12 + grit * 0.18) * (0.45 + streak);
     g.r = grey + gold; g.g = grey + gold * 0.31; g.b = grey * 1.04 - gold * 0.23;
     g.high = (face * 0.35 + (1 - a * a - b * b) * 0.12 + grit * 0.087 + tone * 0.065) * (1 - wet * 0.83) + wave * 0.06;
@@ -127,9 +129,13 @@ function pave(root: THREE.Group, skins: Skins): void {
     shader.fragmentShader = shader.fragmentShader.replace('vec3 above = skyAt(mirror);', `
       vec3 above = skyAt(mirror);
       vec2 hit = vAt.xz + mirror.xz * (4.25 / max(0.07, mirror.y));
-      float along = mod(hit.y - uAlong + step(hit.x, 0.0) * 4.5, 9.0) - 4.5;
-      vec2 error = vec2((abs(hit.x) - ${POST}) * 0.88, along * 0.51);
-      float reflection = max(0.0, 1.0 - dot(error, error));
+      float side = step(0.0, hit.x);
+      float start = mix(${LEFT.start.toFixed(1)}, ${RIGHT.start.toFixed(1)}, side);
+      float gap = ${SPACING.toFixed(1)}, offset = (start - hit.y + uAlong) / gap;
+      float post = floor(offset + 0.5), late = mix(${LEFT.late.toFixed(1)}, ${RIGHT.late.toFixed(1)}, side);
+      float lit = mod(post, ${(ROW / SPACING).toFixed(1)}) == late ? smoothstep(0.49, 0.73, uLamp) : 1.0;
+      vec2 error = vec2((abs(hit.x) - ${POST}) * 0.88, (offset - post) * gap * 0.51);
+      float reflection = max(0.0, 1.0 - dot(error, error)) * lit;
       above += vec3(1.0, 0.43, 0.12) * reflection * reflection * (1.8 + 2.8 * uLamp);`);
   };
   wet.customProgramCacheKey = () => 'wetCobbles';
@@ -231,11 +237,10 @@ function pane(w: number, h: number, x: number, y: number, z: number, roll: () =>
   return g.setAttribute('color', new THREE.BufferAttribute(c, 3)).toNonIndexed();
 }
 
-function houseParts() {
-  return { brick: [], plaster: [], flag: [], slate: [], iron: [], wood: [], white: [], blue: [], windows: [] } as Record<
-    'brick' | 'plaster' | 'flag' | 'slate' | 'iron' | 'wood' | 'white' | 'blue' | 'windows', Pieces>;
+type House = Record<'brick' | 'plaster' | 'flag' | 'slate' | 'iron' | 'wood' | 'white' | 'blue' | 'windows', Pieces>;
+function houseParts(): House {
+  return { brick: [], plaster: [], flag: [], slate: [], iron: [], wood: [], white: [], blue: [], windows: [] };
 }
-type House = ReturnType<typeof houseParts>;
 
 /** A triangular gable with a cap overhanging the cheeks. The ridge runs away from the viewer. */
 function gable(walls: Pieces, slate: Pieces, w: number, d: number, height: number, x: number, y: number, z: number): void {
@@ -248,7 +253,7 @@ function gable(walls: Pieces, slate: Pieces, w: number, d: number, height: numbe
 }
 
 function roof(p: House, w: number, y: number, peaked: boolean, roll: () => number): void {
-  const rise = 2.45 + roll() * 1.35;
+  const rise = 2.67 + roll() * 0.96 - 0.39 * Math.max(0, y - 10.1);
   p.wood.push(box(w + 0.25, 0.21, 0.62, 0, y - 0.14, 0.13));
   p.iron.push(box(w + 0.4, 0.15, 0.23, 0, y, 0.46));
   if (peaked) {
@@ -264,15 +269,15 @@ function roof(p: House, w: number, y: number, peaked: boolean, roll: () => numbe
     const hat = new THREE.ExtrudeGeometry(mansard, { depth: w + 0.32, bevelEnabled: false });
     p.slate.push(solid(hat.translate(0, 0, -w / 2 - 0.16).rotateY(-HALF).translate(0, y, 0)));
     for (const k of [-1, 1]) {
-      const x = k * w * 0.239, h = 1.29 + roll() * 0.42;
+      const x = k * w * 0.239, h = 1.25 + roll() * 0.35;
       p.plaster.push(box(1.36, h, 1.38, x, y + 0.31 + h / 2, -0.24, 0.92));
       p.windows.push(pane(1, h - 0.14, x, y + 0.31 + h / 2, 0.47, roll));
       p.flag.push(box(1.48, 0.1, 0.32, x, y + 0.31, 0.44));
       gable(p.plaster, p.slate, 1.46, 1.87, 0.68, x, y + h + 0.31, 0.48);
     }
   }
-  const x = (roll() < 0.5 ? -1 : 1) * (w / 2 - 0.9), z = -2.2 - roll() * 2;
-  const h = rise + 0.64 + roll() * 1.48, lean = roll() * 0.18 - 0.09;
+  const x = (roll() < 0.5 ? -1 : 1) * (w / 2 - 0.9), z = -3.55 - roll() * 1.82;
+  const h = rise + 0.47 + roll() * 1.23, lean = roll() * 0.18 - 0.09;
   p.brick.push(box(0.84, h, 1.04, 0, h / 2, 0).rotateZ(lean).translate(x, y, z));
   const top = x - Math.sin(lean) * h;
   p.flag.push(box(1.04, 0.21, 1.23, top, y + h, z));
@@ -397,8 +402,8 @@ function houses(row: THREE.Group, skins: Skins, windows: THREE.Material): void {
   const all = houseParts(), roll = dice(2467);
   const fronts = [
     // Length of plot, distance from the road centre, height to the gutter.
-    [[8, 9.83, 10.3], [10, 9.35, 11.9], [8.5, 10.5, 9.31], [9.5, 9.91, 11.2]],
-    [[9.5, 9.22, 10.57], [8, 10.08, 9.14], [10.5, 9.88, 12.41], [8, 9.42, 10.8]],
+    [[8, 10.18, 10.02], [10, 10.67, 11.78], [8.5, 10.5, 9.31], [9.5, 10.63, 10.58]],
+    [[9.5, 9.72, 10.57], [8, 10.08, 9.14], [10.5, 10.91, 11.85], [8, 9.98, 10.34]],
   ] as const;
   fronts.forEach((plots, street) => {
     const side = street ? 1 : -1;
@@ -436,7 +441,7 @@ function halo(): THREE.CanvasTexture {
   });
 }
 
-function standards(row: THREE.Group, skins: Skins) {
+function lampPosts(row: THREE.Group, skins: Skins) {
   const posts: Pieces = [], trim: Pieces = [], roll = dice(974);
   const frost = canvasTexture(256, 256, (g) => {
     const f = g.createLinearGradient(0, 0, 0, 256);
@@ -449,10 +454,11 @@ function standards(row: THREE.Group, skins: Skins) {
     bulb: new THREE.MeshBasicMaterial({ map: frost, fog: false }),
     light: new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
   }));
-  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-    const x = side * POST, z = (side < 0 ? -6 : -1.5) - i * SPACING;
+  for (const side of [-1, 1]) for (let i = 0; i < ROW / SPACING; i++) {
+    const run = side < 0 ? LEFT : RIGHT;
+    const x = side * POST, z = run.start - FRONT - i * SPACING;
     const y = 4.18 + roll() * 0.21, turn = roll() * Math.PI, tone = 0.76 + roll() * 0.24;
-    const set = groups[i === (side < 0 ? 1 : 3) ? 1 : 0]!;
+    const set = groups[i === run.late ? 1 : 0]!;
     const profile = [[0.23, 0.17], [0.23, 0.31], [0.173, 0.37], [0.156, 0.91], [0.1, 1.13], [0.068, y - 0.84], [0.126, y - 0.75], [0.082, y - 0.59], [0.29, y - 0.44], [0.29, y - 0.39]] as const;
     posts.push(solid(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 8).translate(x, 0, z), tone));
     trim.push(shaft(0.18, 0.18, 0.09, x, 0.89, z), shaft(0.151, 0.151, 0.07, x, y - 0.78, z));
@@ -462,7 +468,7 @@ function standards(row: THREE.Group, skins: Skins) {
     }
     posts.push(shaft(0.46, 0.46, 0.093, x, y + 0.444, z), shaft(0.115, 0.46, 0.28, x, y + 0.62, z),
       shaft(0.018, 0.106, 0.27, x, y + 0.88, z));
-    set.cards.push(new THREE.PlaneGeometry(2.74, 3.38).translate(x, y, z + 0.42),
+    set.cards.push(new THREE.PlaneGeometry(2.62, 3.38).rotateY(-side * 0.41).translate(x - side * 0.18, y, z + 0.39),
       new THREE.PlaneGeometry(2.73, 4.7).rotateX(-HALF).translate(x, 0.2, z));
   }
   repeat(row, posts, matter(skins.metal, { tint: 0x484362, baked: true, metal: 0.48 }), 3.1);
@@ -507,11 +513,12 @@ function skyline(root: THREE.Group, skins: Skins) {
   // The last stretch slides out of sight behind two stone abutments.
   for (const s of [-1, 1]) {
     const x = s * 13.9, z = END - 5;
-    city.push(block(15, 15.6, 8, x, 7.8, z, 0.52, 0.61));
-    stone.push(box(15.2, 0.6, 8.4, x, 15.85, z), box(15.12, 0.55, 8.26, x, 13.5, z));
+    city.push(block(15, 15.6, 8, x, 7.8, z, 0.52, 0.61), block(3.2, 7.3, 6, s * 5.4, 3.65, z, 0.63, 0.55));
+    stone.push(box(15.2, 0.6, 8.4, x, 15.85, z), box(15.12, 0.55, 8.26, x, 13.5, z),
+      box(3.46, 0.34, 6.5, s * 5.4, 7.43, z), box(1.13, 13.5, 8.34, s * 7.13, 6.75, z, 0.7));
   }
-  // The bank. The flutes of light between the columns show up even through the fog.
-  const bank = -31, back = -140;
+  // The bank. Strips of light between the columns show up even through the fog.
+  const bank = -27.85, back = -140;
   stone.push(block(24, 29, 16.8, bank, 14.5, back, 0.64, 0.37), box(26, 1.1, 22, bank, 21.4, back));
   for (let k = 0; k < 8; k++) {
     const x = bank + (k - 3.5) * 3.14;
@@ -535,19 +542,19 @@ function skyline(root: THREE.Group, skins: Skins) {
   stone.push(shaft(1.26, 1.69, 2.2, bank, 42.71, back - 0.8, 12));
   roofs.push(shaft(0.08, 1.71, 1.82, bank, 44.64, back - 0.8));
   // A square clock tower across the street, with an open belfry and a steep lead cap.
-  const x = 26.2, z = -115;
+  const x = 22.63, z = -115;
   city.push(block(8.53, 34.6, 8.53, x, 17.3, z, 0.74, 0.95));
-  for (const h of [19.5, 25.3, 34.6, 37.79]) stone.push(box(9.6, 0.58, 9.6, x, h, z));
+  for (const h of [19.5, 25.3, 34.6, 37.31]) stone.push(box(9.6, 0.58, 9.6, x, h, z));
   for (const s of [-1, 1]) {
     stone.push(box(0.71, 17.9, 9.11, x + s * 4.01, 25.47, z));
-    for (const t of [-1, 1]) stone.push(box(1.05, 3.23, 1.05, x + s * 3.63, 36.21, z + t * 3.63));
+    for (const t of [-1, 1]) stone.push(box(1.05, 2.71, 1.05, x + s * 3.63, 36, z + t * 3.63));
     light(x + s * 1.54, 22.62, z + 4.31, 1.08, 3.73, 0.59);
   }
-  roofs.push(box(5.43, 3.3, 5.43, x, 36.08, z));
-  for (let i = -1; i <= 1; i++) light(x + i * 1.91, 36.19, z + 2.74, 1.1, 2.14, 0.61);
-  roofs.push(shaft(3.62, 7.42, 1.92, 0, 0, 0, 4).rotateY(Math.PI / 4).translate(x, 38.96, z),
-    shaft(0.03, 3.64, 3.88, 0, 0, 0, 4).rotateY(Math.PI / 4).translate(x, 41.82, z));
-  stone.push(shaft(0.05, 0.17, 2.55, x, 44.04, z));
+  roofs.push(box(5.43, 2.7, 5.43, x, 36, z));
+  for (let i = -1; i <= 1; i++) light(x + i * 1.91, 36, z + 2.74, 1.1, 1.87, 0.61);
+  roofs.push(shaft(3.62, 7.42, 1.18, 0, 0, 0, 4).rotateY(Math.PI / 4).translate(x, 38.17, z),
+    shaft(0.03, 3.64, 2.36, 0, 0, 0, 4).rotateY(Math.PI / 4).translate(x, 39.91, z));
+  stone.push(shaft(0.05, 0.17, 1.08, x, 41.28, z));
   const face = new THREE.Mesh(new THREE.CircleGeometry(3.46, 48).translate(x, 30, z + 4.41), new THREE.MeshBasicMaterial({ map: dial(), color: 0xd1d1e0, fog: false }));
   face.renderOrder = 6;
   root.add(face);
@@ -578,11 +585,11 @@ function skyline(root: THREE.Group, skins: Skins) {
     const v = h.getAttribute('position');
     for (let i = 0; i <= 128; i++) {
       const u = i / 64 - 1, x = u * depth, z = -depth + Math.sin(i * 0.27) * 16;
-      const high = depth * (0.04 + smooth(0.04, 0.41, Math.abs(u)) * (0.12 + layer * 0.071 + 0.028 * Math.cos(i * 0.42 + layer * 4) + 0.023 * roll()));
+      const high = depth * (0.055 + smooth(0.038, 0.19, Math.abs(u)) * (0.118 + layer * 0.057 + 0.026 * Math.cos(i * 0.42 + layer * 4) + 0.021 * roll()));
       for (let j = 0; j <= 5; j++) {
         const y = high * (1 - j * 0.2) - 4, d = z + j * 8 + roll() * 4;
         v.setXYZ(i + j * 129, x, y, d);
-        if (j > 0 && j < 4 && Math.abs(u) > 0.12 && roll() < 0.54) {
+        if (j > 0 && j < 4 && Math.abs(u) > 0.12 && Math.abs(u) < 0.47 && roll() < 0.54) {
           for (let k = 0; k < 4; k++) light(x + roll() * 6, y + roll() * 1.93, d + 6, 0.34 + roll() * 0.48, 0.46, 0.26 + roll() * 0.26);
         }
       }
@@ -638,7 +645,7 @@ function searchlights(root: THREE.Group) {
     root.add(m);
     return m;
   };
-  return { strength, left: beam(-16.6, 16, -121), right: beam(17.5, 17, -120), cross: beam(46, 20, -149) };
+  return { strength, left: beam(-16.6, 16, -121), right: beam(15.5, 17, -120), cross: beam(46, 20, -149) };
 }
 
 /** Leave the front of the jambs clear at z = 0.22 for the frame on the open way. */
@@ -673,8 +680,8 @@ function vault(skins: Skins) {
   stone.push(block(edge - last, WALL_H, 1, (last + edge) / 2, WALL_H / 2, -0.5, 0.54, 0.71));
   for (const s of [-1, 1]) {
     const x = s * (edge - 0.54);
-    stone.push(box(0.83, 4.2, 0.21, x, 2.44, 0.012), box(1.04, 0.5, 0.38, x, 0.25, 0.035),
-      box(1.04, 0.39, 0.38, x, 4.59, 0.035));
+    stone.push(box(0.83, 4.2, 0.21, x, 2.44, 0.012), box(1.04, 0.5, 0.38, x, 0.25, 0.008),
+      box(1.04, 0.39, 0.38, x, 4.59, 0.008));
     gold.push(box(0.96, 0.085, 0.29, x, 0.53, 0.059), box(0.96, 0.085, 0.29, x, 4.35, 0.059));
   }
   // A plain beam behind the fuse, then a projecting course of cut stone.
@@ -692,7 +699,7 @@ function vault(skins: Skins) {
 export class Heist extends Place {
   private readonly row = new THREE.Group();
   private readonly wake = { value: 0 };
-  private readonly posts: ReturnType<typeof standards>;
+  private readonly posts: ReturnType<typeof lampPosts>;
   private readonly beams: ReturnType<typeof searchlights>;
   private readonly distant: THREE.MeshBasicMaterial;
   private readonly kit: ReturnType<typeof vault>;
@@ -713,7 +720,7 @@ export class Heist extends Place {
     pave(this.root, skins);
     this.root.add(this.row);
     houses(this.row, skins, glass(this.wake));
-    this.posts = standards(this.row, skins);
+    this.posts = lampPosts(this.row, skins);
     this.distant = skyline(this.root, skins);
     fog(this.root);
     this.beams = searchlights(this.root);
@@ -738,7 +745,7 @@ export class Heist extends Place {
     this.wake.value = 0.32 * smooth(0.4, 0.53, hop);
     this.time += dt;
     this.beams.left.rotation.z = 0.52 + 0.43 * Math.sin(this.time * 0.54);
-    this.beams.right.rotation.z = -0.61 + 0.39 * Math.sin(this.time * 0.47 + 1.2);
+    this.beams.right.rotation.z = -0.43 + 0.36 * Math.sin(this.time * 0.47 + 1.2);
     this.beams.cross.rotation.z = 0.59 + 0.25 * Math.sin(this.time * 0.69 + 2.8);
   }
 

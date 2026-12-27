@@ -1,5 +1,5 @@
 import type { Hint } from '../engine/run.ts';
-import type { Outcome } from '../engine/types.ts';
+import type { Level, Outcome } from '../engine/types.ts';
 
 /** What fills the scout's lenses. Cartoon rules: it sees what it is thinking about. */
 export type Look = 'eye' | 'coin' | 'heart' | 'cross' | 'tick' | 'swap' | 'happy' | 'dizzy';
@@ -31,8 +31,50 @@ const LENS: Record<Look, string> = {
   dizzy: `<path fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M${swirl}"/>`,
 };
 
-/** The scout's face as flat art, for the crowd screen, the report and the phone page: the same empty armour as in the game. */
-export function scoutFace(look: Look): string {
+const mirrored = (side: string) => side + `<g transform="matrix(-1 0 0 1 240 0)">${side}</g>`;
+const eyes = (look: Look, glow: string, white: string) => [83, 157].map((x, i) => `<g transform="translate(${x} 130)"><circle r="35" fill="${glow}" opacity=".35"/><circle r="28" fill="${glow}" stroke="${INK}" stroke-width="5"/><circle r="23.5" fill="${white}"/><g class="lens-${'ab'[i]}">${LENS[look]}</g></g>`).join('');
+const brows = (look: Look, color: string, wide = 11) => [[wide + 10, INK], [wide, color]].map(([w, c]) => `<path stroke="${c}" stroke-width="${w}" stroke-linecap="round" d="${look === 'dizzy' ? 'M58 100 96 88M182 100 144 88' : 'M58 98 102 114M182 98 138 114'}"/>`).join('');
+const svg = (body: string) => `<svg class="scout-face" viewBox="0 0 240 232" aria-hidden="true">${body}</svg>`;
+
+/** The wind-up constable: an enamel face, a big moustache and a cap with a lamp in it. */
+function constable(look: Look): string {
+  const BLUE = '#2a4fc4', DARK = '#1b2f86', FACE = '#f5e6d3', BLUSH = '#eeb49c';
+  const jaw = look === 'happy' ? 12 : look === 'dizzy' ? 8 : 0;
+  return svg(`<g stroke="${INK}" stroke-width="5.5" stroke-linejoin="round">
+<path fill="${DARK}" d="M20 232c4-30 32-44 62-46h76c30 2 58 16 62 46z"/>${mirrored(`<path fill="${GOLD}" d="M18 206c10-14 26-20 44-22l4 14c-20 2-34 8-44 20z"/>`)}
+<path fill="${FACE}" d="M52 86h136v66c0 36-30 58-68 58s-68-22-68-58z"/>
+<path fill="${INK}" stroke="none" d="M94 184h52v${10 + jaw}H94z"/><path fill="${TUFT}" stroke-width="3.5" d="M97 186h46v8H97z"/><path stroke-width="3" d="M108 186v8M120 186v8M132 186v8"/>
+<path fill="${FACE}" d="M94 ${194 + jaw}h52l-5 24H99z"/></g>${mirrored(`<circle cx="64" cy="168" r="10" fill="${BLUSH}"/>`)}
+${eyes(look, GOLD, '#fff6d6')}
+<g stroke="${INK}" stroke-width="5" stroke-linejoin="round"><path fill="#3a2b3a" d="M120 172c-16-14-44-4-52 8-6 8-16 8-22 2 4 18 30 22 46 14 12-6 22-8 28-8s16 2 28 8c16 8 42 4 46-14-6 6-16 6-22-2-8-12-36-22-52-8z"/>
+<ellipse cx="120" cy="158" rx="17" ry="14" fill="${BLUSH}"/></g>${brows(look, '#3a2b3a')}
+<g stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"><path fill="${BLUE}" d="M12 46C20 18 70 6 120 6s100 12 108 40c2 10-14 20-40 26H52C26 66 10 56 12 46z"/><path fill="${INK}" d="M46 68h148v18H46z"/>
+<path fill="${IRON}" d="M36 98c26-18 142-18 168 0 4 6-2 10-8 8-46-10-106-10-152 0-6 2-12-2-8-8z"/><path fill="none" stroke="${GOLD}" stroke-width="6" d="M50 78h140"/>
+<circle cx="120" cy="48" r="25" fill="${GOLD}"/><circle cx="120" cy="48" r="16" fill="#8fc4ff"/></g><circle cx="120" cy="48" r="9" fill="#fff"/>`);
+}
+
+/** The ice giant: five great splinters for a crown and icicles for a beard. */
+function rime(look: Look): string {
+  const ICE = '#3f86ea', PALE = '#a9dcff', DEEP = '#1f4aa8', ROCK = '#4a4672';
+  const mouth = look === 'happy' ? 'M88 182h64c-4 20-16 26-32 26s-28-6-32-26z' : look === 'dizzy' ? 'M106 186a14 12 0 1 0 28 0 14 12 0 1 0-28 0z' : 'M94 184h52v8H94z';
+  return svg(`<g stroke="${INK}" stroke-width="5.5" stroke-linejoin="round">
+${mirrored(`<path fill="${ROCK}" d="M50 150 14 168 4 206l20 24 44-6z"/><path fill="${PALE}" d="M14 168 22 140l14 18zM36 158l12-26 8 22z"/>`)}
+${mirrored(`<path fill="${ICE}" d="M56 84 6 30l22 76zM92 66 54 4l2 80z"/><path fill="${PALE}" stroke="none" d="M50 82 14 40l20 58zM84 66 60 18l4 58z"/>`)}<path fill="${ICE}" d="M94 66 120 0l26 66z"/><path fill="${PALE}" stroke="none" d="M112 62l8-46 4 46z"/>
+<path fill="${ICE}" d="M46 92 66 64l54-8 54 8 20 28 2 60-26 46-50 22-50-22-26-46z"/></g>
+<path fill="${DEEP}" opacity=".55" d="M46 150l32 18 42 48-50-20zM194 150l-32 18-42 48 50-20z"/><path fill="${PALE}" opacity=".75" d="M72 72l46-8 2 22-40 6z"/>
+<path fill="#eafaff" stroke="${INK}" stroke-width="5" stroke-linejoin="round" d="${mouth}"/>
+${eyes(look, PALE, '#ffffff')}
+<g fill="#f4fbff" stroke="${INK}" stroke-width="4" stroke-linejoin="round">${mirrored('<path d="M120 160c-22-8-46 0-60 18l8 16 8-8 4 14 10-14 6 12 8-14 6 8 10-14z"/>')}<path d="M100 206l8 26 6-16 6 16 6-16 6 16 8-26-20 6z"/></g>
+<path fill="${ICE}" stroke="${INK}" stroke-width="5" stroke-linejoin="round" d="M120 122l14 34-14 8-14-8z"/>${brows(look, ROCK, 14)}`);
+}
+
+/** The hunter's face as flat art, for the report and the phone page. */
+export function scoutFace(look: Look, level: Level = 'castle'): string {
+  return level === 'heist' ? constable(look) : level === 'storm' ? rime(look) : samurai(look);
+}
+
+/** The same empty armour as in the game. */
+function samurai(look: Look): string {
   const fang = (x: number, y: number, h: number) => `M${x - 5} ${y}h10l-5 ${h}z`;
   const mouth = look === 'happy' ? `<path fill="${EMBER}" stroke="${HOT}" stroke-width="5" d="M90 177h60c-3 19-14 27-30 27s-27-8-30-27z"/><path fill="${INK}" d="${[100, 113, 127, 140].map((x) => fang(x, 178, 11)).join('')}${fang(110, 201, -9)}${fang(130, 201, -9)}"/>`
     : look === 'dizzy' ? `<circle cx="120" cy="187" r="13" fill="${EMBER}" stroke="${HOT}" stroke-width="5"/>`

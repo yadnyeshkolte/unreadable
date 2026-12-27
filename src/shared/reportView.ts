@@ -70,7 +70,7 @@ export function reportHtml(d: ReportData): string {
   return `
   <article class="sheet ${mood}">
     <header>
-      ${scoutFace(mood)}
+      ${scoutFace(mood, d.level)}
       <div>
         <p class="who">Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}</p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
