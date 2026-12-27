@@ -91,7 +91,9 @@ kbd:nth-child(3) { background: #ff7d3c; }
 .today h2 { font-size: 1.02em; font-weight: 900; margin-bottom: 0.35em; }
 #title nav { grid-column: 1; grid-row: 5; display: flex; gap: 8px 22px; flex-wrap: wrap; font-size: clamp(13px, 1.7vmin, 18px); font-weight: 700; margin-top: 2.2vmin; }
 #title nav button { border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); padding: 0.5em 0.9em; }
-#title nav button:hover { background: var(--wall); }
+#title nav #my-report { background: var(--coin); color: var(--ink); font-weight: 900; }
+#title nav #my-report kbd { width: 1.5em; height: 1.5em; margin-right: 0.2em; font-size: 0.8em; border-width: 2px; background: var(--paper); }
+#title nav button:hover, #title nav #my-report:hover { background: var(--paper); color: var(--ink); }
 
 /* The way out, in the same corner while playing and after a run. */
 #leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: clamp(12px, 3vmin, 40px); left: clamp(12px, 3vmin, 40px); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
@@ -350,9 +352,10 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .claim-actions [type=submit] { font-size: 16px; padding: 0.5em 1em; }
   #games { font-size: 10.5px; width: 62vw; }
   #games button { padding: 0.8em 0.9em 0.6em; gap: 0.1em 0.6em; }
-  .go { margin-top: 10px; }
+  .go { margin-top: 6px; }
   .start { font-size: 17px; }
-  #title nav { margin-top: 6px; font-size: 11px; }
+  #title nav { margin-top: 5px; gap: 4px 8px; font-size: 11px; }
+  #title nav button { padding: 0.25em 0.7em; }
   .hint { font-size: 13px; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }

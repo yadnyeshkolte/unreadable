@@ -47,15 +47,16 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | Get grabbed | It costs your streak and 3 seconds, or 4 in The Heist. In The Storm the run is over |
 | Finish | 60 seconds. Points count double in the last 10 |
 | Leave | The cross in the corner, Escape, or Select on a gamepad. A run you leave is not saved |
-| Next game | The end screen offers the other two. You sign once: your three letters stay with you until the next player |
+| Next game | The end screen offers the other two. You sign once. Your three letters and your report stay in your browser, also after you close the page. **Not you?** on the home page lets somebody else play |
+| Your report | **My report** on the home page, or the down arrow. All your runs in the three games make one report, and each run can be opened by itself |
 
 The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Its eyes show it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
 ## Challenge a friend
 
-Scan the QR code after a run and your report opens on your phone. **Send to a friend** shares it. Their button says "Beat KAI's 48,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
+Press **Share my report**, or scan the QR code with a phone. **Send to a friend** then shares the link. Their button says "Beat KAI's 48,300", and the game then shows how far ahead you are while they play. At the end they see who won and can send their own report back.
 
-The link holds the run itself, not a score. The game replays the run to work out the points, so there is no account and no score in the link to edit.
+The link holds the runs themselves, not a score. The game replays them to work out the points, so there is no account and no score in the link to edit.
 
 ## The world board
 
@@ -63,18 +64,20 @@ Online, the home page also shows today's best players everywhere, and the all-ti
 
 The browser never sends a score. It sends the number the run was built from and what the player did, and the server plays the same run again to work out the points. Runs that do not add up are refused: a hand dodged that never came, a reaction faster than a person, more than a minute of play. That makes a false score hard to send, not impossible: a program that plays well would still pass.
 
-It keeps three letters, points and the username a champion chose to show. It is optional: with no network, or switched off in Booth settings, the game uses the board on that computer.
+It keeps three letters, points and the username a champion chose to show. It is always on. With no network, the game uses the board on that computer.
 
 ![The crowd screen on a second monitor: the giant's thoughts, the gates and today's best](docs/images/crowd.jpg)
 
 ## What a booth needs
+
+At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?booth). One computer then serves many visitors: the screens move on by themselves, every visitor starts clean, and staff get a settings button. Without it the game belongs to one person, and nothing they did disappears by itself.
 
 | Need | How it works | Check it |
 |---|---|---|
 | Start, play, clear ending | Choose a game, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
 | Under 3 minutes | The clock is 60 seconds, and a grab only ever takes time away | `npm test` checks the clock |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
-| Clean reset | One key for the next player. Walk away and it returns to the title by itself | `npm run check:browser` |
+| Clean reset | One key for the next player. Walk away and it returns to the title by itself, without the last name or report. The day's board starts empty every morning | `npm run check:browser` |
 | Runs all day | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower, hot or on battery, the picture gets softer to keep the game quick. The Storm is the heaviest: right after minutes of heavy tests it ran at 55 | `npm run check:browser` times all three games |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
@@ -180,7 +183,7 @@ npm run build
 npm run booth
 ```
 
-Open http://localhost:4173, then press **Open crowd screen** and drag that window to the second monitor. Both windows must be in the same browser. Then click the game window once so it gets the keys, and never cover it with another window: browsers pause a window nobody can see.
+Open http://localhost:4173/?booth, then press **Open crowd screen** and drag that window to the second monitor. Both windows must be in the same browser. Then click the game window once so it gets the keys, and never cover it with another window: browsers pause a window nobody can see.
 
 | Command | What it does |
 |---|---|

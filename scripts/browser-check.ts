@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import jsQR from 'jsqr';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { GAME } from '../src/engine/config.ts';
-import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
+import { decodeCard, decodeCards, encodeCard, replay } from '../src/shared/codec.ts';
 import { LEVEL_IDS, type Gate } from '../src/engine/types.ts';
 import { launch } from './browser.ts';
 import { emptyWorld, SHOWN, worldDay } from '../src/online/world.ts';
@@ -178,7 +178,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       Object.assign(window, { heard });
       new BroadcastChannel('unreadable').onmessage = (e) => heard.push(e.data);
     });
-    const page = await open(ctx, url);
+    const page = await open(ctx, `${url}/?booth`);
     await settle(page);
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
@@ -232,6 +232,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowLeft');
     await until(page, 'screen === "title"');
     await settle(page);
+    assert.deepEqual([await page.locator('#who').isVisible(), await page.locator('#my-report').isVisible()], [false, false], 'the next visitor sees the last one');
+    assert.equal(await page.evaluate(() => Object.keys(sessionStorage).length), 0, 'a booth keeps something of the last visitor');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.textContent('#points'), '0');
     assert.equal(await page.textContent('#multiplier'), '');
@@ -500,9 +502,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
   },
 
-  async 'the end of a run starts another with one press, and moves on by itself'(b, url) {
+  async 'the end of a run starts another with one press, and at a booth moves on by itself'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    const page = await open(ctx, url);
+    const page = await open(ctx, `${url}/?booth`);
     await settle(page);
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
@@ -523,7 +525,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await settle(page);
     await page.tap('#sign-done');
     await until(page, 'screen === "report"');
-    assert.equal((await page.textContent('#challenge-return'))!.trim(), 'Open my report');
+    assert.equal((await page.textContent('#challenge-return'))!.trim(), 'Share my report');
     assert.ok(await page.locator('#challenge-return').isVisible(), 'a phone has no way to its own report');
     await settle(page);
     await page.tap('#again');
@@ -595,15 +597,47 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.match((await page.textContent('#end-saved'))!, /^Saved as KAI, \d+\w\w today$/);
     await page.keyboard.press('ArrowLeft');
     await until(page, 'screen === "report"');
+    assert.match((await page.textContent('#report .who'))!, /KAI, all 2 runs/);
+    await page.click('#report [data-run="1"]');
     assert.match((await page.textContent('#report .who'))!, /KAI in The Storm/);
-    await settle(page);
+    assert.equal(await page.textContent('#report .points'), points.toLocaleString('en'), 'the first run opened with another score');
+    assert.equal(decodeCard(new URL(await scan(page)).hash.slice(1))!.level, 'storm');
+    await page.click('#report .all-runs');
+    const shared = new URL((await page.getAttribute('#challenge-return', 'href'))!).hash;
+    assert.equal(decodeCards(shared.slice(1)).length, 2, 'the shared link does not hold both runs');
 
-    // The next player starts from the beginning.
+    // On somebody's own computer nothing goes away by itself. A booth moves on after 35 seconds here.
+    await page.waitForTimeout(38_000);
+    assert.equal(await game(page, 'screen'), 'report', 'the report left by itself');
     await page.click('#next');
     await until(page, 'screen === "title"');
-    assert.equal(await page.locator('#who').isVisible(), false, 'the next player has the name of the last one');
-    assert.equal(await game(page, 'level'), 'castle');
-    return 'left by key and by button; one name for two games; gone for the next player';
+    const known = async (p: Page, runs: string) => {
+      assert.match((await p.textContent('#who'))!, /^Playing as KAI/);
+      assert.equal((await p.textContent('#my-report-text'))!, runs);
+    };
+    await known(page, 'My report (2 runs)');
+    await settle(page);
+    await page.keyboard.press('ArrowRight');
+    await known(page, 'My report (2 runs)');
+    await page.keyboard.press('ArrowDown');
+    await until(page, 'screen === "report"');
+    assert.match((await page.textContent('#report .who'))!, /KAI, all 2 runs/);
+    // Closed and opened again, and with none of the switches that belong to staff.
+    await page.close();
+    const later = await open(ctx, url);
+    await settle(later);
+    await known(later, 'My report (2 runs)');
+    assert.equal(await later.locator('#open-staff').isVisible(), false, 'players can open the booth settings');
+    await later.keyboard.press('Shift+S');
+    assert.equal(await later.locator('#staff').isVisible(), false);
+    // Somebody else takes over, then the first one signs again.
+    await later.click('#who');
+    assert.equal(await later.locator('#my-report').isVisible(), false, 'somebody else can read the report');
+    const report = await open(ctx, `${url}/report.html${shared}`);
+    assert.match((await report.textContent('.who'))!, /KAI, all 2 runs/);
+    await report.click('[data-run="1"]');
+    assert.equal(await report.textContent('.challenge-button'), `Beat KAI's ${points.toLocaleString('en')}`);
+    return 'left by key and by button; one name and one report for every game, still there after 38 seconds and after closing the page';
   },
 
   async 'the world board plays the run again and shows the champion an account box'(b) {
@@ -735,7 +769,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   async 'three games keep three scores, and one catch ends the storm'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
     const crowd = await open(ctx, `${url}/crowd.html`);
-    const page = await open(ctx, url);
+    const page = await open(ctx, `${url}/?booth`);
     const walls: number[] = [];
     for (const [at, level, name] of [[1, 'heist', 'ZOE'], [2, 'storm', 'LEO']] as const) {
       await until(page, 'screen === "title"');
@@ -969,9 +1003,14 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     store.world = { ...full, rev: 1 };
     const online = await serveGame(0, store);
     await Promise.all([url, online.url].flatMap((from) => sizes.map((size) => [from, ...size] as const)).map(async ([from, width, height]) => {
-      const page = await open(await b.newContext({ viewport: { width, height } }), from);
+      const world = from !== url, ctx = await b.newContext({ viewport: { width, height } });
+      // A player with a full report, so every button that the title can have is there.
+      if (world) await ctx.addInitScript((card) => {
+        localStorage.setItem('unreadable.player.name', 'WWW');
+        localStorage.setItem('unreadable.player.runs.WWW', JSON.stringify(Array(30).fill(card)));
+      }, challengeCard);
+      const page = await open(ctx, world ? from : `${from}/?booth`);
       await settle(page);
-      const world = from !== url;
       if (world) await page.waitForSelector('#champion:not([hidden])');
       const check = async (screen: string, ids: string[]) => {
         for (const id of ids) {
@@ -982,7 +1021,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       // Small screens leave the board out, so the scout's face stays in view.
       const board = await page.locator('.today').isVisible();
       assert.equal(board, width > height && height > 560, `the board is wrong on the title at ${width}x${height}`);
-      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '#games [data-level="castle"]', '#games [data-level="heist"]', '#games [data-level="storm"]', '.start', '#open-staff', ...(board ? ['.today'] : []), ...(world ? ['#champion'] : [])]);
+      await check('title', ['.logo > span:nth-child(1)', '.logo > span:nth-child(2)', '.logo > span:nth-child(3)', '#says', '#games [data-level="castle"]', '#games [data-level="heist"]', '#games [data-level="storm"]', '.start', ...(world ? ['#my-report', '#who', '#sound'] : ['#open-staff']), ...(board ? ['.today'] : []), ...(world ? ['#champion'] : [])]);
       const boxes = await Promise.all(['.logo', '#says', '#games', '.start', '#title nav', ...(board ? ['.today'] : []), ...(world ? ['#champion'] : [])].map(async (id) => ({ id, ...(await page.locator(id).boundingBox())! })));
       for (const [i, a] of boxes.entries()) for (const c of boxes.slice(i + 1)) {
         const over = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x) > 12 && Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y) > 12;

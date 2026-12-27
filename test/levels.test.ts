@@ -101,7 +101,7 @@ describe('scores stay apart', () => {
     expect(decodeCard(encodeCard({ level: 'castle', name: 'KAI', day: '2027-01-05', rounds: more }))).not.toBeNull();
   });
 
-  it('gives every game a board of its own, and clearing one leaves the others', () => {
+  it('gives every game a board of its own, and old days of one leave the others alone', () => {
     const map = new Map<string, string>();
     const shelf: Shelf = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k), key: (i) => [...map.keys()][i] ?? null, get length() { return map.size; } };
     const at = new Date(2027, 0, 5, 12).getTime(), day = '2027-01-05';
@@ -110,9 +110,6 @@ describe('scores stay apart', () => {
     for (let d = 0; d < 20; d++) boards.forEach((b, i) => b.add({ id: `${i}-${d}`, name: 'KAI', points: 100 * (i + 1), caught: 0, choices: 1, bestStreak: 1, at: at + d * 86_400_000 }));
     for (const [i, b] of boards.entries()) expect(b.day('2027-01-24').map((e) => e.points)).toEqual([100 * (i + 1)]);
     expect(map.size).toBe(14 * 3);
-    boards[0]!.clear('2027-01-24');
-    expect(boards[0]!.day('2027-01-24')).toEqual([]);
-    expect(boards[1]!.day('2027-01-24')).toHaveLength(1);
     expect(boards[0]!.day(day)).toEqual([]);
   });
 });

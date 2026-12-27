@@ -10,12 +10,13 @@ import { dayOf, openBoard, shelfOf, type Board, type Entry } from '../shared/boa
 import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender, type CrowdMessage } from '../shared/channel.ts';
 import { challengeProgress, challengeResult, challengeTitle, readChallenge, type ChallengeTarget } from '../shared/challenge.ts';
-import { encodeCard } from '../shared/codec.ts';
+import { cardPoints, decodeCard, encodeCard, type Card } from '../shared/codec.ts';
 import { lookFor } from '../shared/looks.ts';
 import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
+import { openPlayer, type Crown } from '../shared/player.ts';
 import { qrSvg, reportLink } from '../shared/qr.ts';
-import { fmt, ordinal, reportHtml } from '../shared/reportView.ts';
+import { allRunsHtml, fmt, ordinal, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
 import { Input, type Press } from './input.ts';
@@ -35,6 +36,12 @@ const query = new URLSearchParams(location.search);
 const soak = query.has('soak');
 const speed = soak ? Math.min(120, Math.max(1, Number(query.get('speed')) || 1)) : 1;
 const space = soak ? 'soak.' : '';
+/**
+ * `?booth` is one computer for many visitors: the screens move on by themselves and the next player starts clean.
+ * Without it the game belongs to one person, so nothing they did disappears by itself.
+ */
+const booth = soak || query.has('booth');
+document.body.toggleAttribute('data-booth', booth);
 let challenge = readChallenge(location.hash);
 let runChallenge: ChallengeTarget | null = null;
 
@@ -55,10 +62,12 @@ stage.calm = calm.matches;
 calm.addEventListener('change', () => (stage.calm = calm.matches));
 
 type Screen = 'title' | 'play' | 'end' | 'sign' | 'report';
-/** The end of a run waits this long for a press, then asks for the letters, so a booth never gets stuck. */
+/** At a booth, the end of a run waits this long for a press, then asks for the letters, so it never gets stuck. */
 const END_SECONDS = 15;
 const SIGN_SECONDS = 25;
 const REPORT_SECONDS = 35;
+/** A shared link holds this many runs. More would make it too long for some chat apps. */
+const LINK_RUNS = 10;
 /** Presses are ignored for a moment after a screen appears, so nobody skips it by accident. */
 const GRACE = 0.55;
 /** Longer after a run, because people are still hammering keys. */
@@ -75,22 +84,18 @@ let typingLeft = 0;
 const waitForTyping = (): void => { typingLeft = 60; };
 let finished: Run | null = null;
 /** The run on show, once it is on the board. */
-interface Saved { run: Run; name: string; code: string; place: number }
+interface Saved { run: Run; name: string; place: number }
 let saved: Saved | null = null;
-/** Three letters, once somebody has signed. They last until the next player, or until this tab closes. */
-const NAME_KEY = `unreadable.name.${space}`;
-let player = sessionGet();
+/** Three letters, once somebody has signed, with their runs and records. */
+const player = openPlayer(space, booth);
+/** The run of this player that is open in the report. Null shows all of them together. */
+let opened: number | null = null;
 /** The number this run was built from. With it the world board can play the run again. */
 let seed = 0;
-/** Games in which this player holds the best score ever, and may put an account beside it. As long as the name lasts. */
-interface Crown { key: string; points: number; asked: boolean }
-const CROWN_KEY = `unreadable.crowns.${space}`;
-let crowns: Partial<Record<Level, Crown>> = {};
-try { if (player) crowns = JSON.parse(sessionStorage.getItem(CROWN_KEY) ?? '{}') ?? {}; } catch { /* no records then */ }
-const world = new WorldBoard(!soak && localGet('unreadable.world') !== 'off', () => drawGames());
+const world = new WorldBoard(!soak, () => drawGames());
 /** The game somebody asked for while their score still needs a name. */
 let bound: Level | null = null;
-/** A title that nobody touches for this long belongs to the next player. */
+/** At a booth, a title that nobody touches for this long belongs to the next player. */
 const AWAY_SECONDS = 90;
 let letters = [0, 0, 0];
 let spot = 0;
@@ -114,28 +119,23 @@ function localSet(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* the setting lasts until the page closes */ }
 }
 
-function sessionGet(): string | null {
-  try { const name = sessionStorage.getItem(NAME_KEY); return name && /^[A-Z]{3}$/.test(name) ? name : null; } catch { return null; }
-}
-function remember(name: string | null): void {
-  player = name;
-  try { if (name) sessionStorage.setItem(NAME_KEY, name); else sessionStorage.removeItem(NAME_KEY); } catch { /* it lasts until the page closes */ }
+/** Somebody else plays now. */
+function changePlayer(): void {
+  player.leave();
   drawPlayer();
-  // Without the name nobody can change what its records show.
-  if (!name) { keepCrowns({}); drawGames(); }
-}
-function keepCrowns(next: Partial<Record<Level, Crown>>): void {
-  crowns = next;
-  try { sessionStorage.setItem(CROWN_KEY, JSON.stringify(next)); } catch { /* they last until the page closes */ }
+  drawGames();
 }
 /** This player's record in a game, while nobody has beaten it. */
 function crownOf(l: Level): Crown | null {
-  const crown = crowns[l];
+  const crown = player.crowns[l];
   return crown && world.now?.champions[l]?.points === crown.points ? crown : null;
 }
 function drawPlayer(): void {
-  $('who').hidden = !player;
-  $('who').textContent = player ? `Playing as ${player}. Not you?` : '';
+  const { name } = player, runs = player.runs.length;
+  $('who').hidden = !name;
+  $('who').textContent = name ? `Playing as ${name}. Not you?` : '';
+  $('my-report').hidden = !runs;
+  $('my-report-text').textContent = `My report (${runs} ${runs === 1 ? 'run' : 'runs'})`;
 }
 
 /** The giant steps up on the title and at the end of a run, and wide screens move it over to leave the left side to the words. */
@@ -305,7 +305,7 @@ const live: PlayEvents = {
     sound.finish();
   },
   abandoned() {
-    nextPlayer();
+    if (booth) nextPlayer(); else goHome();
   },
 };
 const silent: PlayEvents = { open() {}, hand() {}, settle() {}, impact() {}, done: demo, abandoned: demo };
@@ -422,7 +422,7 @@ let visit = 0;
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
   visit++;
-  remember(null);
+  changePlayer();
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
 }
@@ -438,7 +438,7 @@ function choose(next: Level): void {
 
 /** From one game straight into another. A score without a name asks for one first, or it would be lost. */
 async function playOther(next: Level): Promise<void> {
-  if (finished?.points && !saved && !player) { toSign(finished, next); return; }
+  if (finished?.points && !saved && !player.name) { toSign(finished, next); return; }
   choose(next);
   await dressStage();
   if (screen === 'title' && level === next && !staff.open && !claim.open && !('loading' in document.body.dataset)) startRun();
@@ -495,7 +495,7 @@ function toEnd(run: Run): void {
   const key = `unreadable.best2.${shelfOf(space, level)}`, best = Number(localGet(key)) || 0, gap = run.points - best;
   if (gap > 0) localSet(key, String(run.points));
   // Somebody who has signed once does not have to do it again.
-  saved = player && run.points ? save(run, player) : null;
+  saved = player.name && run.points ? save(run, player.name) : null;
   const place = saved?.place ?? boards[level].placeFor(run.points, dayOf(Date.now()));
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const won = $('end-result');
@@ -578,12 +578,12 @@ function sign(byHand = true): void {
   const run = finished;
   if (!run || screen !== 'sign') return;
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
-  remember(name);
+  player.sign(name);
   saved = save(run, name, byHand);
   sound.signed();
   tell({ type: 'board' });
   if (bound) void playOther(bound);
-  else toReport(saved);
+  else toReport();
 }
 
 /** Puts a run on today's board of its game, and sends it to the world board, unless nobody was there to sign it. */
@@ -593,43 +593,58 @@ function save(run: Run, name: string, byHand = true): Saved {
   const entry: Entry = { id: `${at}-${runs}`, name, points: run.points, caught: s.caught, choices: s.choices, bestStreak: run.bestStreak, at, card: code };
   const place = boards[level].add(entry);
   newId = entry.id;
+  player.keep(code);
+  drawPlayer();
   const of = level, by = visit;
   if (byHand) void world.send(run, seed, name).then((record) => {
-    if (!record || player !== name || visit !== by) return;
-    keepCrowns({ ...crowns, [of]: { ...record, asked: false } });
+    if (!record || player.name !== name || visit !== by) return;
+    player.crown(of, { ...record, asked: false });
     drawGames();
     offerClaim();
   });
-  return { run, name, code, place };
+  return { run, name, place };
 }
 
-function toReport({ run, name, code, place }: Saved): void {
+/** This player's report: all their runs together, or the only one. After a challenge it opens on the run that answered it. */
+function toReport(): void {
   finished = null;
-  const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
-  const verdict = $('challenge-verdict');
-  verdict.hidden = !result;
-  verdict.className = `challenge-verdict slab ${result?.result ?? ''}`;
-  verdict.textContent = result?.text ?? '';
-  // The QR code is no use on the phone that shows it, so a touch screen gets a button too.
-  const returnLink = $<HTMLAnchorElement>('challenge-return'), offer = !!runChallenge || touch.matches;
-  returnLink.hidden = !offer;
-  returnLink.textContent = runChallenge ? 'Send your report back' : 'Open my report';
-  returnLink.href = offer ? reportLink(code) : '';
-  $('report-body').innerHTML = reportHtml({
-    name,
-    level,
-    points: run.points,
-    rounds: run.rounds,
-    place: `${ordinal(place)} today`,
-    side: `${qrSvg(reportLink(code))}<p>Scan to keep this report on your phone.</p>`,
-  });
-  $('report').scrollTop = 0;
+  opened = player.runs.length === 1 || (saved && runChallenge) ? 0 : null;
+  drawReport();
   show('report');
+}
+
+function drawReport(): void {
+  const cards = player.runs.map(decodeCard).filter((c): c is Card => !!c), card = cards[opened ?? 0];
+  if (!card) return;
+  const answered = saved && runChallenge ? challengeResult(runChallenge, saved.run.points) : null;
+  const verdict = $('challenge-verdict');
+  verdict.hidden = !answered || opened !== 0;
+  verdict.className = `challenge-verdict slab ${answered?.result ?? ''}`;
+  verdict.textContent = answered?.text ?? '';
+  // One run fits in a code that a phone can read. A link has room for more.
+  const one = encodeCard(card), link = reportLink(opened === null ? player.runs.slice(0, LINK_RUNS).join('.') : one);
+  // The code is no use on the phone that shows it. A booth screen has no use for the button, except to answer a friend.
+  const send = $<HTMLAnchorElement>('challenge-return'), offer = !!answered || !booth || touch.matches;
+  send.hidden = !offer;
+  send.textContent = answered ? 'Send your report back' : 'Share my report';
+  send.href = offer ? link : '';
+  const code = `${qrSvg(reportLink(one))}<p>${opened === null ? 'Scan to keep your last run' : 'Scan to keep this report'} on your phone.</p>`;
+  $('report-body').innerHTML = opened === null ? allRunsHtml(cards, code) : reportHtml({
+    name: card.name,
+    level: card.level,
+    points: cardPoints(card),
+    rounds: card.rounds,
+    place: saved && opened === 0 ? `${ordinal(saved.place)} today` : playedOn(card),
+    side: code,
+    of: cards.length,
+  });
+  $('again-text').textContent = saved ? 'Play again' : `Play ${THEMES[level].name}`;
+  $('report').scrollTop = 0;
 }
 
 /** What the left button at the end does: sign, or look at the report of a run that is signed already. */
 function onward(): void {
-  if (saved) toReport(saved);
+  if (saved) toReport();
   else if (finished) toSign(finished);
 }
 
@@ -646,7 +661,8 @@ function press(p: Press, at: number, tapped: boolean): void {
   if (!graceOver()) return;
   if (screen === 'title') {
     if (p === 'up' || tapped) startRun();
-    else if (p !== 'down') pickGame(LEVEL_IDS[(LEVEL_IDS.indexOf(level) + (p === 'left' ? 2 : 1)) % 3]!);
+    else if (p === 'down') { if (player.runs.length) toReport(); }
+    else pickGame(LEVEL_IDS[(LEVEL_IDS.indexOf(level) + (p === 'left' ? 2 : 1)) % 3]!);
   }
   else if (screen === 'end') {
     if (p === 'up') startRun();
@@ -660,7 +676,7 @@ function press(p: Press, at: number, tapped: boolean): void {
     else if (spot === 2) sign();
     else { spot++; drawLetters(); }
   } else if (p === 'up') startRun();
-  else if (p === 'left') nextPlayer();
+  else if (p === 'left') { if (booth) nextPlayer(); else goHome(); }
   else if (p === 'right') choose(nextGame(level));
 }
 
@@ -689,7 +705,7 @@ window.addEventListener('keydown', (e) => {
         sound.letter();
       }
     } else if (e.code === 'Enter' && !e.repeat) { e.preventDefault(); sign(); }
-  } else if (e.shiftKey && e.code === 'KeyS' && screen === 'title') openStaff();
+  } else if (e.shiftKey && e.code === 'KeyS' && screen === 'title' && booth) openStaff();
 }, true);
 
 $('letters').addEventListener('click', (e) => {
@@ -712,9 +728,18 @@ $('sign-skip').addEventListener('click', () => {
 });
 $('leave').addEventListener('click', () => { if (screen === 'play' || graceOver()) goBack(); });
 $('other').addEventListener('click', () => since >= GRACE && choose(nextGame(level)));
-$('who').addEventListener('click', () => remember(null));
+$('who').addEventListener('click', changePlayer);
+$('my-report').addEventListener('click', () => screen === 'title' && player.runs.length && toReport());
 $('again').addEventListener('click', () => since >= GRACE && startRun());
-$('next').addEventListener('click', () => since >= GRACE && nextPlayer());
+$('next').addEventListener('click', () => { if (since >= GRACE) { if (booth) nextPlayer(); else goHome(); } });
+$('next-text').textContent = booth ? 'Next player' : 'Home';
+$('report-body').addEventListener('click', (e) => {
+  const to = (e.target as Element).closest<HTMLElement>('[data-run]')?.dataset.run;
+  if (!to || screen !== 'report') return;
+  since = Math.min(since, GRACE);
+  opened = to === 'all' ? null : Number(to);
+  drawReport();
+});
 
 const openCrowd = () => window.open(`/crowd.html${soak ? '?soak' : ''}`, 'unreadable-crowd', 'popup,width=1280,height=720');
 $('open-crowd').addEventListener('click', openCrowd);
@@ -737,7 +762,7 @@ function offerClaim(again: Level | null = null): void {
   const of = again ?? LEVEL_IDS.find((l) => crownOf(l)?.asked === false), crown = of && crownOf(of);
   if (!of || !crown || claim.open || staff.open || screen === 'play' || screen === 'sign') return;
   asking = of;
-  keepCrowns({ ...crowns, [of]: { ...crown, asked: true } });
+  player.crown(of, { ...crown, asked: true });
   const best = world.now?.champions[of], had = best && cleanHandle(best.network, best.handle);
   $('claim-title').textContent = `You hold the all-time record in ${THEMES[of].name}!`;
   $<HTMLInputElement>('handle').value = had ?? '';
@@ -766,7 +791,7 @@ $('claim-form').addEventListener('submit', async (e) => {
     return;
   }
   send.disabled = true;
-  const done = await world.claim(asking, crowns[asking]?.key ?? '', network, handle);
+  const done = await world.claim(asking, player.crowns[asking]?.key ?? '', network, handle);
   send.disabled = false;
   if (done) claim.close();
   else $('claim-status').textContent = 'That did not work. Somebody may have beaten your score.';
@@ -774,26 +799,16 @@ $('claim-form').addEventListener('submit', async (e) => {
 
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
-let clearArmed = false;
 const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now())));
 function openStaff(): void {
-  clearArmed = false;
-  staff.querySelector('[data-do="clear"]')!.textContent = "Clear today's boards";
-  staff.querySelector('[data-do="world"]')!.textContent = `World board is ${world.on ? 'on' : 'off'}`;
   const n = todaysRuns().length;
   status.textContent = `${n} ${n === 1 ? 'run' : 'runs'} on today's three boards.${LEVEL_IDS.every((l) => boards[l].storageWorks) ? '' : ' This browser is not saving scores. They will be lost when the page closes.'}`;
   staff.showModal();
 }
+$('open-staff').hidden = !booth;
 $('open-staff').addEventListener('click', openStaff);
 staff.addEventListener('click', async (e) => {
-  const button = (e.target as Element).closest<HTMLElement>('[data-do]');
-  const today = dayOf(Date.now());
-  switch (button?.dataset.do) {
-    case 'world':
-      world.on = !world.on;
-      localSet('unreadable.world', world.on ? 'on' : 'off');
-      button!.textContent = `World board is ${world.on ? 'on' : 'off'}`;
-      break;
+  switch ((e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do) {
     case 'fullscreen':
       await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { status.textContent = 'This browser does not allow full screen.'; });
       break;
@@ -803,18 +818,6 @@ staff.addEventListener('click', async (e) => {
         await navigator.clipboard.writeText(JSON.stringify(todaysRuns(), null, 1));
         status.textContent = `Copied ${todaysRuns().length} runs.`;
       } catch { status.textContent = 'The browser blocked copying. Click the page and try again.'; }
-      break;
-    case 'clear':
-      if (!clearArmed) {
-        clearArmed = true;
-        button.textContent = 'Press again to delete every score from today, in all three games';
-      } else {
-        for (const l of LEVEL_IDS) boards[l].clear(today);
-        newId = undefined;
-        tell({ type: 'board' });
-        staff.close();
-        nextPlayer();
-      }
       break;
     case 'close': staff.close();
   }
@@ -868,11 +871,11 @@ function step(dt: number): void {
   }
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
-  if (screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
-  if (screen === 'title' && player && !soak && since > AWAY_SECONDS) nextPlayer();
-  if (screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
+  if (booth && screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
+  if (booth && screen === 'title' && player.name && !soak && since > AWAY_SECONDS) nextPlayer();
+  if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
-    if (runChallenge) $('reset-in').textContent = '';
+    if (runChallenge || !booth) $('reset-in').textContent = '';
     else {
       const left = (soak ? 1 : REPORT_SECONDS) - since;
       if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;

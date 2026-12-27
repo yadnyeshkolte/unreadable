@@ -40,8 +40,9 @@
           </div>
         </aside>
         <nav>
+          <button id="my-report" type="button" hidden><kbd class="for-keys"><i class="arrow down"></i></kbd> <span id="my-report-text"></span></button>
           <button id="who" type="button" hidden></button>
-          <button id="open-crowd" type="button">Open crowd screen</button>
+          <button id="open-crowd" class="for-keys" type="button">Open crowd screen</button>
           <button id="sound" type="button">Sound is on</button>
           <button id="open-staff" type="button">Booth settings</button>
         </nav>
@@ -97,10 +98,10 @@
         <p id="challenge-verdict" class="challenge-verdict slab" aria-live="polite" hidden></p>
         <div id="report-body"></div>
         <div class="report-actions">
-          <button id="again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> Play again</button>
-          <a id="challenge-return" class="report-link" hidden>Send your report back</a>
+          <button id="again" type="button"><kbd class="for-keys"><i class="arrow"></i></kbd> <span id="again-text">Play again</span></button>
+          <a id="challenge-return" class="report-link" hidden>Share my report</a>
           <button id="other" type="button"><kbd class="for-keys"><i class="arrow right"></i></kbd> Other games</button>
-          <button id="next" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> Next player</button>
+          <button id="next" type="button"><kbd class="for-keys"><i class="arrow left"></i></kbd> <span id="next-text">Next player</span></button>
           <p id="reset-in" class="num"></p>
         </div>
       </section>
@@ -126,8 +127,6 @@
       <button type="button" data-do="fullscreen">Full screen</button>
       <button type="button" data-do="crowd">Open crowd screen</button>
       <button type="button" data-do="copy">Copy today's runs as JSON</button>
-      <button type="button" data-do="world"></button>
-      <button type="button" data-do="clear">Clear today's boards</button>
       <button type="button" data-do="close">Close</button>
     </dialog>
     <script type="module" src="/src/game/main.ts"></script>

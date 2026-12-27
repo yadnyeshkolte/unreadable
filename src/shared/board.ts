@@ -81,15 +81,6 @@ export class Board {
     return this.day(day).filter((e) => e.points >= points).length + 1;
   }
 
-  clear(day: string): void {
-    this.spare.delete(day);
-    try {
-      this.shelf.removeItem(this.prefix + day);
-    } catch {
-      this.storageWorks = false;
-    }
-  }
-
   private tidy(today: string): void {
     try {
       const days = Array.from({ length: this.shelf.length }, (_, i) => this.shelf.key(i) ?? '')

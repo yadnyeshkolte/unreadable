@@ -24,7 +24,8 @@ const fmt = (points: number) => points.toLocaleString('en');
 
 /** Read a challenge from a URL fragment and reconstruct its score from the run. */
 export function readChallenge(fragment: string): ChallengeTarget | null {
-  const cardText = fragment.startsWith('#') ? fragment.slice(1) : fragment;
+  // A report can hold several runs. The newest is the one to beat.
+  const cardText = (fragment.startsWith('#') ? fragment.slice(1) : fragment).split('.')[0]!;
   const card = decodeCard(cardText);
   return card
     ? { level: card.level, name: card.name, points: card.rounds.reduce((sum, round) => sum + round.points, 0), card: cardText }

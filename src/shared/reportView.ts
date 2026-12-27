@@ -1,5 +1,6 @@
-import { summarise, type Habit } from '../engine/habits.ts';
-import type { Level, Round } from '../engine/types.ts';
+import { summarise, type Habit, type Summary } from '../engine/habits.ts';
+import { LEVEL_IDS, type Level, type Round } from '../engine/types.ts';
+import { cardPoints, type Card } from './codec.ts';
 import { scoutFace, type Look } from './looks.ts';
 import { THEMES } from './themes.ts';
 import './report.css';
@@ -35,7 +36,10 @@ function playDiagram(rounds: readonly Round[]): string {
 }
 
 function habitItem(h: Habit): string {
-  const dots = Array.from({ length: h.chances }, (_, i) => `<i${i < h.hits ? ' class="hit"' : ''}></i>`).join('');
+  // One dot for each time. Several runs together have too many to count, so they get a bar.
+  const dots = h.chances > 60
+    ? `<b class="share" style="--hits:${((100 * h.hits) / h.chances).toFixed(1)}%"></b>`
+    : Array.from({ length: h.chances }, (_, i) => `<i${i < h.hits ? ' class="hit"' : ''}></i>`).join('');
   return `<li>
     <p class="habit-text">${h.text}</p>
     <div class="dots" aria-hidden="true">${dots}</div>
@@ -53,11 +57,45 @@ export interface ReportData {
   place?: string;
   /** Extra HTML for the side column. Must already be safe. */
   side?: string;
+  /** How many runs this player has. With more than one, a button leads to all of them together. */
+  of?: number;
 }
+
+/** "27 December", from a card's day. */
+const dayText = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' });
+/** For the points card of a run that was not just played. */
+export const playedOn = (card: Card) => `played ${dayText(card.day)}`;
 
 /** Name is always three letters A to Z and everything else is a number, so this is safe to set as HTML. */
 export function reportHtml(d: ReportData): string {
   const s = summarise(d.rounds);
+  return sheet(s, d.level, `Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}${(d.of ?? 1) > 1 ? ` <button type="button" class="all-runs" data-run="all">All ${d.of} runs</button>` : ''}`,
+    `<p class="wide points num">${fmt(d.points)}</p>
+        <p class="points-label">points${d.place ? `, ${d.place}` : ''}</p>
+        ${d.side ?? ''}`,
+    `<figure>
+      ${playDiagram(d.rounds)}
+      <figcaption><span class="key-caught">caught</span><span class="key-dodged">read, but dodged</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
+    </figure>`);
+}
+
+/** One report for everything a player has done: their habits over all runs, the best score of each game, and every run to open. Newest first. */
+export function allRunsHtml(cards: readonly Card[], side = ''): string {
+  const best = LEVEL_IDS.flatMap((l) => {
+    const points = cards.filter((c) => c.level === l).map(cardPoints);
+    return points.length ? [`<li><span>${THEMES[l].name}</span> <b class="num">${fmt(Math.max(...points))}</b></li>`] : [];
+  });
+  const runs = cards.map((c, i) => {
+    const s = summarise(c.rounds);
+    return `<li><button type="button" data-run="${i}"><b>${THEMES[c.level].name}</b> <b class="num">${fmt(cardPoints(c))}</b><span>${s.verdict}: read ${s.read} of ${s.choices}</span><span>${dayText(c.day)}</span></button></li>`;
+  });
+  return sheet(summarise(...cards.map((c) => c.rounds)), cards[0]!.level, `Scouting report on <b>${cards[0]!.name}</b>, all ${cards.length} runs`,
+    `<p class="points-label">Best of these runs</p><ul class="bests">${best.join('')}</ul>${side}`,
+    `<section class="runs"><h3>Your runs</h3><ol>${runs.join('')}</ol></section>`);
+}
+
+/** The page both reports share: the face, the verdict and the habits. */
+function sheet(s: Summary, level: Level, who: string, aside: string, foot: string): string {
   const luck = Math.round(s.choices / 3);
   // The hand also takes a player who never chose.
   const grabbed = s.caught + s.frozen;
@@ -72,26 +110,21 @@ export function reportHtml(d: ReportData): string {
   return `
   <article class="sheet ${mood}">
     <header>
-      ${scoutFace(mood, d.level)}
+      ${scoutFace(mood, level)}
       <div>
-        <p class="who">Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}</p>
+        <p class="who">${who}</p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
         <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${grabbed} ${grabbed === 1 ? 'time' : 'times'}. Blind guessing would get about ${luck}.</p>
         <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.read)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
       </div>
       <aside>
-        <p class="wide points num">${fmt(d.points)}</p>
-        <p class="points-label">points${d.place ? `, ${d.place}` : ''}</p>
-        ${d.side ?? ''}
+        ${aside}
       </aside>
     </header>
     <section>
       <h3>What gave you away</h3>
       ${habits}
     </section>
-    <figure>
-      ${playDiagram(d.rounds)}
-      <figcaption><span class="key-caught">caught</span><span class="key-dodged">read, but dodged</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
-    </figure>
+    ${foot}
   </article>`;
 }

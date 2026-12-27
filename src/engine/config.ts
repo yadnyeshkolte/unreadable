@@ -126,5 +126,7 @@ export const REPORT = {
    * counting every habit the report looks for. `npm test` checks it.
    */
   luck: 0.004,
+  /** Several runs together give luck more to work with. This keeps false habits as rare as in one run, about 3 in 100. */
+  luckTogether: 0.0025,
   maxHabits: 3,
 } as const;

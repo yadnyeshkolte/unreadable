@@ -11,8 +11,8 @@ import { decodeCard } from '../src/shared/codec.ts';
 const file = process.argv[2];
 if (!file) throw new Error('Give the path of a file with the copied runs, or with report links pasted from a chat: npm run playtest -- runs.json');
 const text = readFileSync(file, 'utf8').trim();
-/** Friends who play from home send their report link, which holds the whole run. The same link pasted twice is one run. */
-const fromLinks = () => [...new Set([...text.matchAll(/#([\w-]+)/g)].map((m) => m[1]!))].flatMap((card) => {
+/** Friends who play from home send their report link, which holds their runs. The same run in two links counts once. */
+const fromLinks = () => [...new Set([...text.matchAll(/#([\w.-]+)/g)].flatMap((m) => m[1]!.split('.')))].flatMap((card) => {
   const run = decodeCard(card);
   return run ? [{ name: run.name, card }] : [];
 });

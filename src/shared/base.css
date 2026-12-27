@@ -75,3 +75,4 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .arrow { display: inline-block; width: 0.62em; height: 0.66em; background: currentColor; clip-path: polygon(50% 0, 100% 50%, 71% 50%, 71% 100%, 29% 100%, 29% 50%, 0 50%); }
 .arrow.left { rotate: -90deg; }
 .arrow.right { rotate: 90deg; }
+.arrow.down { rotate: 180deg; }

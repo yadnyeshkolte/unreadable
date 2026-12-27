@@ -84,3 +84,11 @@ export function decodeCard(text: string): Card | null {
   if (LEVELS[level].oneCatch && rounds.slice(0, -1).some((r) => r.outcome === 'caught' || r.outcome === 'froze')) return null;
   return DAY.test(day) ? { level, name: m[1]!, day, rounds } : null;
 }
+
+/** Several runs of one player in one link, newest first. Anything damaged, or signed by somebody else, is left out. */
+export function decodeCards(text: string): Card[] {
+  const cards = text.split('.').map(decodeCard).filter((c) => c !== null);
+  return cards.filter((c) => c.name === cards[0]!.name);
+}
+
+export const cardPoints = (card: Card) => card.rounds.reduce((sum, r) => sum + r.points, 0);

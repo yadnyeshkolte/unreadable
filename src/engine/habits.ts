@@ -44,12 +44,14 @@ const toGate = (g: Gate) => (g === 1 ? 'through the middle' : GATE_NAMES[g]);
 /**
  * Every habit the report looks for. A player choosing gates purely at random matches each one
  * at a known rate, whatever the scout does, which is what makes the luck figure exact.
+ * Several runs of one player are added up. The last wall of one run says nothing about the first of the next.
  */
-export function allHabits(rounds: readonly Round[]): Habit[] {
+export function allHabits(...runs: (readonly Round[])[]): Habit[] {
+  const rounds = runs.flat();
   const played = rounds.filter((r): r is Played => r.choice !== null);
   const steps: Step[] = [];
-  rounds.forEach((r, i) => {
-    const prev = rounds[i - 1];
+  for (const run of runs) run.forEach((r, i) => {
+    const prev = run[i - 1];
     if (prev && prev.choice !== null && r.choice !== null) steps.push({ prev: prev as Played, now: r as Played });
   });
   const afterCatch = steps.filter((s) => s.prev.outcome === 'caught');
@@ -108,9 +110,9 @@ const FAMILY: Record<string, string> = {
 const family = (h: Habit) => FAMILY[h.id] ?? 'gate';
 
 /** The habits worth telling a player about: strong enough that luck is a poor explanation. */
-export function clearHabits(rounds: readonly Round[]): Habit[] {
-  const found = allHabits(rounds)
-    .filter((h) => h.chances >= REPORT.minChances && h.luck < REPORT.luck)
+export function clearHabits(...runs: (readonly Round[])[]): Habit[] {
+  const found = allHabits(...runs)
+    .filter((h) => h.chances >= REPORT.minChances && h.luck < (runs.length > 1 ? REPORT.luckTogether : REPORT.luck))
     .sort((a, b) => a.luck - b.luck);
   const shown = new Map<string, Habit>();
   for (const h of found) if (!shown.has(family(h))) shown.set(family(h), h);
@@ -133,7 +135,8 @@ export interface Summary {
   favouriteRule: number;
 }
 
-export function summarise(rounds: readonly Round[]): Summary {
+export function summarise(...runs: (readonly Round[])[]): Summary {
+  const rounds = runs.flat();
   const played = rounds.filter((r): r is Played => r.choice !== null);
   const caught = played.filter((r) => r.outcome === 'caught').length;
   const read = played.filter((r) => r.choice === r.guess).length;
@@ -159,7 +162,7 @@ export function summarise(rounds: readonly Round[]): Summary {
     coins: played.filter((r) => r.outcome === 'escaped' && r.choice === r.coin).length,
     verdict,
     detail,
-    habits: clearHabits(rounds),
+    habits: clearHabits(...runs),
     coinRule: played.filter((r) => r.choice === r.coin).length,
     favouriteRule,
   };

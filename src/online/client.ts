@@ -9,21 +9,12 @@ const FRESH = 5 * 60_000, PATIENCE = 6000;
 export class WorldBoard {
   #world: World | null = null;
   #at = -Infinity;
-  #on: boolean;
+  readonly #on: boolean;
   private readonly changed: () => void;
 
   constructor(on: boolean, changed: () => void) {
     this.#on = on;
     this.changed = changed;
-  }
-
-  get on() { return this.#on; }
-  set on(value: boolean) {
-    this.#on = value;
-    this.#at = -Infinity;
-    if (!value) this.#world = null;
-    this.changed();
-    this.load();
   }
 
   /** The board, or null while there is none. Yesterday's list is not today's, but a slow clock here does not hide today's. */

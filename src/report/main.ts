@@ -1,29 +1,29 @@
 import './phone.css';
-import { decodeCard } from '../shared/codec.ts';
+import { cardPoints, decodeCards, encodeCard } from '../shared/codec.ts';
 import { readChallenge } from '../shared/challenge.ts';
 import { goOffline } from '../shared/offline.ts';
-import { fmt, reportHtml } from '../shared/reportView.ts';
+import { allRunsHtml, fmt, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 
-/** The run travels in the part of the link after #, which browsers never send to a server. */
+/** Which run is open. Null shows all of them together. */
+let open: number | null = null;
+
+/** The runs travel in the part of the link after #, which browsers never send to a server. */
 function draw(): void {
-  const card = decodeCard(location.hash.slice(1));
+  const cards = decodeCards(location.hash.slice(1));
+  if (cards.length === 1) open = 0;
+  const card = cards[open ?? 0];
   const link = document.getElementById('play-link')!;
   document.getElementById('card')!.innerHTML = card
-    ? reportHtml({
-        level: card.level,
-        name: card.name,
-        points: card.rounds.reduce((sum, r) => sum + r.points, 0),
-        rounds: card.rounds,
-        place: `played ${new Date(`${card.day}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' })}`,
-      })
+    ? open === null ? allRunsHtml(cards) : reportHtml({ level: card.level, name: card.name, points: cardPoints(card), rounds: card.rounds, place: playedOn(card), of: cards.length })
     : '<p class="missing">This link has no complete report in it. Scan the code on the booth screen again, or play a run here.</p>';
   if (!card) {
     link.innerHTML = '<a href="/">Play Unreadable</a>';
     return;
   }
 
-  const target = readChallenge(location.hash)!;
+  // The button is about the run on show, or the newest one.
+  const target = readChallenge(encodeCard(card))!;
   link.innerHTML = `<a class="challenge-button slab" href="/#${target.card}">Beat ${target.name}'s ${fmt(target.points)}</a>
     <button id="share" class="share-button slab" type="button">Send to a friend</button>
     <p id="share-status" aria-live="polite" hidden></p>
@@ -68,6 +68,13 @@ function showLink(url: string, message: string): void {
   field.select();
 }
 
-window.addEventListener('hashchange', draw);
+document.getElementById('card')!.addEventListener('click', (e) => {
+  const to = (e.target as Element).closest<HTMLElement>('[data-run]')?.dataset.run;
+  if (!to) return;
+  open = to === 'all' ? null : Number(to);
+  draw();
+  scrollTo(0, 0);
+});
+window.addEventListener('hashchange', () => { open = null; draw(); });
 draw();
 goOffline();
