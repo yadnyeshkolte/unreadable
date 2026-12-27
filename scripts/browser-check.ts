@@ -1070,10 +1070,13 @@ async function check(name: string): Promise<void> {
 }
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-const long = names.filter((n) => /^a (full run|player who|title demo)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
+// This one times a reaction with a clock, so like the frame rate it needs a quiet computer.
+const quiet = names.filter((n) => n.startsWith('the title demo'));
+const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
-const waiting = [...long, ...names.filter((n) => !long.includes(n))];
+const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];
 await Promise.all(Array.from({ length: 4 }, async () => { for (let name = waiting.shift(); name; name = waiting.shift()) await check(name); }));
+for (const name of quiet) await check(name);
 for (const context of contexts) await context.close().catch(() => undefined);
 try {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
