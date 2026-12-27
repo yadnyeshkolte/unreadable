@@ -15,7 +15,7 @@ function draw(): void {
   const card = cards[open ?? 0];
   const link = document.getElementById('play-link')!;
   document.getElementById('card')!.innerHTML = card
-    ? open === null ? allRunsHtml(cards) : reportHtml({ level: card.level, name: card.name, points: cardPoints(card), rounds: card.rounds, place: playedOn(card), of: cards.length })
+    ? open === null ? allRunsHtml(cards) : reportHtml({ level: card.level, name: card.name, points: cardPoints(card), rounds: card.rounds, place: playedOn(card), of: cards.length, index: open })
     : '<p class="missing">This link has no complete report in it. Scan the code on the booth screen again, or play a run here.</p>';
   if (!card) {
     link.innerHTML = '<a href="/">Play Unreadable</a>';

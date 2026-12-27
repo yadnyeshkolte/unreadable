@@ -370,6 +370,7 @@ function pickGame(next: Level): void {
   drawGames();
   tell({ type: 'idle' });
   void dressStage();
+  sound.home();
 }
 
 /** Puts the chosen game on the stage. The first time that takes a moment, behind a curtain. */
@@ -393,6 +394,7 @@ async function dressStage(): Promise<void> {
     level = 'castle';
     refreshChallenge();
     sound.play(level);
+    sound.home();
     await stage.change(level);
     if (screen === 'title') demo();
   } finally {
@@ -403,7 +405,6 @@ async function dressStage(): Promise<void> {
 /** The title, with the same player and the same game still chosen. Nothing of an unfinished run is kept. */
 function goHome(): void {
   wipe();
-  sound.stop();
   world.load();
   finished = saved = bound = null;
   overFor = -1;
@@ -411,6 +412,7 @@ function goHome(): void {
   refreshChallenge();
   drawPlayer();
   void dressStage();
+  sound.home();
   demo();
   show('title');
   tell({ type: 'idle' });
@@ -490,6 +492,7 @@ let counting = 0;
 /** The score, what it was made of, and the one habit that gave the player away. One press starts another run. */
 function toEnd(run: Run): void {
   wipe();
+  sound.home();
   runs++;
   const s = summarise(run.rounds);
   const best = player.best(level), gap = run.points - best;
@@ -637,6 +640,7 @@ function drawReport(): void {
     place: saved && opened === 0 ? `${ordinal(saved.place)} today` : playedOn(card),
     side: code,
     of: cards.length,
+    index: opened,
   });
   $('again-text').textContent = saved ? 'Play again' : `Play ${THEMES[level].name}`;
   $('report').scrollTop = 0;
@@ -745,9 +749,17 @@ const openCrowd = () => window.open(`/crowd.html${soak ? '?soak' : ''}`, 'unread
 $('open-crowd').addEventListener('click', openCrowd);
 
 function soundLabel(): void {
-  $('sound').textContent = sound.on ? 'Sound is on' : 'Sound is off';
+  $('sound').textContent = !sound.on ? 'Sound is off' : sound.live ? 'Sound is on' : 'Tap for sound';
 }
+sound.changed = soundLabel;
+// Browsers keep a page silent until somebody touches it, so any first touch or key starts the music.
+let heard = false;
+for (const first of ['pointerdown', 'keydown']) window.addEventListener(first, () => { heard = sound.live; }, true);
+for (const touched of ['pointerup', 'keydown', 'click']) window.addEventListener(touched, () => sound.wake(), true);
+document.addEventListener('visibilitychange', () => sound.hush(document.hidden));
 $('sound').addEventListener('click', () => {
+  // That tap has just started the music. It must not switch it off again.
+  if (sound.on && !heard) return;
   sound.on = !sound.on;
   localSet('unreadable.sound', sound.on ? 'on' : 'off');
   soundLabel();
@@ -847,8 +859,11 @@ function autoplay(dt: number): void {
   play.choose(bot({ wall: run.wall, past: run.rounds, streak: run.streak, hint: run.open(), rng: Math.random }));
 }
 
+let greeted = false;
 function step(dt: number): void {
   since += dt;
+  // Some browsers let a page they know play at once. Not before the game is up, because unpacking the sounds takes work too.
+  if (!greeted && since > 1 && !soak) { greeted = true; sound.wake(); }
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
   play?.update(dt);
   if (screen === 'play' && play && overFor < 0) {
@@ -933,6 +948,8 @@ Object.assign(window, { unreadable: {
   get level() { return level; },
   /** The game that is really on the stage. */
   get world() { return LEVEL_IDS.find((l) => stage.shows(l)); },
+  /** What is playing, such as "home castle", or nothing. */
+  get music() { return sound.playing; },
   get choosing() { return !!play?.choosing; },
   get ready() { return graceOver(); },
   get way() { return play?.way ?? null; },

@@ -14,6 +14,8 @@ const OWN: Record<Level, readonly string[]> = {
 const BAR = (60 / 140) * 4, SONG = BAR * 8, IN = 0.2, MURMUR = 7;
 /** How much faster the music runs at the end of a run. */
 const RUSH = 0.16;
+/** On the home screen the music plays as if from behind the gates: fewer instruments, softer and duller, so a run still opens up. */
+const HOME = { layer: 3, loud: 0.55, bright: 3200 }, RUN = { loud: 0.85, bright: 18000 };
 /** Which multiplier brings in which instrument. The harder two games start with their tune, because a run there can be over before x3. */
 const JOINS: Record<Level, Record<(typeof STEMS)[number], number>> = {
   castle: { drums: 1, bass: 1, hats: 2, lead: 3, hype: 4 },
@@ -39,6 +41,11 @@ export class Sound {
   private beats: ReturnType<typeof setTimeout>[] = [];
   private under = false;
   private wanted = false;
+  private lobby = false;
+  /** Which song is playing, by game. */
+  private songOf: Level | null = null;
+  /** Called when the browser lets sound through, or stops it. */
+  changed: () => void = () => {};
   /** 0 to 1: how far through the run. The music speeds up with it. */
   heat = 0;
   #layer = 1;
@@ -91,7 +98,7 @@ export class Sound {
 
   wake(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume().catch(() => {});
       return;
     }
     try {
@@ -100,6 +107,7 @@ export class Sound {
       return;
     }
     const c = this.ctx;
+    c.addEventListener('statechange', () => this.changed());
     const press = c.createDynamicsCompressor();
     press.threshold.value = -14;
     press.ratio.value = 5;
@@ -108,10 +116,10 @@ export class Sound {
     this.out = c.createGain();
     this.out.gain.value = this.#on ? 0.85 : 0;
     this.music = c.createGain();
-    this.music.gain.value = 0.85;
+    this.music.gain.value = RUN.loud;
     this.ear = c.createBiquadFilter();
     this.ear.type = 'lowpass';
-    this.ear.frequency.value = 18000;
+    this.ear.frequency.value = RUN.bright;
     this.ear.Q.value = 1.4;
     this.music.connect(this.ear).connect(this.out);
     // The browser's compressor adds loudness of its own, so take it off again, with a last hard stop just under full.
@@ -138,8 +146,30 @@ export class Sound {
     }).catch(() => this.missing(name));
   }
 
+  /** The browser lets sound through. */
+  get live() { return this.ctx?.state === 'running'; }
+  get playing() { return this.live && this.#on && this.song.length ? `${this.lobby ? 'home' : 'run'} ${this.songOf}` : ''; }
+
+  /** Nobody wants music from a page they cannot see. */
+  hush(quiet: boolean): void {
+    if (!this.ctx) return;
+    if (quiet) void this.ctx.suspend().catch(() => {});
+    else this.wake();
+  }
+
+  /** The music between runs. It carries on from one screen to the next. */
+  home(): void {
+    if (this.lobby && this.wanted && this.songOf === this.level) return;
+    this.surface();
+    this.wanted = this.lobby = true;
+    this.#layer = HOME.layer;
+    this.heat = 0;
+    this.begin();
+  }
+
   start(): void {
     this.wanted = true;
+    this.lobby = false;
     this.#layer = 1;
     this.heat = 0;
     this.begin();
@@ -161,6 +191,10 @@ export class Sound {
     this.halt(0.02);
     const from = this.record();
     if (from === null) return;
+    const { loud, bright } = this.lobby ? HOME : RUN, t = this.ctx.currentTime;
+    this.songOf = this.level;
+    this.music.gain.setTargetAtTime(loud, t, 0.03);
+    this.ear.frequency.setTargetAtTime(bright, t, 0.05);
     const at = this.ctx.currentTime + 0.04;
     this.song = STEMS.map((n) => this.loop(from + n, SONG, at, this.music));
     this.crowd = this.loop(`${from}murmur`, MURMUR, at, this.ear);
@@ -194,7 +228,7 @@ export class Sound {
       l.src.stop(t + fade * 6 + 0.02);
     }
     this.song = [];
-    this.crowd = null;
+    this.songOf = this.crowd = null;
   }
 
   stop(): void {
@@ -257,7 +291,7 @@ export class Sound {
     if (!this.under) return;
     this.under = false;
     this.ear.frequency.cancelScheduledValues(t);
-    this.ear.frequency.setTargetAtTime(18000, t, 0.03);
+    this.ear.frequency.setTargetAtTime(this.lobby ? HOME.bright : RUN.bright, t, 0.03);
     for (const l of this.song) { l.src.playbackRate.cancelScheduledValues(t); l.src.playbackRate.setTargetAtTime(1 + RUSH * this.heat, t, 0.03); }
   }
 

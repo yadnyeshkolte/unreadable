@@ -57,8 +57,9 @@ export interface ReportData {
   place?: string;
   /** Extra HTML for the side column. Must already be safe. */
   side?: string;
-  /** How many runs this player has. With more than one, a button leads to all of them together. */
+  /** How many runs this player has, and which one this is. With more than one, tabs on top lead to all of them together. */
   of?: number;
+  index?: number;
 }
 
 /** "27 December", from a card's day. */
@@ -66,17 +67,23 @@ const dayText = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en
 /** For the points card of a run that was not just played. */
 export const playedOn = (card: Card) => `played ${dayText(card.day)}`;
 
+/** Two big tabs over the report: every run together, or a single one. They stay in the same place in both. */
+const tabs = (count: number, open: number | null) => count < 2 ? '' : `<nav class="views" aria-label="Which runs">
+    <button type="button" class="all-runs" data-run="all" aria-pressed="${open === null}">All ${count} runs</button>
+    <button type="button" class="one-run" data-run="${open ?? 0}" aria-pressed="${open !== null}">${open ? 'This run' : 'Latest run'}</button>
+  </nav>`;
+
 /** Name is always three letters A to Z and everything else is a number, so this is safe to set as HTML. */
 export function reportHtml(d: ReportData): string {
   const s = summarise(d.rounds);
-  return sheet(s, d.level, `Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}${(d.of ?? 1) > 1 ? ` <button type="button" class="all-runs" data-run="all">All ${d.of} runs</button>` : ''}`,
+  return sheet(s, d.level, `Scouting report on <b>${d.name}</b> in ${THEMES[d.level].name}`,
     `<p class="wide points num">${fmt(d.points)}</p>
         <p class="points-label">points${d.place ? `, ${d.place}` : ''}</p>
         ${d.side ?? ''}`,
     `<figure>
       ${playDiagram(d.rounds)}
       <figcaption><span class="key-caught">caught</span><span class="key-dodged">read, but dodged</span><span class="key-through">got through</span><span class="key-coin">took the coin</span>${s.frozen ? '<span class="key-froze">ran out of time</span>' : ''}</figcaption>
-    </figure>`);
+    </figure>`, tabs(d.of ?? 1, d.index ?? 0));
 }
 
 /** One report for everything a player has done: their habits over all runs, the best score of each game, and every run to open. Newest first. */
@@ -91,11 +98,11 @@ export function allRunsHtml(cards: readonly Card[], side = ''): string {
   });
   return sheet(summarise(...cards.map((c) => c.rounds)), cards[0]!.level, `Scouting report on <b>${cards[0]!.name}</b>, all ${cards.length} runs`,
     `<p class="points-label">Best of these runs</p><ul class="bests">${best.join('')}</ul>${side}`,
-    `<section class="runs"><h3>Your runs</h3><ol>${runs.join('')}</ol></section>`);
+    `<section class="runs"><h3>Your runs</h3><ol>${runs.join('')}</ol></section>`, tabs(cards.length, null));
 }
 
 /** The page both reports share: the face, the verdict and the habits. */
-function sheet(s: Summary, level: Level, who: string, aside: string, foot: string): string {
+function sheet(s: Summary, level: Level, who: string, aside: string, foot: string, top: string): string {
   const luck = Math.round(s.choices / 3);
   // The hand also takes a player who never chose.
   const grabbed = s.caught + s.frozen;
@@ -109,6 +116,7 @@ function sheet(s: Summary, level: Level, who: string, aside: string, foot: strin
   const mood: Look = rate >= 0.45 ? 'happy' : rate <= 0.34 ? 'dizzy' : 'eye';
   return `
   <article class="sheet ${mood}">
+    ${top}
     <header>
       ${scoutFace(mood, level)}
       <div>

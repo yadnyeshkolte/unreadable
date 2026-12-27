@@ -604,7 +604,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.keyboard.press('ArrowLeft');
     await until(page, 'screen === "report"');
     assert.match((await page.textContent('#report .who'))!, /KAI, all 2 runs/);
-    await page.click('#report [data-run="1"]');
+    for (const tab of ['.all-runs', '.one-run']) {
+      const box = (await page.locator(`#report ${tab}`).boundingBox())!;
+      assert.ok(box.height >= 44 && box.width >= 150 && box.y >= 0 && box.y < 120, `${tab} is hard to find: ${JSON.stringify(box)}`);
+    }
+    await page.click('#report .runs [data-run="1"]');
     assert.match((await page.textContent('#report .who'))!, /KAI in The Storm/);
     assert.equal(await page.textContent('#report .points'), points.toLocaleString('en'), 'the first run opened with another score');
     assert.equal(decodeCard(new URL(await scan(page)).hash.slice(1))!.level, 'storm');
@@ -830,6 +834,40 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return `simulated players: the heist went on for ${walls[0]} walls, the storm ended at wall ${walls[1]}`;
   },
 
+  async 'music plays on the home screen from the first touch'(_b, url) {
+    // Real browsers keep a page silent until somebody touches it. The other checks run in one that does not.
+    const strict = await launch(['--autoplay-policy=document-user-activation-required']);
+    try {
+      const music = (p: Page, what: string) => until(p, `music === "${what}"`);
+      const desk = await open(await strict.newContext({ viewport: { width: 640, height: 360 } }), url);
+      await settle(desk);
+      assert.equal(await desk.textContent('#sound'), 'Tap for sound');
+      assert.equal(await game(desk, 'music'), '');
+      await desk.keyboard.press('ArrowRight');
+      await music(desk, 'home heist');
+      assert.equal(await desk.textContent('#sound'), 'Sound is on');
+      await desk.keyboard.press('ArrowLeft');
+      await music(desk, 'home castle');
+      await desk.keyboard.press('ArrowUp');
+      await music(desk, 'run castle');
+      await desk.keyboard.press('Escape');
+      await until(desk, 'screen === "title"');
+      await music(desk, 'home castle');
+      // The first tap may land on the sound button itself. It means "sound, please", and it must not start a run.
+      const phone = await open(await strict.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), url);
+      await settle(phone);
+      await phone.tap('#sound');
+      await music(phone, 'home castle');
+      assert.equal(await phone.textContent('#sound'), 'Sound is on');
+      await phone.tap('#sound');
+      await music(phone, '');
+      assert.equal(await phone.textContent('#sound'), 'Sound is off');
+      assert.equal(await game(phone, 'screen'), 'title');
+      return 'silent until a key or a tap, then the chosen game, softer than in a run; the first tap on the button turns it on';
+    } finally {
+      await strict.close();
+    }
+  },
   async 'a key held down chooses only once'(b, url) {
     const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), url);
     await settle(page);
@@ -1118,8 +1156,8 @@ async function check(name: string): Promise<void> {
 }
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-// This one times a reaction with a clock, so like the frame rate it needs a quiet computer.
-const quiet = names.filter((n) => n.startsWith('the title demo'));
+// The first times a reaction with a clock and the second opens a browser of its own, so like the frame rate they need a quiet computer.
+const quiet = names.filter((n) => /^(the title demo|music plays)/.test(n));
 const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
 const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];
