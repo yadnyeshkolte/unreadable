@@ -193,6 +193,8 @@ kbd:nth-child(3) { background: #ff7d3c; }
 .bubble::before { width: 1.9em; right: calc(100% - 2px); background: var(--paper); }
 .bubble::after { display: none; }
 
+#stats { position: fixed; inset: auto 0 0 0; z-index: 9; padding: 4px 8px; background: rgb(18 15 38 / 0.85); color: var(--paper); font-size: 12px; pointer-events: none; }
+
 /* Staff */
 #staff { border: var(--line) solid var(--ink); box-shadow: var(--drop) var(--drop) 0 var(--ink); padding: 28px; width: min(420px, 92vw); color: var(--ink); }
 #staff::backdrop { background: color-mix(in srgb, var(--ink) 60%, transparent); }

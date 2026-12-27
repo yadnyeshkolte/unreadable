@@ -7,6 +7,7 @@ import { canvasTexture, css, paint, part, press } from './ink.ts';
 import { C } from './palette.ts';
 import { shaded, wrapped } from './matter.ts';
 import { block, eaves } from './roofs.ts';
+import { air } from './air.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
@@ -36,6 +37,8 @@ const HORNS = 2.05;
 const GIANT = 7.9;
 const GIANT_AT = 18.1;
 const MOST_PIXELS = 3_700_000;
+/** The short side of the picture never gets fewer pixels than this, or a phone shows blocks instead of a ninja. */
+const LEAST_ACROSS = 560;
 /** Walls spring up out of the court this far away. */
 const RISE = 60;
 
@@ -176,8 +179,11 @@ export class Stage {
   private wantSlide = 0;
   private lens = 50;
   private sharp = 2;
-  private lag = 0;
+  private lag = 0.0166;
   private frames = 0;
+  /** What was given up so far without the game getting faster. */
+  private cuts: { lag: number; sharp: number; detail: number }[] = [];
+  private settled = false;
   /** The wall the hand came through, or -1 when it is away. */
   private strikeAt = -1;
   private strikeGate: Gate = 1;
@@ -646,8 +652,8 @@ export class Stage {
 
   private frame(): void {
     const s = this.slide * this.width;
-    // A tall phone title keeps its words at the top instead, so everything moves down.
-    const down = this.camera.aspect < 1 ? this.hero * this.height * 0.13 : 0;
+    // On a tall phone the words are at the top, so everything moves down: past the logo, or until the horns show under the bubble.
+    const down = this.camera.aspect < 0.8 ? (0.085 + this.hero * 0.045) * this.height : this.camera.aspect < 1 ? this.hero * this.height * 0.13 : 0;
     if (Math.abs(s) > 0.5 || down > 0.5) this.camera.setViewOffset(this.width, this.height, -s, -down, this.width, this.height);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
@@ -809,16 +815,40 @@ export class Stage {
     this.rush.uInk.value.set(this.flash > 0.05 ? C.marker : this.streak >= 6 ? C.coin : C.paper);
   }
 
-  /** A slow machine gets a slightly softer picture instead of a slower game. */
+  /**
+   * A slow machine gets a simpler picture instead of a slower game. Each cut takes a little sharpness, down to a
+   * picture that is still clear, and one level of detail: first reflections and leaf shadows, then bumps and shine.
+   */
   private watchSpeed(dt: number): void {
     this.frames++;
     this.lag += (dt - this.lag) * 0.02;
-    if (this.frames > 120 && this.lag > 0.0185 && this.renderer.getPixelRatio() > 0.7) {
-      this.sharp = this.renderer.getPixelRatio() * 0.85;
-      this.frames = 0;
-      this.lag = 0.0166;
-      this.resize();
+    if (this.settled || this.frames < 120) return;
+    // Some phones hold every page at 30 frames a second to save power. If three cuts in a row gain nothing, that is why: put it all back.
+    if (this.cuts.length && this.lag > this.cuts[0]!.lag * 0.94 && this.cuts.length >= 3) {
+      const { sharp, detail } = this.cuts[0]!;
+      this.settled = true;
+      this.simplify(sharp, detail);
+    } else if (this.lag > 0.0185) {
+      const ratio = this.renderer.getPixelRatio(), least = Math.min(window.devicePixelRatio, Math.max(0.7, LEAST_ACROSS / Math.min(this.width, this.height))), detail = air.uDetail.value;
+      if (this.cuts.length && this.lag < this.cuts[0]!.lag * 0.94) this.cuts = [];
+      this.cuts.push({ lag: this.lag, sharp: this.sharp, detail });
+      if (ratio > least * 1.01 || detail > 0) this.simplify(Math.max(least, ratio * 0.85), Math.max(0, detail - 1));
+      else this.settled = true;
     }
+  }
+
+  private simplify(sharp: number, detail: number): void {
+    this.sharp = sharp;
+    if (air.uDetail.value !== detail) { air.uDetail.value = detail; this.world.shadows(detail > 0 ? 1024 : 512); }
+    this.frames = 0;
+    this.lag = 0.0166;
+    this.resize();
+  }
+
+  /** What the picture has settled on, for `?stats`. */
+  get quality(): string {
+    const g = this.renderer.getContext(), card = g.getExtension('WEBGL_debug_renderer_info');
+    return `${Math.round(1 / this.lag)} fps, sharpness ${this.renderer.getPixelRatio().toFixed(2)} of ${window.devicePixelRatio.toFixed(2)}, detail ${air.uDetail.value}, ${this.width}x${this.height}, ${this.renderer.info.render.triangles} triangles, ${card ? g.getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown card'}`;
   }
 
   private zOf(index: number): number {

@@ -602,6 +602,12 @@ stage.warm();
 window.addEventListener('hashchange', () => {
   if (screen === 'title') refreshChallenge();
 });
+// Add ?stats to the address to see how a screen or phone is coping.
+if (new URLSearchParams(location.search).has('stats')) {
+  const out = document.body.appendChild(document.createElement('output'));
+  out.id = 'stats';
+  setInterval(() => { out.textContent = stage.quality; }, 500);
+}
 toTitle();
 requestAnimationFrame(frame);
 goOffline();

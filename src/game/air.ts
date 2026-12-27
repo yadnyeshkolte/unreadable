@@ -25,11 +25,13 @@ export const air = {
   uTime: { value: 0 },
   /** How far the walkway has run, in world units. */
   uAlong: { value: 0 },
+  /** 2 is everything. 1 leaves out reflections and leaf shadows, 0 also bumps and shine. For phones that cannot keep up. */
+  uDetail: { value: 2 },
 };
 
 export const AIR = /* glsl */ `
 uniform vec3 uSun, uSunColor, uHigh, uLow, uGlow, uSkyLight, uBounce, uEye;
-uniform float uThick, uLamp, uTime, uAlong;
+uniform float uThick, uLamp, uTime, uAlong, uDetail;
 vec3 skyAt(vec3 d) {
   float s = max(dot(d, uSun), 0.0), s4 = s * s * s * s, s16 = s4 * s4 * s4 * s4;
   vec3 c = mix(uLow, uHigh, sqrt(clamp(d.y * 2.4, 0.0, 1.0)));

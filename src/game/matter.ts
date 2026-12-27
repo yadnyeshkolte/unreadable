@@ -128,8 +128,9 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', o.far ? 'vec4 skin = texture2D(uColor, vSkin);' : `
         vec4 skin = texture2D(uColor, vSkin); vec3 form = texture2D(uForm, vSkin).rgb;
-        {
-          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vSkin), uy = dFdy(vSkin);
+        // Slopes have to be taken outside the branch.
+        vec2 ux = dFdx(vSkin), uy = dFdy(vSkin); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+        if (uDetail > 0.5) {
           vec3 cy = cross(py, normal), cx = cross(normal, px);
           vec3 t = cy * ux.x + cx * uy.x, b = cy * ux.y + cx * uy.y;
           float k = inversesqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
@@ -139,7 +140,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
       .replace('#include <opaque_fragment>', `
         vec3 sunV = directionalLights[0].direction;
         float nl = max(dot(normal, sunV), 0.0), shade = nl > 0.002 ? clamp(reflectedLight.directDiffuse.g / nl, 0.0, 1.0) : 0.0;
-        ${o.dapple ? 'shade *= mix(1.0, texture2D(uLeaves, vec2(vAt.x + sin(uTime * 0.7) * 0.25, vAt.z - uAlong + sin(uTime * 0.9 + 1.0) * 0.2) * 0.06).r, 0.62);' : ''}
+        ${o.dapple ? 'if (uDetail > 1.5) shade *= mix(1.0, texture2D(uLeaves, vec2(vAt.x + sin(uTime * 0.7) * 0.25, vAt.z - uAlong + sin(uTime * 0.9 + 1.0) * 0.2) * 0.06).r, 0.62);' : ''}
         float open = skin.a;
         #ifdef USE_COLOR
           open *= vColor.r;
@@ -149,18 +150,22 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         // Light from everywhere: cool from the sky, warm from the ground, a wash of glow on the side of the sun.
         vec3 around = mix(uBounce, uSkyLight, world.y * 0.5 + 0.5) + uGlow * 0.09 * max(dot(world, uSun) * 0.5 + 0.5, 0.0);
         around += vec3(1.0, 0.45, 0.14) * uLamp * 0.34 * exp(-abs(vAt.y - 3.6) * 0.5);
-        vec3 light = body * (1.0 - uGrain.z) * (uSunColor * nl * shade / 3.14159 + around * open * open);
+        vec3 light = body * (1.0 - uGrain.z * (uDetail > 0.5 ? 1.0 : 0.35)) * (uSunColor * nl * shade / 3.14159 + around * open * open);
         ${o.far ? '' : `
+        if (uDetail > 0.5) {
         vec3 toEye = normalize(vViewPosition), h = normalize(sunV + toEye), f0 = mix(vec3(0.04), body, uGrain.z);
         float rough = clamp(form.b * uGrain.y, 0.08, 1.0), a2 = rough * rough * rough * rough;
         float nh = max(dot(normal, h), 0.0), nv = max(dot(normal, toEye), 0.02), d = nh * nh * (a2 - 1.0) + 1.0;
         float glance = 1.0 - max(dot(h, toEye), 0.0), edge = 1.0 - nv; glance *= glance * glance * glance * glance; edge *= edge * edge * edge * edge;
         light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);`}
         ${(o.gloss || o.metal) && !o.far ? `
+        if (uDetail > ${o.metal ? '0.5' : '1.5'}) {
         vec3 mirror = reflect(normalize(vAt - uEye), world); mirror.y = abs(mirror.y);
         vec3 above = skyAt(mirror);
         ${o.metal ? '// Blue sky in yellow brass would look green, and green only ever means the way out.\n        above = dot(above, vec3(0.3333)) * vec3(1.15, 0.95, 0.85);' : ''}
-        light += above * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);` : ''}
+        light += above * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);
+        }` : ''}
+        ${o.far ? '' : '}'}
         outgoingLight = film(veil(light, vAt));
         #include <opaque_fragment>`);
   };

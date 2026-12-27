@@ -263,6 +263,13 @@ export class World {
     this.seats.add(mesh);
   }
 
+  shadows(size: number): void {
+    const { shadow } = this.sun;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+
   /** Posts, brackets and rafter ends. */
   private buildBays(): void {
     const wood: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [];
