@@ -81,7 +81,7 @@ export class Runner {
 
     const silk = paintOf('silk', 1, { air: 0, through: 1.6, side: THREE.DoubleSide });
     this.band = [-1, 1].map((s) => new Ribbon(silk, s, 0.13, 0.66));
-    this.sash = [-1, 1].map((s) => new Ribbon(silk, s, 0.085, 0.4));
+    this.sash = [-1, 1].map((s) => new Ribbon(silk, s, 0.085, 0.4, 11, 3));
     this.tails.add(...[...this.band, ...this.sash].map((r) => r.mesh));
     this.wear(0);
   }

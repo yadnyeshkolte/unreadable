@@ -19,6 +19,7 @@ const LOOKS: Look[] = ['eye', 'coin', 'heart', 'cross', 'tick', 'swap', 'happy',
 $('face').innerHTML = LOOKS.map((l) => picture(`giant-${l}`)).join('');
 $('town').innerHTML = [0, 1, 2].map((n) => picture(`street-${n}`)).join('');
 $('wall').innerHTML = picture('wall');
+for (const name of ['hand-open', 'hand-fist']) new Image().src = PICTURES[`./pictures/${name}.webp`]!;
 
 let newest: string | undefined;
 let idleTimer = 0;

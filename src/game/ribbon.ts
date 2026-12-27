@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 
-/** Points along a strip of cloth, and across it. */
-const LONG = 20, WIDE = 5;
 const STEP = 1 / 120;
 
 /**
@@ -10,10 +8,13 @@ const STEP = 1 / 120;
  */
 export class Ribbon {
   readonly mesh: THREE.Mesh;
-  private readonly now = new Float32Array(LONG * WIDE * 3);
-  private readonly old = new Float32Array(LONG * WIDE * 3);
+  private readonly now: Float32Array;
+  private readonly old: Float32Array;
+  /** Points along the strip, and across it. */
+  private readonly long: number;
+  private readonly wide: number;
   private readonly geometry = new THREE.BufferGeometry();
-  private readonly last = new THREE.Vector3(NaN);
+  private readonly pin = new THREE.Vector3(NaN);
   private left = 0;
   private time = 0;
   readonly side: number;
@@ -21,11 +22,15 @@ export class Ribbon {
   private readonly spread: number;
 
   /** `side` is -1 or 1. `spread` is how far the end may drift sideways for each unit of length. */
-  constructor(paint: THREE.Material, side: number, half: number, spread: number) {
+  constructor(paint: THREE.Material, side: number, half: number, spread: number, long = 20, wide = 4) {
+    this.long = long;
+    this.wide = wide;
+    this.now = new Float32Array(long * wide * 3);
+    this.old = new Float32Array(long * wide * 3);
     this.side = side;
     this.half = half;
     this.spread = spread;
-    const count = LONG * WIDE, uv = new Float32Array(count * 2), color = new Float32Array(count * 3), index: number[] = [];
+    const LONG = long, WIDE = wide, count = LONG * WIDE, uv = new Float32Array(count * 2), color = new Float32Array(count * 3), index: number[] = [];
     for (let i = 0; i < LONG; i++) for (let k = 0; k < WIDE; k++) {
       const n = i * WIDE + k;
       uv[n * 2] = k * 0.13; uv[n * 2 + 1] = i * 0.17; color[n * 3] = 1;
@@ -42,19 +47,19 @@ export class Ribbon {
 
   /** Where point `i` along the middle of the strip is now. */
   middle(i: number, into: THREE.Vector3): THREE.Vector3 {
-    return into.fromArray(this.now, (i * WIDE + (WIDE >> 1)) * 3);
+    return into.fromArray(this.now, (i * this.wide + (this.wide >> 1)) * 3);
   }
 
-  static readonly last = LONG - 1;
+  get last(): number { return this.long - 1; }
 
   private width(i: number): number {
-    const k = i / (LONG - 1);
+    const k = i / this.last;
     return this.half * (0.55 + 0.45 * Math.min(1, k * 3)) * (k > 0.85 ? 1 - (k - 0.85) * 4 : 1);
   }
 
   /** `length` may change while it flies. `wind` is 0 to 1. */
   fly(dt: number, sewn: THREE.Vector3, length: number, wind: number): void {
-    const p = this.now, o = this.old, d = this.last;
+    const p = this.now, o = this.old, d = this.pin, LONG = this.long, WIDE = this.wide;
     const jump = Math.hypot(sewn.x - d.x, sewn.y - d.y, sewn.z - d.z);
     if (!(jump < 1.5)) {
       // First time, or the runner was put somewhere else: hang it out again instead of whipping it across.
@@ -76,7 +81,7 @@ export class Ribbon {
   }
 
   private step(sewn: THREE.Vector3, length: number, wind: number): void {
-    const p = this.now, o = this.old, gap = length / (LONG - 1), t = (this.time += STEP);
+    const LONG = this.long, WIDE = this.wide, p = this.now, o = this.old, gap = length / (LONG - 1), t = (this.time += STEP);
     for (let i = 1; i < LONG; i++) {
       // Gusts roll down the strip.
       const gust = Math.sin(t * 13 - i * 0.7 + this.side * 1.3) + 0.6 * Math.sin(t * 21.7 - i * 1.1 + this.side);
@@ -87,7 +92,7 @@ export class Ribbon {
         const ax = p[n]! - p[up]!, ay = p[n + 1]! - p[up + 1]!, az = p[n + 2]! - p[up + 2]!;
         const bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, bz = p[b + 2]! - p[a + 2]!;
         let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-        const size = Math.hypot(nx, ny, nz) || 1;
+        const size = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
         nx /= size; ny /= size; nz /= size;
         const vx = (p[n]! - o[n]!) / STEP, vy = (p[n + 1]! - o[n + 1]!) / STEP, vz = (p[n + 2]! - o[n + 2]!) / STEP;
         const rx = wx - vx, ry = wy - vy, rz = wz - vz, push = (rx * nx + ry * ny + rz * nz) * 9;
@@ -120,14 +125,14 @@ export class Ribbon {
     }
     // The threads above give a little under a strong wind, and cloth does not: from the sewn end out, nothing ends up more than 5% too long.
     for (let n = WIDE * 3; n < p.length; n += 3) {
-      const up = n - WIDE * 3, x = p[n]! - p[up]!, y = p[n + 1]! - p[up + 1]!, z = p[n + 2]! - p[up + 2]!, much = (gap * 1.05) / Math.hypot(x, y, z);
+      const up = n - WIDE * 3, x = p[n]! - p[up]!, y = p[n + 1]! - p[up + 1]!, z = p[n + 2]! - p[up + 2]!, much = (gap * 1.05) / Math.sqrt(x * x + y * y + z * z);
       if (much < 1) { p[n] = p[up]! + x * much; p[n + 1] = p[up + 1]! + y * much; p[n + 2] = p[up + 2]! + z * much; }
     }
   }
 
   private hold(a: number, b: number, want: number, fixed: boolean): void {
     const p = this.now, i = a * 3, j = b * 3;
-    const x = p[j]! - p[i]!, y = p[j + 1]! - p[i + 1]!, z = p[j + 2]! - p[i + 2]!, long = Math.hypot(x, y, z) || 1e-6;
+    const x = p[j]! - p[i]!, y = p[j + 1]! - p[i + 1]!, z = p[j + 2]! - p[i + 2]!, long = Math.sqrt(x * x + y * y + z * z) || 1e-6;
     const off = (long - want) / long, mine = fixed ? 0 : 0.5, yours = fixed ? 1 : 0.5;
     p[i] = p[i]! + x * off * mine; p[i + 1] = p[i + 1]! + y * off * mine; p[i + 2] = p[i + 2]! + z * off * mine;
     p[j] = p[j]! - x * off * yours; p[j + 1] = p[j + 1]! - y * off * yours; p[j + 2] = p[j + 2]! - z * off * yours;

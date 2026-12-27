@@ -454,6 +454,18 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await until(page, 'choosing');
     const crowd = await open(ctx, `${url}/crowd.html`);
     assert.match((await crowd.textContent('#board'))!, /top spot is free/);
+    // Both hands too, which only appear once somebody has chosen.
+    const missing = () => crowd.evaluate(async () => {
+      const all = [...document.images];
+      await Promise.all(all.map((img) => img.decode().catch(() => undefined)));
+      return { count: all.length, gone: all.filter((img) => !img.naturalWidth).map((img) => img.dataset['is']) };
+    });
+    assert.deepEqual(await missing(), { count: 12, gone: [] }, 'a crowd picture is missing offline');
+    for (const [outcome, hand] of [['caught', 'hand-fist'], ['dodged', 'hand-open']] as const) {
+      await page.evaluate((o) => new BroadcastChannel('unreadable').postMessage({ type: 'reveal', round: 1, points: 0, streak: 0, choice: 1, guess: 1, outcome: o, reason: 'a test' }), outcome);
+      await crowd.waitForSelector(`.gate img[data-is="${hand}"]`);
+      assert.deepEqual(await missing(), { count: 13, gone: [] }, `${hand} is missing offline`);
+    }
     const report = await open(ctx, `${url}/report.html`);
     assert.match((await report.textContent('#card'))!, /no complete report/);
     return 'game, crowd screen and report page all opened offline';
