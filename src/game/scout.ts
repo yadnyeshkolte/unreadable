@@ -26,7 +26,7 @@ interface Soul {
 const SOULS = {
   fire: { iris: ['#5a1408', '#c8431a', '#ff9a34', 'rgba(255,214,120,0.6)', 'rgba(80,16,8,0.5)'], glass: ['#fff6c8', '#ffe08a', '#ff8a2e'], flare: ['rgba(255,200,90,0.95)', 'rgba(255,120,40,0.4)', 'rgba(255,80,30,0)'], mouth: ['#ff7a22', '#ffe08a'], crest: ['#fff8dc', '#ffe39a', '#f0953a'], crestAt: 1.33, slit: 0.42 },
   /** Two searchlights. */
-  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.95)', 'rgba(255,214,130,0.38)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: ['#ffffff', '#cfe6ff', '#5f9cf0'], crestAt: 1.47, slit: 1 },
+  lamp: { iris: ['#2a2440', '#8a6a3a', '#ffd98a', 'rgba(255,246,214,0.7)', 'rgba(60,40,40,0.45)'], glass: ['#ffffff', '#fff3cc', '#ffc860'], flare: ['rgba(255,244,214,0.5)', 'rgba(255,214,130,0.2)', 'rgba(255,190,90,0)'], mouth: ['#ff9a3a', '#fff0b8'], crest: ['#ffffff', '#cfe6ff', '#5f9cf0'], crestAt: 1.47, slit: 1 },
   ice: { iris: ['#0c1a52', '#2a5cd8', '#9ad4ff', 'rgba(230,246,255,0.7)', 'rgba(10,20,80,0.5)'], glass: ['#d8f4ff', '#7cc4ff', '#2a62e0'], flare: ['rgba(214,238,255,0.95)', 'rgba(110,160,255,0.42)', 'rgba(80,110,255,0)'], mouth: ['#5a86ff', '#e4f4ff'], crest: ['#ffffff', '#d2ecff', '#6fb2ff'], crestAt: 1.28, slit: 0.24 },
 } as const satisfies Record<string, Soul>;
 export type Light = keyof typeof SOULS;
@@ -61,7 +61,12 @@ const LOOKS: Record<Look, (g: CanvasRenderingContext2D) => void> = {
       g.moveTo(-100, -17); g.lineTo(26, -17); g.lineTo(26, -48); g.lineTo(104, 0); g.lineTo(26, 48); g.lineTo(26, 17); g.lineTo(-100, 17); g.fill(); g.restore();
     }
   },
-  happy: (g) => { g.lineCap = 'round'; g.lineWidth = 38; g.strokeStyle = css(C.ink); g.beginPath(); g.arc(128, 172, 78, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); },
+  // Laughing: two shut eyes over a grin.
+  happy: (g) => {
+    g.lineCap = 'round'; g.lineWidth = 24; g.strokeStyle = css(C.ink);
+    for (const x of [76, 180]) { g.beginPath(); g.arc(x, 108, 32, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
+    g.fillStyle = css(C.ink); g.beginPath(); g.moveTo(44, 140); g.quadraticCurveTo(128, 166, 212, 140); g.quadraticCurveTo(200, 232, 128, 232); g.quadraticCurveTo(56, 232, 44, 140); g.fill();
+  },
   dizzy: (g) => {
     g.lineCap = 'round'; g.lineWidth = 19; g.strokeStyle = css(C.ink); g.beginPath();
     for (let a = 0; a < 19; a += 0.15) g.lineTo(128 + Math.cos(a) * a * 5.3, 128 + Math.sin(a) * a * 5.3);
@@ -93,7 +98,7 @@ export class ScoutHead {
   reach = 0;
   private pupils: THREE.Mesh[] = [];
   /** What the giant is thinking of, on its forehead. */
-  private readonly sign: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  readonly sign: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly signs: Record<Look, THREE.CanvasTexture>;
   private look: Look = 'eye';
   private readonly flare: THREE.MeshBasicMaterial;
@@ -348,6 +353,11 @@ export class Giant {
   }
 
   /** Where the middle of the head is in the world. */
+  /** The middle of the lit sign, or its rim: `rim` is 1 for the right edge. */
+  signAt(into: THREE.Vector3, rim = 0): THREE.Vector3 {
+    return this.head.sign.localToWorld(into.set(rim * 0.43, 0, 0));
+  }
+
   face(into: THREE.Vector3): THREE.Vector3 {
     return this.head.root.getWorldPosition(into);
   }
@@ -357,6 +367,9 @@ export class Giant {
     this.next = lookFor(hint, last);
     if (this.moodFor <= 0) this.watch();
   }
+
+  /** It still has somebody in its fist, so it goes on being pleased. */
+  holding = false;
 
   /** One of its hands is busy: 0 is the one on the left of the screen, 1 the other, -1 neither. It leaves the wall and that shoulder goes down with it. */
   use(side: number): void {
@@ -393,8 +406,8 @@ export class Giant {
 
   private watch(): void {
     this.mood = 'watch';
-    this.head.see(this.next);
-    this.head.say('smirk');
+    this.head.see(this.holding ? 'happy' : this.next);
+    this.head.say(this.holding ? 'laugh' : 'smirk');
   }
 
   pose(dt: number, clock: number, lane: number, still: boolean): void {

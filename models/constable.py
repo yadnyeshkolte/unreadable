@@ -86,7 +86,7 @@ def face(fig):
     path = [(0.0, -0.47, 1.36), (0.2, -0.53, 1.35), (0.45, -0.6, 1.24), (0.72, -0.56, 1.07), (0.95, -0.36, 0.96), (1.0, -0.16, 0.95), (0.9, -0.09, 1.0)]
     wax = bent(through(path, 20), list(0.115 * (1 - np.linspace(0, 1, 20) ** 1.7) * (0.55 + np.minimum(1, np.linspace(0, 1, 20) * 5) * 0.45) + 0.016))
     comb = lambda p: 0.012 * np.sin((p[:, 1] * 0.95 + p[:, 0] * 0.35 + p[:, 2] * 0.2) * 95)
-    fig.add('head', 'bristle', both(mould(creased(wax, comb), (-0.15, -0.8, 0.75), (1.2, 0.05, 1.6), 0.02)), at=at, tris=3400, wear=0, angle=180)
+    fig.add('head', 'bristle', both(mould(creased(wax, comb), (-0.15, -0.8, 0.75), (1.2, 0.05, 1.6), 0.02)), at=at, tris=2300, wear=0, angle=180)
     roll = np.random.default_rng(11)
     side = []
     for i in range(20):

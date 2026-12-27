@@ -628,6 +628,16 @@ export class Stage {
     return { x: (left + 1) / 2 * this.width, y: (top + 1) / 2 * this.height, width: (right - left) / 2 * this.width, height: (bottom - top) / 2 * this.height };
   }
 
+  /** The box around the lit sign on the giant's forehead, in CSS pixels. */
+  get signOnScreen(): { x: number; y: number; width: number; height: number } {
+    this.giant.root.updateWorldMatrix(true, true);
+    this.giant.signAt(this.point).project(this.camera);
+    const x = (this.point.x * 0.5 + 0.5) * this.width, y = (0.5 - this.point.y * 0.5) * this.height;
+    this.giant.signAt(this.point, 1).project(this.camera);
+    const r = Math.hypot((this.point.x * 0.5 + 0.5) * this.width - x, (0.5 - this.point.y * 0.5) * this.height - y);
+    return { x: x - r, y: y - r, width: r * 2, height: r * 2 };
+  }
+
   /** The box around the giant's head, in CSS pixels. */
   get faceOnScreen(): { x: number; y: number; width: number; height: number } {
     const size = this.giant.root.scale.x, at = this.giant.face(this.point);
@@ -852,6 +862,7 @@ export class Stage {
     const size = GIANT + h * 2.1;
     this.giant.root.scale.setScalar(size);
     this.giant.root.position.y = GIANT_AT - h * 1.1;
+    this.giant.holding = this.held;
     this.giant.reach(dt);
     this.giant.pose(slowed, this.worldClock, this.lane, this.calm);
 

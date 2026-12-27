@@ -48,7 +48,7 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 | Finish | 60 seconds. Points count double in the last 10 |
 | Leave | The cross in the corner, Escape, or Select on a gamepad. A run you leave is not saved |
 | Next game | The end screen offers the other two. You sign once. Your three letters and your report stay in your browser, also after you close the page. **Not you?** on the home page lets somebody else play |
-| Your report | **My report** on the home page, or the down arrow. All your runs in the three games make one report, and each run can be opened by itself |
+| Your report | **My report** on the home page, or the down arrow. Two big tabs: all your runs in the three games as one report, or one run by itself |
 
 The giant always tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. A lit sign on its forehead shows it too, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
@@ -88,7 +88,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 ## Is the scout fair?
 
 - **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
-- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every look in its eyes can go with any of the three gates.
+- **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that every sign on its forehead can go with any of the three gates.
 - **It uses no hidden information.** It sees your finished choices and the coin you can see too.
 
 ## How the scout works
@@ -157,7 +157,7 @@ Solid characters in a world with real light, and hand-drawn motion on top. The b
 | Fallen leaves | Maple leaves scattered by a rule: heaped along the walls, thin in the lanes, swept clean in places (`world.ts`) |
 | Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
 | Characters | The giant, the ninja and the audience are written as Python that runs in Blender: soft shapes melted together for faces, gloves and cloth, bent plates for armour. The scripts also measure how much sky each corner sees, and where paint would rub off (`models/`, `cast.ts`) |
-| The giant's glove | One continuous skin over 31 bones, with palm lines, knuckles and a thumb muscle. The seams, cords and fingers follow smooth curves, and each joint bends in two halves so it never pinches (`models/hand.py`) |
+| The giant's glove | One continuous skin over 32 bones, with palm lines, knuckles and a thumb muscle. The seams, cords and fingers follow smooth curves, and each joint bends in two halves so it never pinches. It hangs from a real arm: the left gate gets the hand on that side, the other two the one on the right (`models/hand.py`, `stage.ts`) |
 | The ninja | A plain body with real proportions, wearing clothes cut slightly too big. Blender's cloth simulation lets them hang, so the folds are real ones. The eyes are set in real sockets, the cloth is dusty near the ground, and the sword swings on a bone of its own (`models/ninja.py`) |
 | The run | Joint angles follow measurements of real runners (Novacheck, 1998). The foot on the ground is locked to it, and the leg bends to fit. The faster the run, the longer the stride, the higher the knee and the longer both feet are in the air. Hips and shoulders twist against each other, and whatever hangs on the back lags behind (`gait.ts`, `runner.ts`) |
 | Headband and sash | Simulated live: every point has its own speed, the wind of running pushes on whatever faces it, and threads hold it together. A smooth surface is then laid through the points (`ribbon.ts`) |

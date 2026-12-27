@@ -2,8 +2,7 @@
 .sheet > header { --band: linear-gradient(100deg, #1d1a4a, #34469c); display: grid; grid-template-columns: clamp(110px, 20vmin, 215px) minmax(0, 1fr) auto; gap: clamp(14px, 3vmin, 36px); align-items: center; padding: clamp(14px, 2.4vmin, 28px) clamp(18px, 3vmin, 38px); color: var(--paper); background: var(--band); border-bottom: var(--line) solid var(--ink); }
 .sheet.happy > header { --band: linear-gradient(100deg, #5c0f2c, #c41f33); }
 .scout-face { display: block; width: 100%; height: auto; overflow: visible; }
-.dizzy .lens-a, .dizzy .lens-b { animation: spin 1.6s linear infinite; }
-.dizzy .lens-b { animation-direction: reverse; }
+.dizzy .sign { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .sheet .who { font-size: clamp(15px, 2.1vmin, 21px); font-weight: 700; }
 .sheet .who b { font-stretch: 150%; font-weight: 900; }
@@ -86,5 +85,5 @@
   .qr, .qr + p { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dizzy .lens-a, .dizzy .lens-b { animation: none; }
+  .dizzy .sign { animation: none; }
 }

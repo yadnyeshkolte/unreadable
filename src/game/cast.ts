@@ -44,7 +44,7 @@ const PAINTS = {
   rope: { skin: 'thread', tint: 0xd8b888, bump: 1, scale: [2, 2] },
   amber: { skin: 'cloth', tint: 0xffa21f, bump: 0.35, through: 1, rough: 0.6, scale: [3, 3] },
   // The constable.
-  enamel: { skin: 'lacquer', tint: 0xf2e6cf, worn: 0xb09a80, gloss: true, bump: 0.1, rough: 0.7, scale: [0.35, 0.35] },
+  enamel: { skin: 'lacquer', tint: 0xf2e6cf, gloss: true, bump: 0.1, rough: 0.7, scale: [0.35, 0.35] },
   serge: { skin: 'cloth', tint: 0x2c4a9c, bump: 0.6, through: 0.2, rough: 1.1, scale: [2, 2] },
   kid: { skin: 'cloth', tint: 0xf2eee6, bump: 0.22, through: 0.4, rough: 1, scale: [3, 3] },
   thread: { skin: 'thread', tint: 0xb8b2aa, bump: 0.6 },

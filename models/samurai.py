@@ -63,8 +63,8 @@ def helmet(fig):
         blades.append(sheet(at_, 4, 12))
     fig.add(g, 'gold', blades, at=at, thick=0.02)
     petals = lambda a, k: 1 + 0.12 * np.cos(a * 8) * ease(0.2, 0.6, k)
-    fig.add(g, 'gold', [moved(lathe([(0.3, 1.45), (0.33, 1.5), (0.24, 1.56), (0.2, 1.53)], 48, ridge=petals), (0, 0, -0.05)), moved(lathe([(0.17, 1.5), (0.19, 1.58), (0.12, 1.66), (0.09, 1.78), (0.001, 1.82)], 20), (0, 0, -0.05))], at=at)
-    fig.add(g, 'gold', moved(lathe([(1.2, 0.2), (1.25, 0.22), (1.27, 0.29), (1.25, 0.36), (1.2, 0.38)], 72), (0, 0, -0.05)), at=at)
+    fig.add(g, 'gold', [moved(lathe([(0.3, 1.45), (0.33, 1.5), (0.24, 1.56), (0.2, 1.53)], 32, ridge=petals), (0, 0, -0.05)), moved(lathe([(0.17, 1.5), (0.19, 1.58), (0.12, 1.66), (0.09, 1.78), (0.001, 1.82)], 20), (0, 0, -0.05))], at=at)
+    fig.add(g, 'gold', moved(lathe([(1.2, 0.2), (1.25, 0.22), (1.27, 0.29), (1.25, 0.36), (1.2, 0.38)], 44), (0, 0, -0.05)), at=at)
 
     # The peak: a bent plate over the eyes, with a gold lip and a row of rivets.
     def peak(u, v):
@@ -75,9 +75,10 @@ def helmet(fig):
     fig.add(g, 'gold', tube([A(peak(u, 1.0)) + A([0, 0.0, 0.01]) for u in np.linspace(0, 1, 44)], 0.038, 6), at=at)
     fig.add(g, 'gold', [bead(A(peak(u, 0.22)) + A([0, 0.035, 0.0]), 0.026, 5) for u in np.linspace(0.06, 0.94, 13)], at=at)
 
-    # The neck guard.
+    # The neck guard shows on both sides of the face. Nobody ever sees the back.
     for i in range(4):
-        laced(fig, g, at, 0.95, TAU - 0.95, 1.2 + i * 0.13, 0.24 - i * 0.25, 1.4 + i * 0.155, -0.06 - i * 0.265, 14, (0, 0, -0.1), first=i == 0)
+        for a, b in ((0.95, 1.95), (TAU - 1.95, TAU - 0.95)):
+            laced(fig, g, at, a, b, 1.2 + i * 0.13, 0.24 - i * 0.25, 1.4 + i * 0.155, -0.06 - i * 0.265, 4, (0, 0, -0.1), first=i == 0, steps=8)
 
     # Turned-back wings beside the face: leather in a gold frame.
     def wing(u, v):
@@ -108,7 +109,7 @@ def helmet(fig):
     f = [(i * 6 + k, (i + 1) * 6 + k, (i + 1) * 6 + (k + 1) % 6, i * 6 + (k + 1) % 6) for i in range(29) for k in range(6)] + [tuple(29 * 6 + k for k in range(6))]
     fig.add(g, 'gold', both((A(v), f)), at=at, angle=28)
     # The crest is a round window in a ring. The game shows there what the giant is thinking of.
-    ring = moved(lathe([(0.001, 0.03), (0.42, 0.03), (0.43, 0.09), (0.47, 0.12), (0.54, 0.08), (0.56, -0.06), (0.001, -0.08)], 48), (0, 0.98, 1.26), [('x', np.pi / 2)])
+    ring = moved(lathe([(0.001, 0.03), (0.42, 0.03), (0.43, 0.09), (0.47, 0.12), (0.54, 0.08), (0.56, -0.06), (0.001, -0.08)], 36), (0, 0.98, 1.26), [('x', np.pi / 2)])
     fig.add(g, 'gold', ring, at=at)
     fig.add(g, 'gold', [bead((np.sin(a) * 0.5, 0.98 + np.cos(a) * 0.5, 1.37), 0.026, 4) for a in np.arange(16) / 16 * TAU], at=at)
 

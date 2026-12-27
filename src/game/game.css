@@ -356,7 +356,8 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   .start { font-size: 17px; }
   #title nav { margin-top: 5px; gap: 4px 8px; font-size: 11px; }
   #title nav button { padding: 0.25em 0.7em; }
-  .hint { font-size: 13px; }
+  #hud { grid-template-columns: minmax(0, 1fr) clamp(226px, 29vw, 560px); }
+  .hint { font-size: 13px; padding-inline: 14px; }
   .hint-line b { min-height: 0; font-size: 1.2em; }
 }
 @media (prefers-reduced-motion: reduce) {

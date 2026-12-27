@@ -846,8 +846,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await desk.keyboard.press('ArrowRight');
       await music(desk, 'home heist');
       assert.equal(await desk.textContent('#sound'), 'Sound is on');
+      // A press is ignored while a game is still being brought in.
+      await settle(desk);
       await desk.keyboard.press('ArrowLeft');
       await music(desk, 'home castle');
+      await settle(desk);
       await desk.keyboard.press('ArrowUp');
       await music(desk, 'run castle');
       await desk.keyboard.press('Escape');
@@ -941,7 +944,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'score, clock and bubble stay clear of each other and the gates'(b, url) {
-    const sizes = [[390, 844], [740, 360], [1366, 768], [1920, 1080]] as const;
+    const sizes = [[390, 844], [640, 360], [740, 360], [1366, 768], [1920, 1080]] as const;
     await Promise.all(sizes.map(async ([width, height]) => {
       const page = await open(await b.newContext({ viewport: { width, height } }), url);
       await settle(page);
@@ -957,6 +960,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const shown = hud.filter((box) => box.visible);
       const overlaps = (a: typeof shown[number], c: typeof shown[number]) => Math.min(a.x + a.width, c.x + c.width) > Math.max(a.x, c.x) && Math.min(a.y + a.height, c.y + c.height) > Math.max(a.y, c.y);
       for (let i = 0; i < shown.length; i++) for (const other of shown.slice(i + 1)) assert.ok(!overlaps(shown[i]!, other), `${shown[i]!.selector} touches ${other.selector} at ${width}x${height}: ${JSON.stringify({ a: shown[i], b: other })}`);
+      // The lit sign on the giant's forehead is a hint, so all of it has to be in sight.
+      const sign = await game<{ x: number; y: number; width: number; height: number }>(page, 'sign');
+      assert.ok(sign.width > 20 && sign.x >= 0 && sign.y >= 0 && sign.x + sign.width <= width && sign.y + sign.height <= height, `the giant's sign is not in the picture at ${width}x${height}: ${JSON.stringify(sign)}`);
+      for (const box of shown) assert.ok(!overlaps(box, { ...sign, selector: 'sign', visible: true }), `${box.selector} covers the giant's sign at ${width}x${height}: ${JSON.stringify({ box, sign })}`);
       const gates = await game<{ x: number; y: number; size: number }[][]>(page, 'gates');
       for (const gate of gates.flat()) {
         if (gate.size < 12 || gate.x < -gate.size || gate.x > width + gate.size || gate.y < 0 || gate.y - gate.size > height) continue;
@@ -1124,7 +1131,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       }
       for (const { text, left, right } of wide) assert.ok(left >= 4 && right <= width - 4, `${text} is cut off at the end of a run at ${width}x${height}: ${left} to ${right}`);
       await page.close();
-    })).finally(() => online.stop());
+    })).catch((e) => { online.stop(); throw e; });
+    online.stop();
     return sizes.map((s) => s.join('x')).join(', ');
   },
 };
