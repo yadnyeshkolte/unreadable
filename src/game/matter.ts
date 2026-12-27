@@ -83,6 +83,14 @@ export interface MatterOptions {
   /** The geometry carries its own baked light: how open each corner is to the sky. */
   baked?: boolean;
   side?: THREE.Side;
+  /** For the cast. The sun hangs behind the castle, so they get what a film crew would add: a soft lamp beside the camera and a hot edge. */
+  alive?: boolean;
+  /** Paint rubbed off along the edges, down to this colour. Needs the edges baked into the green vertex colour. */
+  worn?: number;
+  /** How much sunlight comes through from behind: cloth, paper, thin leather. */
+  through?: number;
+  /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
+  air?: number;
 }
 
 /** Leaf shadows, drawn once and moved by the wind. */
@@ -105,6 +113,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
     uScale: { value: new THREE.Vector4(...(o.scale ?? [1, 1]), ...(o.slide ?? [0, 0])) },
     uGrain: { value: new THREE.Vector3(o.bump ?? 1, o.rough ?? 1, o.metal ?? 0) },
     ...(o.dapple ? { uLeaves: { value: leaves() } } : {}),
+    ...(o.alive ? { uWorn: { value: new THREE.Color(o.worn ?? 0) }, uAlive: { value: new THREE.Vector3(o.worn === undefined ? 0 : 1, o.through ?? 0, o.air ?? 1) } } : {}),
   };
   m.userData.tint = own.uTint.value;
   m.fog = false;
@@ -123,6 +132,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
       .replace('void main() {', `${AIR}
         uniform sampler2D uColor, uForm; uniform vec3 uTint, uGrain; varying vec2 vSkin; varying vec3 vAt;
         ${o.dapple ? 'uniform sampler2D uLeaves;' : ''}
+        ${o.alive ? 'uniform vec3 uWorn, uAlive;' : ''}
         void main() {`)
       // Vertex colours carry baked openness, not colour.
       .replace('#include <color_fragment>', '')
@@ -146,18 +156,34 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
           open *= vColor.r;
         #endif
         vec3 body = skin.rgb * uTint;
+        ${o.alive ? `
+        // Edges lose their paint first, and unevenly.
+        float bare = uAlive.x * smoothstep(0.3, 0.75, vColor.g * (0.4 + skin.g * 0.9)) * 0.8;
+        body = mix(body, uWorn, bare);
+        shade *= smoothstep(0.05, 0.45, open);` : ''}
         vec3 world = inverseTransformDirection(normal, viewMatrix);
         // Light from everywhere: cool from the sky, warm from the ground, a wash of glow on the side of the sun.
         vec3 around = mix(uBounce, uSkyLight, world.y * 0.5 + 0.5) + uGlow * 0.09 * max(dot(world, uSun) * 0.5 + 0.5, 0.0);
         around += vec3(1.0, 0.45, 0.14) * uLamp * 0.34 * exp(-abs(vAt.y - 3.6) * 0.5);
         vec3 light = body * (1.0 - uGrain.z * (uDetail > 0.5 ? 1.0 : 0.35)) * (uSunColor * nl * shade / 3.14159 + around * open * open);
+        ${o.alive ? `
+        vec3 lampV = vec3(-0.36, 0.62, 0.7), eyeV = normalize(vViewPosition);
+        vec3 lamp = mix(vec3(dot(uSkyLight, vec3(0.3333))), uSkyLight, 0.35) * vec3(1.12, 1.0, 0.92) + uGlow * 0.12;
+        float soft = max(dot(normal, lampV) * 0.62 + 0.38, 0.0), rim = 1.0 - max(dot(normal, eyeV), 0.0);
+        light += body * (1.0 - uGrain.z * 0.75) * lamp * soft * soft * open * 1.5;
+        // Sun through thin cloth, and the hot edge.
+        light += body * uAlive.y * uSunColor * max(-dot(normal, sunV) * 0.6 + 0.4, 0.0) * 0.16;
+        light += (body * 0.65 + 0.06) * uSunColor * rim * rim * rim * smoothstep(-0.35, 0.5, dot(normal, sunV)) * 0.55 * open;` : ''}
         ${o.far ? '' : `
         if (uDetail > 0.5) {
         vec3 toEye = normalize(vViewPosition), h = normalize(sunV + toEye), f0 = mix(vec3(0.04), body, uGrain.z);
         float rough = clamp(form.b * uGrain.y, 0.08, 1.0), a2 = rough * rough * rough * rough;
         float nh = max(dot(normal, h), 0.0), nv = max(dot(normal, toEye), 0.02), d = nh * nh * (a2 - 1.0) + 1.0;
         float glance = 1.0 - max(dot(h, toEye), 0.0), edge = 1.0 - nv; glance *= glance * glance * glance * glance; edge *= edge * edge * edge * edge;
-        light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);`}
+        light += uSunColor * nl * shade * (f0 + (1.0 - f0) * glance) * min(a2 / (3.14159 * d * d) * 0.25 / max(nl * nv, 0.05), 24.0);
+        ${o.alive ? `
+        vec3 half2 = normalize(lampV + toEye); float nh2 = max(dot(normal, half2), 0.0), d2 = nh2 * nh2 * (a2 - 1.0) + 1.0;
+        light += lamp * f0 * min(a2 / (3.14159 * d2 * d2), 9.0) * 0.5 * open;` : ''}`}
         ${(o.gloss || o.metal) && !o.far ? `
         if (uDetail > ${o.metal ? '0.5' : '1.5'}) {
         vec3 mirror = reflect(normalize(vAt - uEye), world); mirror.y = abs(mirror.y);
@@ -166,10 +192,10 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         light += above * (f0 + (max(vec3(1.0 - rough), f0) - f0) * edge) * open * (1.0 - rough * 0.6);
         }` : ''}
         ${o.far ? '' : '}'}
-        outgoingLight = film(veil(light, vAt));
+        outgoingLight = film(${o.alive ? 'mix(light, veil(light, vAt), uAlive.z)' : 'veil(light, vAt)'});
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}`;
   return m;
 }
 
@@ -264,5 +290,34 @@ function makeSkins() {
     const s = at(mid, x * 2, y * 2), n = at(fine, x * 2, y * 2), tarnish = step(0.5, 0.75, s);
     g.r = lerp(1, 0.5, tarnish); g.g = lerp(0.76, 0.38, tarnish); g.b = lerp(0.34, 0.22, tarnish); g.high = s * 0.6; g.rough = 0.26 + tarnish * 0.35 + n * 0.12;
   });
-  return { planks, stone, plaster, tiles, timber, brass };
+
+  // Gold leaf on armour, cared for: only a little dark in the hollows.
+  const gold = bake(128, 1.6, (x, y, g) => {
+    const s = at(mid, x * 2, y * 2), n = at(fine, x * 2, y * 2), dull = step(0.55, 0.85, s) * 0.4;
+    g.r = 1 - dull * 0.3; g.g = 0.74 - dull * 0.3; g.b = 0.3 - dull * 0.14; g.high = s * 0.4 + n * 0.1; g.rough = 0.3 + dull * 0.4 + n * 0.12;
+  });
+  // What the cast wears. One tile of each is small, so the thread and the scratches stay fine.
+  const cloth = bake(128, 2.2, (x, y, g) => {
+    const over = (x >> 2) + (y >> 2) & 1, u = (x % 4) / 3 - 0.5, w = (y % 4) / 3 - 0.5, thread = 1 - (over ? u * u : w * w) * 2.4, n = at(fine, x * 2, y * 2), s = at(soft, x * 2, y * 2);
+    g.r = g.g = g.b = 0.62 + thread * 0.16 + n * 0.16 + s * 0.16; g.high = thread * 0.5 + n * 0.2; g.open = 0.8 + thread * 0.2; g.rough = 0.86 + n * 0.14;
+  });
+  // Lacquer over iron: deep, polished, with fine scratches and dust that settled years ago.
+  const lacquer = bake(S, 1.4, (x, y, g) => {
+    const s = at(soft, x, y), scratch = Math.max(step(0.76, 0.8, at(fine, x >> 3, y * 2)), step(0.77, 0.81, at(fine, (x + y) * 2, (x - y + 512) >> 3))) * step(0.45, 0.6, s), dust = step(0.55, 0.85, at(mid, x, y)) * 0.12;
+    const tone = 0.72 + s * 0.3 + scratch * 0.5 + dust; g.r = tone + dust; g.g = tone + dust * 0.6; g.b = tone; g.high = s * 0.3 - scratch * 0.3; g.rough = 0.2 + s * 0.16 + dust * 1.6 + scratch * 0.3; g.open = 1;
+  });
+  // Cast iron with rust in the pores.
+  const iron = bake(S, 2.6, (x, y, g) => {
+    const n = at(fine, x, y), s = at(soft, x, y), pit = step(0.62, 0.78, at(mid, x * 2, y * 2)), rust = step(0.5, 0.8, s) * 0.22, tone = 0.8 + n * 0.3 - pit * 0.25;
+    g.r = lerp(tone, 0.95, rust * 0.5); g.g = lerp(tone * 0.97, 0.6, rust * 0.5); g.b = lerp(tone, 0.42, rust * 0.5); g.high = n * 0.35 - pit * 0.6; g.rough = 0.38 + n * 0.2 + rust * 0.6 + pit * 0.2; g.open = 1 - pit * 0.35;
+  });
+  const leather = bake(S, 3.2, (x, y, g) => {
+    const n = at(fine, x, y), m = at(mid, x * 2, y * 2), s = at(soft, x, y), line = 1 - step(0, 0.09, Math.abs(m - 0.5)), tone = 0.72 + s * 0.3 + n * 0.1 - line * 0.14;
+    g.r = tone; g.g = tone * 0.98; g.b = tone * 0.96; g.high = n * 0.2 - line * 0.5; g.rough = 0.5 + n * 0.2 + line * 0.2; g.open = 1 - line * 0.25;
+  });
+  // Hair and silk cord: fine lines along V.
+  const thread = bake(128, 3, (x, y, g) => {
+    const n = at(fine, x * 3, y >> 4), k = at(fine, x * 2 + 40, (y >> 3) + (x >> 3)), tone = 0.62 + n * 0.5; g.r = g.g = g.b = tone; g.high = n * 0.7 + k * 0.2; g.rough = 0.5 + k * 0.3; g.open = 0.7 + n * 0.3;
+  });
+  return { planks, stone, plaster, tiles, timber, brass, gold, cloth, lacquer, iron, leather, thread };
 }

@@ -16,6 +16,7 @@ import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
 import { qrSvg, reportLink } from '../shared/qr.ts';
 import { fmt, ordinal, reportHtml } from '../shared/reportView.ts';
+import { loadCast } from './cast.ts';
 import { Input, type Press } from './input.ts';
 import { Play, type PlayEvents } from './play.ts';
 import { Sound } from './sound.ts';
@@ -39,6 +40,7 @@ const tell = crowdSender(space);
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
 await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
 const canvas = $<HTMLCanvasElement>('stage');
+await loadCast();
 const stage = new Stage(canvas);
 const sound = new Sound(!soak && localGet('unreadable.sound') !== 'off');
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
