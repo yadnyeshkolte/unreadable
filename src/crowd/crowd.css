@@ -4,6 +4,9 @@ html { background: #1d1a4a; }
 /* The street of the game: gold when somebody gets through, on fire when somebody is caught. */
 #town, #town img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #town { z-index: -1; }
+/* Every game has its own hunter, street and wall. Only the one being played is on show. */
+#face > div, #town > div, #wall > div { opacity: 0; transition: opacity 0.35s; }
+#face > div.on, #town > div.on, #wall > div.on { opacity: 1; }
 #town img { opacity: 0; transition: opacity 0.35s; }
 #town img:nth-child(2) { opacity: 1; }
 body.escaped #town img:nth-child(1), body.caught #town img:nth-child(3) { opacity: 1; }

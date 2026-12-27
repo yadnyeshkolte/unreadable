@@ -1,7 +1,10 @@
 import type { Level } from '../engine/types.ts';
 import { hasFigure, type Cloth } from './cast.ts';
+import type { Door } from './doors.ts';
+import { Heist } from './heist.ts';
 import type { Place } from './place.ts';
 import type { Light } from './scout.ts';
+import { Storm } from './storm.ts';
 import { World } from './world.ts';
 
 /** What the runner wears. Every runner has the same bones, so they all run, dive and get caught in the same way. */
@@ -21,12 +24,15 @@ export interface Wardrobe {
   hand: string;
   /** What burns behind the hunter's eyes. */
   light: Light;
+  /** What the three gates are filled with. */
+  door: Door;
+  /** The smoke at the heels of somebody on a streak. */
+  dust: readonly [number, number];
 }
 
-const castle: Wardrobe = { place: () => new World(), runner: { figure: 'ninja', ribbon: 'silk' }, head: 'head', body: 'body', hand: 'hand', light: 'fire' };
-const heist: Wardrobe = { place: () => new World(), runner: { figure: 'thief', ribbon: 'amber' }, head: 'constable', body: 'constable-body', hand: 'constable-hand', light: 'lamp' };
-
-const storm: Wardrobe = { place: () => new World(), runner: { figure: 'stormer', ribbon: 'gale' }, head: 'rime', body: 'rime-body', hand: 'rime-hand', light: 'ice' };
+const castle: Wardrobe = { place: () => new World(), runner: { figure: 'ninja', ribbon: 'silk' }, head: 'head', body: 'body', hand: 'hand', light: 'fire', door: 'paper', dust: [0xffc43d, 0xff7d3c] };
+const heist: Wardrobe = { place: () => new Heist(), runner: { figure: 'thief', ribbon: 'amber' }, head: 'constable', body: 'constable-body', hand: 'constable-hand', light: 'lamp', door: 'glass', dust: [0xffc43d, 0xff7d3c] };
+const storm: Wardrobe = { place: () => new Storm(), runner: { figure: 'stormer', ribbon: 'gale' }, head: 'rime', body: 'rime-body', hand: 'rime-hand', light: 'ice', door: 'ice', dust: [0xe6f8ff, 0x5fb4ff] };
 
 const WARDROBE: Partial<Record<Level, Wardrobe>> = { castle, heist, storm };
 
@@ -40,5 +46,7 @@ export function wardrobeOf(level: Level): Wardrobe {
     body: pick(own.body, castle.body),
     hand: pick(own.hand, castle.hand),
     light: own.light,
+    door: own.door,
+    dust: own.dust,
   };
 }

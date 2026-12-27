@@ -1,0 +1,662 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AIR, air } from './air.ts';
+import { NOISE } from './ink.ts';
+import { END, GAP, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
+import { bake, dice, matter, noiseTile, shaded, wrapped, type MatterOptions } from './matter.ts';
+import { Place, type Look } from './place.ts';
+import { block } from './roofs.ts';
+
+const FRONT = 24, BACK = END - 4, SPANS = 5;
+const step = THREE.MathUtils.smoothstep;
+type Point = [number, number, number];
+type Parts = THREE.BufferGeometry[];
+
+const STORM: Look = {
+  hours: [
+    { sun: 0xffedd0, sunPower: 3.1, high: 0x587593, highPower: 0.52, low: 0x9eb4d3, lowPower: 0.55, glow: 0xffdda8, glowPower: 0.13,
+      sky: 0xa4bce0, skyPower: 0.84, bounce: 0x8997b2, bouncePower: 0.22, thick: 0.0046, lamp: 0.2, tint: 0xe5edff, rim: 0xffdfae, haze: 0xb9b8ba, fire: 0 },
+    { sun: 0xc3d6ff, sunPower: 3.5, high: 0x453a73, highPower: 0.34, low: 0xafa5db, lowPower: 0.48, glow: 0x9f92ff, glowPower: 0.24,
+      sky: 0x979fda, skyPower: 0.98, bounce: 0x8876ab, bouncePower: 0.24, thick: 0.0062, lamp: 0.6, tint: 0xe3e2ff, rim: 0xb2caff, haze: 0x827fa8, fire: 0.16 },
+    { sun: 0xdbcfff, sunPower: 4.9, high: 0x221b51, highPower: 0.2, low: 0x827ac9, lowPower: 0.46, glow: 0xb7a4ff, glowPower: 0.36,
+      sky: 0x838ad8, skyPower: 1.02, bounce: 0x7b77b5, bouncePower: 0.2, thick: 0.005, lamp: 1, tint: 0xece6ff, rim: 0xe2deff, haze: 0x6d669d, fire: 1 },
+  ],
+  motes: { early: ['0.42, 0.54, 0.78', '0.77, 0.82, 0.96'], late: ['1.0, 0.45, 0.08', '0.8, 0.88, 1.0'], fall: [-18, -12] },
+  // Two banks of cloud. The lower one cuts into the light coming through the one behind.
+  sky: /* glsl */ `
+    vec2 wind = vec2(d.x * 3.9 - uTime * 0.025, d.y * 7.5);
+    float swell = noise2(wind + 14.0);
+    vec2 fold = wind + vec2(swell, 0.6 * swell + 0.18 * noise2(wind * 3.3));
+    float billow = noise2(fold * 1.7) * 0.58 + noise2(fold * 3.8) * 0.23 + noise2(fold * 8.3) * 0.12 + n * 0.07;
+    float storm = smoothstep(0.2, 1.0, uLamp);
+    float shelf = d.y + (billow - 0.5) * 0.24 + (swell - 0.5) * 0.13 + storm * 0.045;
+    float bank = smoothstep(0.018, 0.13, shelf);
+    float edge = 1.0 - smoothstep(0.012, 0.19, abs(shelf - 0.068));
+    float sides = smoothstep(0.085, 0.24, abs(d.x));
+    vec3 horizon = mix(vec3(0.69, 0.49, 0.26), uLow, smoothstep(0.2, 0.6, uLamp));
+    vec3 gap = mix(horizon, skyAt(d), smoothstep(0.035, 0.18, d.y));
+    vec3 cloud = uHigh * (0.42 + 1.5 * (1.0 - billow)) + uLow * edge * edge * 0.19;
+    c = mix(gap, cloud, bank) + uGlow * (0.5 + max(s, 0.0)) * edge * (1.0 - bank);
+    float thin = smoothstep(0.24, 0.64, 1.0 - billow) * smoothstep(0.31, 0.67, swell);
+    c += vec3(0.54, 0.46, 1.0) * thin * thin * storm * storm * sides * bank * 0.64;
+    // A fixed peak in each eligible slot keeps even consecutive flashes well apart.
+    float slot = floor(uTime / 6.0), beat = mod(uTime, 6.0), chance = hash2(vec2(slot, 71.0));
+    float flash = step(0.48, chance) * smoothstep(1.1, 1.36, beat) * (1.0 - smoothstep(1.36, 2.25, beat));
+    float reach = 1.0 - smoothstep(0.0, 0.48, abs(d.x - (chance < 0.74 ? -0.29 : 0.29)));
+    c += vec3(0.275, 0.26, 0.35) * flash * reach * bank * sides * (0.24 + thin * 0.76);
+  `,
+};
+
+/** Water fills the shallow parts of the paving. Only the high spots stay rough. */
+function paving() {
+  const size = 512, roll = dice(712), grain = noiseTile(size, 85, 3, 801), wear = noiseTile(size, 9, 5, 17), pools = noiseTile(size, 5, 4, 61);
+  const joints = Array.from({ length: 7 }, () => [0, 0.21 + roll() * 0.14, 0.42 + roll() * 0.16, 0.66 + roll() * 0.15, 1]);
+  const stones = Array.from({ length: 28 }, () => 0.89 + roll() * 0.2);
+  return bake(size, 2.6, (x, y, g) => {
+    const i = y * size + x, n = grain[i]!, a = wear[i]!, pool = pools[i]!, chip = (n - 0.5) * 3 + (a - 0.5) * 5;
+    const v = ((y + size + chip) % size) * 7 / size, row = Math.floor(v), seams = joints[row]!, u = (x + chip) / size;
+    const col = u < seams[1]! ? 0 : u < seams[2]! ? 1 : u < seams[3]! ? 2 : 3;
+    const side = Math.min(u - seams[col]!, seams[col + 1]! - u) * size, end = Math.min(v - row, row + 1 - v) * size / 7;
+    const joint = step(Math.min(side, end, (side + end - 4) * 0.72), 0.4, 3.6);
+    const crack = (1 - step(Math.abs(a + n * 0.055 - 0.52), 0, 0.023)) * step(pool, 0.49, 0.7);
+    const wet = 1 - step(pool + n * 0.13, 0.46, 0.63);
+    const frost = step(36 - Math.min(x, size - x) + (a - 0.6) * 91 + (n - 0.5) * 30, 5, 37);
+    const stone = (0.31 + (a - 0.5) * 0.11 + (n - 0.5) * 0.13 - wet * 0.032) * stones[4 * row + col]!;
+    const tone = stone * (0.46 + 0.54 * joint) * (1 - 0.6 * crack);
+    g.r = tone + frost * 0.37; g.g = tone * 1.04 + frost * 0.46; g.b = tone * 1.11 + frost * 0.56;
+    g.high = 0.35 * joint + (0.11 * n + 0.25 * a) * (1 - 0.72 * wet) + 0.19 * frost - 0.09 * crack;
+    g.open = (0.5 + 0.5 * joint) * (1 - 0.48 * crack);
+    g.rough = 0.19 + 0.26 * (1 - wet) + n * 0.09 + 0.32 * frost + 0.28 * (1 - joint);
+  });
+}
+
+/** Follow the view ray below the wet stone to the reflected height of the fire. */
+function wetStone(hop: { value: number }): THREE.Material {
+  const m = matter(paving(), { slide: [0, 1 / 13.5], gloss: true, baked: true });
+  const compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    compile.call(m, shader, renderer);
+    shader.uniforms.uHop = hop;
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uHop;\nvoid main() {')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        if (uDetail > 1.5 && abs(vAt.x) > 3.0) {
+          vec2 ray = (vAt.xz - uEye.xz) / max(1.0, uEye.y);
+          vec2 p = vAt.xz + ray * (2.4 + uHop * 0.18) + (form.rg - 0.5) * 1.45;
+          float across = abs(p.x) - 7.0;
+          float along = mod(p.y - uAlong - 6.0 + across * abs(ray.y) + 4.5, 9.0) - 4.5;
+          vec2 delta = vec2(across, along / (1.0 + abs(ray.y) * 0.32));
+          float pool = 1.0 / (1.0 + dot(delta, delta) * 5.4);
+          float shine = pool * pool * open * (1.0 - form.b) * (0.39 + 0.12 * uHop);
+          outgoingLight += vec3(1.0, 0.46, 0.085) * shine * (1.0 - smoothstep(26.0, 64.0, -p.y));
+        }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => key + 'Wet';
+  return m;
+}
+
+function rockAndIce() {
+  const size = 256, fine = noiseTile(size, 44, 3, 21), coarse = noiseTile(size, 6, 5, 113), grain = noiseTile(size, 18, 4, 241);
+  const basalt = bake(size, 3, (x, y, g) => {
+    const i = y * size + x, a = coarse[i]!, b = grain[i]!, n = fine[i]!;
+    const fault = 1 - step(Math.abs(a + n * 0.065 - 0.47), 0, 0.026), ledge = Math.floor((a + b * 0.15) * 8) / 8;
+    const tone = 0.15 + ledge * 0.19 + (n - 0.5) * 0.2 + b * 0.07 - fault * 0.08;
+    g.r = tone; g.g = tone * 1.04; g.b = tone * 1.13;
+    g.high = ledge + b * 0.25 + n * 0.19 - fault * 0.13; g.rough = 0.42 + b * 0.4; g.open = 1 - fault * 0.42;
+  });
+  const ice = bake(size, 1.5, (x, y, g) => {
+    const i = y * size + x, a = coarse[i]!, n = fine[i]!, stripe = grain[y * size + ((x * 3 + Math.floor(a * 40)) & 255)]!;
+    const vein = 1 - step(Math.abs(a + stripe * 0.1 - 0.62), 0, 0.02), milk = step(a + stripe * 0.4, 0.48, 1);
+    const white = 0.49 * milk + 0.23 * vein + stripe * 0.18 + n * 0.08;
+    g.r = 0.21 + white; g.g = 0.46 + white * 0.87; g.b = 0.73 + white * 0.56;
+    g.high = stripe * 0.25 + a * 0.6 + vein * 0.12; g.rough = 0.24 + n * 0.2 + milk * 0.23;
+  });
+  const iron = bake(size, 2, (x, y, g) => {
+    const i = y * size + x, n = fine[i]!, dent = grain[i]!, oxide = step(coarse[i]! + n * 0.19, 0.67, 0.89);
+    const tone = 0.37 + n * 0.13 + dent * 0.12;
+    g.r = tone * 0.9 + oxide * 0.08; g.g = tone - oxide * 0.13; g.b = tone * 1.13 - oxide * 0.26;
+    g.high = dent * 0.39 + n * 0.12 - oxide * 0.13; g.rough = 0.29 + n * 0.19 + oxide * 0.23;
+  });
+  return { basalt, ice, iron };
+}
+
+/** Join uneven courses by their corners. Separate normals keep the fresh breaks sharp. */
+function courses(rows: Point[][], light: (x: number, y: number, z: number, up: number) => number): THREE.BufferGeometry {
+  const at: number[] = [], count = rows[0]!.length;
+  for (let i = 1; i < rows.length; i++) {
+    const low = rows[i - 1]!, high = rows[i]!;
+    for (let k = 0; k < count; k++) {
+      const j = (k + 1) % count;
+      at.push(...low[k]!, ...high[k]!, ...low[j]!, ...low[j]!, ...high[k]!, ...high[j]!);
+    }
+  }
+  const base = rows[0]!, top = rows[rows.length - 1]!;
+  for (let k = 2; k < count; k++) at.push(...base[0]!, ...base[k - 1]!, ...base[k]!, ...top[0]!, ...top[k]!, ...top[k - 1]!);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  return shaded(wrapped(g), light);
+}
+
+/** Stones lose more from their corners than from the middle of a face. */
+function cutStone(roll: () => number, w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const light = 0.72 + roll() * 0.28, cut = Math.min(w, h, d) * 0.14;
+  const row = (height: number, inset: number): Point[] => {
+    const a = w / 2 - inset, b = d / 2 - inset, py = y + height, chip = () => cut * (0.45 + roll());
+    return [[x - a + chip(), py, z - b], [x + a - chip(), py, z - b], [x + a, py, z - b + chip()], [x + a, py, z + b - chip()],
+      [x + a - chip(), py, z + b], [x - a + chip(), py, z + b], [x - a, py, z + b - chip()], [x - a, py, z - b + chip()]];
+  };
+  return courses([row(-h / 2, cut * 0.45), row(-h / 2 + cut, 0), row(h / 2 - cut, 0), row(h / 2, cut * 0.65)],
+    (_, py, _z, up) => light * (up < -0.2 ? 0.44 : 0.69 + 0.38 * ((py - y) / h + 0.5)));
+}
+
+function icicle(x: number, y: number, z: number, r: number, h: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r, 0.006, h, 5, 1, true).translate(x, y - h / 2, z);
+  return shaded(wrapped(g), (_, py) => 0.6 + 0.4 * (y - py) / h);
+}
+
+/** The same fractures run all the way up a stack, even where the sea has cut under it. */
+function crag(roll: () => number, x: number, z: number, rx: number, rz: number, lean: number, rise: number, layers: [number, number][]): THREE.BufferGeometry {
+  const turn = roll() * 2, tone = 0.76 + roll() * 0.24;
+  const ribs = Array.from({ length: 8 }, (_, i) => {
+    const a = turn + (i + roll() * 0.26) * Math.PI / 4, r = 0.83 + roll() * 0.27;
+    return [r * Math.cos(a), r * Math.sin(a), Math.sin(a + turn) * 0.75 + roll() * 0.5] as const;
+  });
+  const low = layers[0]![0], top = layers[layers.length - 1]![0];
+  const rows = layers.map(([y, width]) => {
+    const k = (y - low) / (top - low);
+    return ribs.map(([a, b, c]): Point => {
+      const r = width * (0.94 + 0.12 * roll());
+      return [x + a * rx * r + lean * k, y + rise * (c + 0.2 * roll()) * k, z + b * rz * r];
+    });
+  });
+  return courses(rows, (_, y, _z, up) => tone * (up < -0.1 ? 0.42 : 0.45 + 0.48 * step(y, low, top) + 0.22 * up));
+}
+
+/** A split headland on each bank. The glacier ends in a shelf above the black columns. */
+function pass(rock: Parts, ice: Parts): void {
+  const roll = dice(213);
+  for (const s of [-1, 1]) {
+    const left = s < 0, pillar = left ? -7.5 : -14.4, face = left ? -12 : -18.5, tall = left ? 19 : 14;
+    // Flutes break away from the main shaft, with smaller stumps out in the water.
+    for (let i = -3; i <= 3; i++) {
+      const h = tall - Math.abs(i) * (2.8 + roll() * 1.9), r = i === 0 ? 2.4 : 0.91 + roll() * 0.91;
+      const x = s * (21 + Math.abs(i) * 0.61 + roll()), z = pillar + i * 0.95, lean = -s * (5.7 + roll() * 2.2);
+      rock.push(crag(roll, x, z, r, r * 0.78, lean, 1.35, [[-31, 0.97], [-4, 0.68], [h - 3, 1], [h - 0.7, 1.06], [h, 0.8]]));
+      if (i % 2 === 0) ice.push(crag(roll, x + lean, z, r * 0.82, r * 0.77, s * 0.2, 0.65, [[h - 1, 1], [h + 0.13, 0.66]]));
+    }
+    const lip = left ? 8 : 5.5;
+    rock.push(crag(roll, s * 24, face, 6, 6.3, -s * 0.8, 1.5, [[-31, 0.39], [-6, 0.32], [lip - 4, 0.73], [lip - 3, 1], [lip, 0.94]]));
+    // Crevasses get deeper towards the broken end.
+    for (let i = -4; i <= 4; i++) {
+      const h = lip + 4 + 5 * Math.cos(i * 0.57) + roll() * 3, z = face + i * 1.28;
+      const x = s * (24 + roll() * 2.1 + Math.abs(i)), r = 2.2 + roll() * 1.5;
+      ice.push(crag(roll, x, z, r, 1.54, s * (1 + roll() * 3), 1.9, [[lip - 3, 0.67], [lip, 1.12], [h - 2, 1], [h, 0.69]]));
+    }
+    ice.push(crag(roll, s * 22.8, face, 6.5, 5.8, -s, 0.64, [[lip - 2.9, 0.61], [lip - 1.7, 1], [lip, 1], [lip + 1.4, 0.67]]));
+    // Meltwater freezes in long teeth on the underside of each broken shelf.
+    for (let i = -3; i <= 3; i++) {
+      const z = face + i * 1.52, x = 18.25 + Math.abs(i) * 0.17 + roll() * 0.5, y = lip - 1.8 + roll() * 0.85;
+      ice.push(crag(roll, s * x, z, 3.8, 1.65, s * 1.52, 0.48, [[y, 0.82], [y + 1.13, 1.08], [y + 2 + roll() * 2.2, 0.65]]));
+      for (let j = 0; j < 4; j++) {
+        const length = 1 + roll() ** 2 * 5.7;
+        ice.push(icicle(s * (x - 1.65 + roll() * 0.76), y + 0.58, z + roll() * 1.16 - 0.58, 0.12 + length * 0.049, length));
+      }
+    }
+  }
+}
+
+/** Fold the ridges back into the distance. A low saddle leaves air around the hunter. */
+function ranges(rock: Parts, ice: Parts): void {
+  const roll = dice(87);
+  for (const depth of [165, 310]) {
+    const cols = 164, rows = 9, heights = noiseTile(256, 9, 5, depth);
+    const g = new THREE.PlaneGeometry(1, 1, cols, rows), pos = g.getAttribute('position');
+    for (let i = 0; i <= cols; i++) {
+      const across = (i / cols - 0.5) * 2.28, saddle = step(Math.abs(across), 0.07, 0.38);
+      const ridge = 1 - Math.abs(heights[256 * 7 + i]! * 2 - 1);
+      const high = 0.028 + saddle * ((depth > 200 ? 0.1 : 0.034) + 0.19 * ridge ** 3 + roll() * 0.061);
+      const spur = roll() * 0.043 + ridge * 0.11;
+      for (let j = 0; j <= rows; j++) {
+        const k = j / rows, t = 1 - k, n = heights[(j * 8 + 7) * 256 + i]!;
+        const x = across + (n - 0.5) * k * 0.14, y = high * t - k * 0.21 + (roll() - 0.5) * 0.036;
+        pos.setXYZ(j * (cols + 1) + i, depth * x, depth * y, depth * (-1 + k * 0.21 + spur + n * 0.08));
+      }
+    }
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    rock.push(shaded(wrapped(flat), (_, y, _z, up) => 0.39 + 0.32 * step(y, 0, depth * 0.23) + Math.max(0, up) * 0.38));
+  }
+  for (const s of [-1, 1]) {
+    // The smaller pieces have broken off the seaward face.
+    for (let i = 0; i < 15; i++) {
+      const x = s * (22 + roll() * 76), z = -81 - roll() * 48, r = 2 + roll() * 8, h = -18 + r * (2.1 + roll() * 1.8);
+      ice.push(crag(roll, x, z, r, r * 0.84, s * (roll() - 0.58) * r, r * 0.63, [[-31, 1.3], [h - 6, 1], [h, 0.62]]));
+    }
+  }
+}
+
+/** Short wind waves break across the long swell. Foam trails away downwind. */
+function sea(): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(390, 198, 84, 48).rotateX(-Math.PI / 2).translate(0, -26, -86);
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { ...air },
+    vertexShader: /* glsl */ `
+      uniform float uTime; varying vec3 vAt; varying float vCrest;
+      void main() {
+        vAt = position;
+        vCrest = sin(position.x * 0.27 + position.z * 0.43 - 1.85 * uTime)
+               + sin(position.x * 0.46 - position.z * 0.19 - 1.37 * uTime) * 0.63;
+        vAt.y += vCrest * 1.45;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `${AIR}${NOISE}
+      varying vec3 vAt; varying float vCrest;
+      void main() {
+        vec2 q = vAt.xz * vec2(0.25, 0.54) - vec2(uTime * 0.85, uTime * 0.32);
+        float swell = noise2(q), spray = noise2(q * 3.7 + swell);
+        float cap = smoothstep(0.93, 1.23, vCrest * 0.44 + swell * 0.68 + spray * 0.5);
+        vec3 water = uHigh * 0.3 + uSkyLight * vec3(0.016, 0.04, 0.08) * (0.4 + swell + vCrest * 0.36);
+        vec3 light = mix(water, uSkyLight * vec3(0.7, 0.83, 0.96), cap);
+        gl_FragColor = vec4(film(veil(light, vAt)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.renderOrder = 8;
+  return mesh;
+}
+
+/** One span goes a little beyond the end of the bridge. It sinks into the spray before it wraps. */
+const sink = /* glsl */ `
+  float endZ = modelMatrix[3].z + instanceMatrix[3].z + position.z;
+  transformed.y -= smoothstep(65.0, 84.0, -endZ) * 62.0;
+`;
+
+function repeat(parts: Parts, m: THREE.Material, order: number): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(mergeGeometries(parts), m, SPANS), shift = new THREE.Matrix4();
+  for (let i = 0; i < SPANS; i++) mesh.setMatrixAt(i, shift.makeTranslation(0, 0, FRONT - GAP * i));
+  mesh.renderOrder = order;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+function sliding(skin: ReturnType<typeof bake>, options: MatterOptions): THREE.Material {
+  const m = matter(skin, { ...options, baked: true }), compile = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    compile.call(m, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink);
+  };
+  m.customProgramCacheKey = () => key + 'Span';
+  return m;
+}
+
+/** The wind blows through gaps in the coping. A chain still joins every pair of posts. */
+function parapet(stone: Parts, iron: Parts, coals: Parts, flames: Parts): void {
+  const roll = dice(1337);
+  const link = new THREE.TorusGeometry(0.15, 0.045, 4, 10).rotateZ(Math.PI / 10), p = link.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sign(p.getX(i)) * 0.14);
+  link.rotateY(Math.PI / 2);
+  const pitch = GAP / 6;
+  for (const s of [-1, 1]) {
+    const heights = Array.from({ length: 6 }, () => 1.32 + roll() * 0.24);
+    for (let i = 0; i < 6; i++) {
+      const x = s * 7, z = -i * pitch, high = heights[i]!, next = heights[(i + 1) % 6]!, sag = 0.39 + roll() * 0.21;
+      let used = 0;
+      for (let j = 0; j < 3; j++) {
+        const d = j === 2 ? pitch - used : 1.26 + roll() * 0.48, h = 0.21 + roll() * 0.48;
+        const a = z - used - d / 2;
+        stone.push(cutStone(roll, 0.7 + roll() * 0.14, h + 0.1, d - 0.03, x, h / 2 - 0.05, a));
+        if (h > 0.44 && roll() < 0.67) stone.push(cutStone(roll, 0.87, 0.17, d, x, h + 0.075, a));
+        used += d;
+      }
+      // Alternate the plane of each link and follow the slope of the hanging chain.
+      for (let j = 0; j < 10; j++) {
+        const k = (j + 0.5) / 10, y = high + (next - high) * k - sag * 4 * k * (1 - k);
+        const angle = Math.atan((next - high + sag * 4 * (2 * k - 1)) / pitch);
+        const ring = link.clone().rotateZ(0.26 + (j % 2) * Math.PI / 2 + roll() * 0.17).rotateX(angle);
+        iron.push(shaded(wrapped(ring.translate(x, y, z - k * pitch)), (_, py) => 0.78 + (py - y)));
+      }
+      const post = (top: number, foot: number, h: number, y: number) => {
+        const g = new THREE.CylinderGeometry(top, foot, h, 8).rotateY(roll() * 0.35);
+        iron.push(shaded(wrapped(g.translate(x, y, z)), (_, py, _z, up) => up < -0.5 ? 0.35 : 0.64 + (py - y) / h * 0.54));
+      };
+      post(0.126, 0.19, high + 0.16, high / 2 + 0.08);
+      post(0.2, 0.23, 0.14, high - 0.14);
+      post(0.21, 0.22, 0.1, high + 0.14);
+      if (i % 2) { post(0.07, 0.18, 0.19, high + 0.26); continue; }
+      const y = high + 0.54, r = 0.47 + roll() * 0.08;
+      post(r, 0.18, 0.36, y - 0.18);
+      post(r + 0.036, r + 0.025, 0.074, y);
+      coals.push(new THREE.SphereGeometry(r * 0.94, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1).translate(x, y + 0.03, z));
+      flames.push(new THREE.PlaneGeometry(1.38, 3.7).rotateY(-s * 0.32).translate(x, y + 0.4, z + 0.1));
+    }
+  }
+}
+
+function fire(hop: { value: number }): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { ...air, uHop: hop },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying float vSeed;
+      void main() {
+        vec3 transformed = position;
+        ${sink}
+        vUv = uv; vSeed = floor(position.z + 0.5) + sign(position.x) * 4.0;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `${NOISE}
+      uniform float uLamp, uTime, uHop;
+      varying vec2 vUv; varying float vSeed;
+      void main() {
+        vec2 p = vec2((vUv.x - 0.5) * 1.38, vUv.y * 3.7 - 1.45);
+        float t = uTime * 3.3 + vSeed;
+        float gust = 0.89 + uHop * 0.37 + 0.09 * sin(t * 1.65);
+        float h = p.y / gust, x = p.x - h * (0.13 + 0.08 * sin(t + 5.0 * h));
+        float f = noise2(vec2(x * 7.0 + vSeed, h * 2.2 - t));
+        float wick = abs(x + 0.19 * (f - 0.5)) * 2.2 + h * 0.68 + 0.56 * f;
+        float flame = (1.0 - smoothstep(0.84, 1.06, wick)) * smoothstep(-0.02, 0.12, h);
+        float halo = exp(-dot(p - vec2(0.0, 0.24), p - vec2(0.0, 0.24)) * 2.9);
+        vec3 gold = mix(vec3(1.0, 0.48, 0.08), vec3(1.0, 0.92, 0.64), 1.0 - smoothstep(0.45, 0.82, wick));
+        float fade = 1.0 - smoothstep(0.44, 0.69, abs(p.x));
+        gl_FragColor = vec4(gold * flame + vec3(1.0, 0.5, 0.12) * halo * (0.27 + uLamp * 0.18), fade);
+      }`,
+  });
+}
+
+/** One hanging bank of sea fog, and veils of driven rain further back. */
+function squall(): THREE.Mesh {
+  const cards: Parts = [];
+  for (const [z, w, h, y] of [[-77, 168, 19, -1], [-120, 268, 32, 4], [-202, 430, 53, 15]] as const) {
+    cards.push(new THREE.PlaneGeometry(w, h).translate(0, y, z));
+  }
+  for (const s of [-1, 1]) for (const z of [-66, -105]) {
+    cards.push(new THREE.PlaneGeometry(44, 61).translate(s * (z === -66 ? 39 : 53), 12, z));
+  }
+  const mist = new THREE.Mesh(mergeGeometries(cards), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { ...air },
+    vertexShader: `varying vec3 vAt; varying vec2 vUv; varying float vRain;
+      void main() {
+        vUv = uv; vAt = position;
+        vRain = position.z == -66.0 || position.z == -105.0 ? 1.0 : 0.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `${AIR}${NOISE}
+      varying vec3 vAt; varying vec2 vUv; varying float vRain;
+      void main() {
+        bool rain = vRain > 0.5;
+        float wind = vAt.x - uTime * 1.8 + vAt.z;
+        vec2 q = rain ? vec2((wind + vAt.y * 0.31) * 0.13, vAt.y * 0.014) : vec2(wind * 0.058, vUv.y * 3.0);
+        float n = noise2(q) * 0.66 + noise2(q * vec2(4.8, 2.9)) * 0.34;
+        vec2 rim = 1.0 - smoothstep(vec2(0.32, 0.22), vec2(0.5), abs(vUv - 0.5));
+        float fog = smoothstep(0.23, 0.86, n) * (rain ? 0.21 + uLamp * 0.26 : 0.85);
+        vec3 light = skyAt(normalize(vec3(vAt.x - uEye.x, 4.0, vAt.z - uEye.z)));
+        gl_FragColor = vec4(film(light + uSkyLight * 0.15), fog * rim.x * rim.y);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mist.renderOrder = 10.5;
+  return mist;
+}
+
+/** Use the shared particles and their stillness switch. Hail falls past the sparks rising from the bowls. */
+function rain(points: THREE.Points, motes: Look['motes']): void {
+  const material = points.material as THREE.ShaderMaterial, p = points.geometry.getAttribute('position'), seed = points.geometry.getAttribute('aSeed');
+  const roll = dice(177);
+  for (let i = 0; i < p.count; i++) {
+    p.setXYZ(i, (i % 2 ? 1 : -1) * (1 + roll() * 18), roll() * 18, roll() * 81);
+    seed.setX(i, roll());
+  }
+  material.uniforms.uRun = air.uAlong;
+  material.vertexShader = /* glsl */ `
+    attribute float aSeed; uniform float uTime, uFire, uAlong, uRun, uScale;
+    varying float vSeed, vSpark, vAlpha;
+    void main() {
+      float side = sign(position.x), speed = (0.8 + aSeed * 0.5);
+      float fall = mix(${motes.fall[0].toFixed(1)}, ${motes.fall[1].toFixed(1)}, uFire) * speed;
+      float t = uTime * fall;
+      vec3 p = vec3(side * (6.75 + mod(abs(position.x) - side * t * 0.31, 18.0)),
+                    mod(position.y + t, 18.0), mod(position.z + uAlong, 81.0) - 76.0);
+      vSeed = aSeed;
+      vSpark = step(0.7, uFire) * step(aSeed, 0.27);
+      vAlpha = smoothstep(6.75, 7.65, abs(p.x)) * (1.0 - smoothstep(22.0, 24.75, abs(p.x)));
+      if (vSpark > 0.5) {
+        float k = fract(uTime * speed + position.y);
+        p = vec3(side * 7.0 + k * 0.46, 2.3 + k * (1.5 + aSeed * 7.0),
+                 mod(105.0 + uRun - floor(position.z / 6.75) * 9.0, 108.0) - 81.0);
+        vAlpha = sin(k * 3.14159) * smoothstep(0.7, 1.0, uFire);
+      }
+      vec4 v = modelViewMatrix * vec4(p, 1.0);
+      gl_PointSize = clamp(uScale * mix(0.69, 0.106, smoothstep(0.44, 1.0, uFire)) * speed / max(1.0, -v.z), 1.6, 46.0);
+      gl_Position = projectionMatrix * v;
+    }`;
+  material.fragmentShader = /* glsl */ `
+    uniform float uFire; varying float vSeed, vSpark, vAlpha;
+    void main() {
+      vec2 q = gl_PointCoord - 0.5;
+      float hail = smoothstep(0.44, 0.96, uFire);
+      float streak = length(vec2((q.x - q.y * 0.31) * 9.0, q.y));
+      float a = 1.0 - smoothstep(0.16, 0.48, mix(streak, length(q), hail));
+      vec3 drop = mix(vec3(${motes.early[0]}), vec3(${motes.early[1]}), vSeed);
+      vec3 late = mix(vec3(${motes.late[1]}), vec3(${motes.late[0]}), vSpark);
+      gl_FragColor = vec4(mix(drop, late, hail), a * vAlpha * (0.4 + 0.53 * hail));
+      #include <colorspace_fragment>
+    }`;
+  points.renderOrder = 13;
+}
+
+/** Each fork is a narrow white core with violet light dying away on either side. */
+function lightning(side: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  const roll = dice(179 + side), at: number[] = [], colors: number[] = [], index: number[] = [];
+  const fork = (x: number, y: number, count: number, drift: number, width: number) => {
+    for (let i = 0; i <= count; i++) {
+      const start = at.length / 3, k = i / count, r = width * (1.2 - k * 0.96), light = step(k, 0, 0.14) * (1 - k * k);
+      for (const a of [-13, -1.5, -0.85, 0.85, 1.5, 13]) {
+        at.push(side * (x + a * r), y, -119);
+        if (Math.abs(a) < 1) colors.push(light * 0.87, light * 0.85, light);
+        else if (Math.abs(a) < 2) colors.push(light * 0.012, light * 0.009, light * 0.046);
+        else colors.push(0, 0, 0);
+      }
+      if (i) for (let j = start; j < start + 5; j++) index.push(j - 6, j, j + 1, j - 6, j + 1, j - 5);
+      x = Math.max(18, x + drift + (roll() - 0.5) * 3.6);
+      y -= 0.6 + roll() * 1.18;
+    }
+  };
+  const root = side < 0 ? 31 : 37;
+  fork(root, 46, 35, -0.15, 0.105);
+  // Branch from points on the channel itself.
+  for (const i of [9, 16, 20]) fork(side * at[18 * i + 6]!, at[18 * i + 7]!, 10 + (i % 8), i === 16 ? -0.87 : 1.15, 0.052);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  mesh.material.forceSinglePass = true;
+  mesh.visible = false;
+  mesh.renderOrder = 11;
+  return mesh;
+}
+
+/** Long wings bent back in the wind, with a short fan of tail feathers. */
+function bird(): THREE.BufferGeometry {
+  const at: number[] = [];
+  for (const s of [-1, 1]) {
+    const wing = [[0, 0, 0.32, -0.33], [0.54, 0.2, 0.4, -0.19], [0.87, 0.17, 0.31, -0.14], [1.25, 0.06, 0.09, -0.21], [1.62, -0.16, -0.32, -0.38]] as const;
+    for (let i = 1; i < wing.length; i++) {
+      const [x, y, front, back] = wing[i - 1]!, [a, b, f, t] = wing[i]!;
+      at.push(s * x, y, front, s * a, b, f, s * a, b - 0.07, t, s * x, y, front, s * a, b - 0.07, t, s * x, y - 0.07, back);
+    }
+    at.push(0, 0, -0.16, s * 0.23, 0.09, -0.7, 0, 0.04, -0.61);
+  }
+  const wings = new THREE.BufferGeometry();
+  wings.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  const body = new THREE.SphereGeometry(1, 7, 5).scale(0.14, 0.13, 0.53);
+  const head = new THREE.SphereGeometry(0.11, 6, 4).translate(0, 0.055, 0.47);
+  return mergeGeometries([wings, body, head].map((g) => shaded(wrapped(g), () => 0.84)));
+}
+
+/** Leave a solid core behind the split faces, so no daylight shows between the stones. */
+function gate(): Parts {
+  const rock: Parts = [], iron: Parts = [], ice: Parts = [], roll = dice(92);
+  const edges = [-WALL_W / 2, ...LANES.flatMap((x) => [x - GATE_W / 2, x + GATE_W / 2]), WALL_W / 2];
+  for (let i = 0; i < edges.length; i += 2) {
+    const w = edges[i + 1]! - edges[i]!, x = edges[i]! + w / 2;
+    rock.push(block(w, GATE_H, 0.6, x, GATE_H / 2, -0.7, 0.5, 0.52));
+    for (let j = 0; j < 5; j++) {
+      const h = GATE_H / 5;
+      rock.push(cutStone(roll, w - 0.012, h - 0.009, 0.52, x, (j + 0.5) * h, -0.25 + roll() * 0.026));
+    }
+    // The straps turn the corners inside the jambs. Keep even the rings behind the open gate frame.
+    for (const y of [0.38, 2.71, 3.51]) {
+      iron.push(block(w - 0.005, 0.2, 0.51, x, y, -0.175, 0.44, 0.96));
+      for (const s of [-1, 1]) {
+        const rivet = new THREE.CylinderGeometry(0.045, 0.069, 0.062, 6).rotateX(Math.PI / 2);
+        iron.push(shaded(wrapped(rivet.translate(x + s * (w / 2 - 0.14), y, 0.105)), () => 0.94));
+      }
+    }
+    const radius = Math.min(0.36, w * 0.31);
+    iron.push(block(0.22, 0.21, 0.2, x, 2.7, 0.092, 0.58));
+    iron.push(shaded(wrapped(new THREE.TorusGeometry(radius, 0.057, 7, 20).translate(x, 2.66 - radius, 0.138)), (_, y) => y > 2.54 ? 0.56 : 1));
+    // Thin seams of frozen runoff on the windward edges.
+    for (const s of [-1, 1]) {
+      const side = x + s * (w / 2 - 0.094);
+      for (let j = 0; j < 3; j++) {
+        const y = 0.54 + j * 1.02 + roll() * 0.16;
+        ice.push(crag(roll, side, 0.044, 0.06, 0.052, -s * 0.014, 0.04, [[y, 0.23], [y + 0.47, 1.03], [y + 0.9, 0.63]]));
+      }
+    }
+  }
+  const h = WALL_H - GATE_H;
+  rock.push(block(WALL_W, h, 0.6, 0, GATE_H + h / 2, -0.7, 0.44, 0.63));
+  for (let i = 0; i < 7; i++) {
+    const w = WALL_W / 7;
+    rock.push(cutStone(roll, w - 0.01, h - 0.014, 0.54, (i - 3) * w, GATE_H + h / 2, -0.23));
+  }
+  iron.push(block(WALL_W, 0.14, 0.19, 0, WALL_H - 0.27, 0, 0.63));
+  // A continuous, undecorated beam behind the burning cord.
+  rock.push(block(WALL_W, 0.56, 1.24, 0, WALL_H + 0.2, -0.46, 0.64, 0.74));
+  rock.push(cutStone(roll, WALL_W, 0.77, 1.25, 0, WALL_H + 0.84, -0.51));
+  for (let i = 0; i < 9; i++) {
+    const w = WALL_W / 9, x = (i - 4) * w, h = 0.16 + roll() * 0.35;
+    ice.push(cutStone(roll, w, h, 1.29, x, WALL_H + 1.17 + h / 2, -0.37));
+    for (let j = 0; j < 6; j++) {
+      const a = x + (roll() - 0.5) * (w - 0.2);
+      ice.push(icicle(a, WALL_H + 1.24, 0.222, 0.027 + roll() * 0.048, 0.17 + roll() ** 2 * 0.57));
+    }
+  }
+  return [rock, iron, ice].map((parts) => mergeGeometries(parts));
+}
+
+/** The last crossing, high above the water. */
+export class Storm extends Place {
+  private readonly spans = new THREE.Group();
+  private readonly kit = gate();
+  private readonly surfaces: THREE.Material[];
+  private readonly coals = new THREE.MeshBasicMaterial();
+  private readonly heatOfFire = { value: 0 };
+  private readonly bolts = [lightning(-1), lightning(1)];
+  private bolt = 0;
+  private since = 6;
+  private lastHop = 0;
+  private readonly flock: THREE.InstancedMesh;
+  private readonly turn = new THREE.Object3D();
+  private readonly flights: { x: number; y: number; z: number; phase: number; size: number }[] = [];
+
+  constructor() {
+    super(STORM);
+    const skins = rockAndIce();
+    this.surfaces = [matter(skins.basalt, { scale: [0.57, 0.57], baked: true }), matter(skins.iron, { metal: 0.84, baked: true }),
+      matter(skins.ice, { scale: [0.75, 0.5], gloss: true, baked: true })];
+    const cloud = this.root.children.find((child) => child instanceof THREE.Points);
+    if (cloud) rain(cloud, this.look.motes);
+    this.bridge(skins);
+    const rock: Parts = [], ice: Parts = [], cliffs: Parts = [], glacier: Parts = [];
+    pass(cliffs, glacier);
+    this.spans.add(repeat(cliffs, sliding(skins.basalt, { far: true, tint: 0x8488a2, scale: [0.22, 0.13] }), 5),
+      repeat(glacier, sliding(skins.ice, { far: true, tint: 0xc6dcff, scale: [0.14, 0.065] }), 5));
+    ranges(rock, ice);
+    const peaks = new THREE.Mesh(mergeGeometries(rock), matter(skins.basalt, { far: true, baked: true, scale: [0.043, 0.043], tint: 0xb4bbdd }));
+    const bergs = new THREE.Mesh(mergeGeometries(ice), matter(skins.ice, { far: true, baked: true, scale: [0.083, 0.06] }));
+    peaks.renderOrder = 7;
+    bergs.renderOrder = 6;
+    this.flock = new THREE.InstancedMesh(bird(), matter(skins.basalt, { tint: 0x292234, baked: true, side: THREE.DoubleSide, far: true }), 7);
+    const roll = dice(78);
+    for (let i = 0; i < this.flock.count; i++) {
+      const s = i < 4 ? -1 : 1;
+      this.flights.push({ x: s * (15 + roll() * 8), y: 13 + roll() * 10, z: -52 - roll() * 36, phase: roll() * Math.PI * 2, size: 1.04 + roll() * 0.52 });
+      this.flock.setColorAt(i, new THREE.Color().setScalar(0.63 + roll() * 0.37));
+    }
+    this.flock.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.flock.frustumCulled = false;
+    this.flock.renderOrder = 5;
+    this.root.add(this.spans, this.flock, peaks, bergs, sea(), squall(), ...this.bolts);
+    this.paint(1);
+    this.slide(0, 0, 0);
+  }
+
+  private bridge(skins: ReturnType<typeof rockAndIce>): void {
+    const long = FRONT - BACK, mid = (FRONT + BACK) / 2;
+    const slabs = new THREE.PlaneGeometry(WALL_W, long, 28, 1).rotateX(-Math.PI / 2).translate(0, 0, mid);
+    const uv = slabs.getAttribute('uv'), p = slabs.getAttribute('position');
+    for (let i = 0; i < p.count; i++) uv.setY(i, -p.getZ(i) / 13.5);
+    const deck = new THREE.Mesh(shaded(slabs, (x) => 1 - 0.38 * step(Math.abs(x), 5.1, 6.3)), wetStone(this.heatOfFire));
+    deck.receiveShadow = true;
+    deck.renderOrder = 3;
+    const edge = mergeGeometries([-1, 1].map((s) => block(1.16, 1.4, long, s * 6.88, -0.7, mid, 0.28, 0.67)));
+    const at = edge.getAttribute('position'), map = edge.getAttribute('uv');
+    for (let i = 0; i < at.count; i++) map.setXY(i, -at.getZ(i) / 3, (at.getX(i) + at.getY(i)) / 3);
+    const foot = new THREE.Mesh(edge, matter(skins.basalt, { slide: [1 / 3, 0], baked: true }));
+    foot.receiveShadow = true;
+    foot.renderOrder = 4;
+    this.root.add(deck, foot);
+    const stone: Parts = [], iron: Parts = [], coals: Parts = [], flames: Parts = [];
+    parapet(stone, iron, coals, flames);
+    const posts = repeat(iron, sliding(skins.iron, { metal: 0.82 }), 4);
+    const rail = repeat(stone, sliding(skins.basalt, { scale: [0.58, 0.58] }), 4);
+    posts.receiveShadow = rail.receiveShadow = true;
+    const hot = this.coals;
+    hot.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink); };
+    this.spans.add(posts, rail, repeat(coals, hot, 4), repeat(flames, fire(this.heatOfFire), 12));
+  }
+
+  wall(): THREE.Object3D[] {
+    return this.kit.map((g, i) => {
+      const m = new THREE.Mesh(g, this.surfaces[i]);
+      m.castShadow = i === 0;
+      m.receiveShadow = true;
+      m.renderOrder = 2;
+      return m;
+    });
+  }
+
+  protected lamps(lamp: number): void {
+    this.coals.color.setRGB(1, 0.48, 0.095).multiplyScalar(0.78 + lamp * 0.42);
+  }
+
+  protected slide(distance: number, hop: number, dt: number): void {
+    this.spans.position.z = distance % GAP;
+    this.heatOfFire.value = hop;
+    const t = air.uTime.value, turn = this.turn;
+    for (let i = 0; i < this.flights.length; i++) {
+      const f = this.flights[i]!, a = t * (0.23 + i * 0.014) + f.phase;
+      turn.position.set(f.x + 3.7 * Math.sin(a), f.y + 1.5 * Math.cos(a * 1.7) + hop * 3, f.z + Math.cos(a) * 5);
+      turn.rotation.set(-0.1 * Math.cos(a), a + Math.PI / 2, Math.sin(a * 1.8) * 0.29 + hop * 0.54);
+      turn.scale.setScalar(f.size);
+      turn.updateMatrix();
+      this.flock.setMatrixAt(i, turn.matrix);
+    }
+    this.flock.instanceMatrix.needsUpdate = true;
+    // One discharge on the rising part of a cheer, even if the streak stays hot.
+    this.since += dt;
+    if (hop > 0.58 && (this.lastHop <= 0.58 || hop - this.lastHop > 0.012) && this.since > 5) {
+      this.since = 0;
+      this.bolt = 1 - this.bolt;
+    }
+    this.lastHop = hop;
+    if (!hop) this.since = 6;
+    for (let i = 0; i < this.bolts.length; i++) {
+      const m = this.bolts[i]!;
+      m.visible = i === this.bolt && this.since < 0.78 && hop > 0;
+      if (m.visible) m.material.opacity = hop * step(this.since, 0, 0.17) * (1 - step(this.since, 0.17, 0.78));
+    }
+  }
+}

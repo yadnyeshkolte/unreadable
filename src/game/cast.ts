@@ -44,7 +44,7 @@ const PAINTS = {
   // The constable.
   enamel: { skin: 'lacquer', tint: 0xf2e6cf, worn: 0xb09a80, gloss: true, bump: 0.35, rough: 0.8 },
   serge: { skin: 'cloth', tint: 0x2c4a9c, bump: 0.6, through: 0.2, rough: 1.1, scale: [2, 2] },
-  kid: { skin: 'leather', tint: 0xf6f2ea, bump: 0.35, through: 0.4, rough: 1, scale: [1, 1] },
+  kid: { skin: 'cloth', tint: 0xf2eee6, bump: 0.22, through: 0.4, rough: 1, scale: [3, 3] },
   thread: { skin: 'thread', tint: 0xb8b2aa, bump: 0.6 },
   bristle: { skin: 'thread', tint: 0x2a2028, bump: 0.8, through: 0.2 },
   // The storm runner.

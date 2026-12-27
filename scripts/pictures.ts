@@ -1,10 +1,17 @@
-/** Photographs the game's own 3D models for the crowd screen, which shows pictures so that a second monitor costs the computer nothing. */
+/**
+ * Photographs the game's own 3D models for the crowd screen, which shows pictures so that a second monitor costs the computer nothing.
+ * One game at a time: `node scripts/pictures.ts castle`, `heist` or `storm`.
+ */
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
+import { LEVEL_IDS } from '../src/engine/types.ts';
 import { launch } from './browser.ts';
 
-const OUT = join(import.meta.dirname, '..', 'src', 'crowd', 'pictures');
+const level = process.argv[2] ?? 'castle';
+if (!(LEVEL_IDS as readonly string[]).includes(level)) throw new Error(`Choose one of ${LEVEL_IDS.join(', ')}`);
+
+const OUT = join(import.meta.dirname, '..', 'src', 'crowd', 'pictures', level);
 const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1' } });
 await server.listen();
 const browser = await launch();
@@ -13,6 +20,10 @@ try {
   page.on('pageerror', (e) => { throw e; });
   await page.goto(`${server.resolvedUrls!.local[0]}`);
   await page.waitForFunction('window.unreadable?.ready && window.stage', null, { timeout: 60_000 });
+  if (level !== 'castle') {
+    await page.click(`#games [data-level="${level}"]`);
+    await page.waitForFunction(`unreadable.level === '${level}' && !document.body.hasAttribute('data-loading')`, null, { timeout: 60_000 });
+  }
   // Runs in the page, on the parts of the game that only the development server hands out.
   await page.evaluate(`(() => {
     window.requestAnimationFrame = () => 0;

@@ -5,6 +5,7 @@ import type { Gate, Level, Outcome, Wall } from '../engine/types.ts';
 import { canvasTexture, css, paint, part, press } from './ink.ts';
 import { loadCast } from './cast.ts';
 import { C } from './palette.ts';
+import { doors, GATE_COLORS, GREEN, SCRAPS, type Door, type Doors } from './doors.ts';
 import { air } from './air.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { Runner } from './runner.ts';
@@ -16,8 +17,6 @@ import type { Place } from './place.ts';
 const VISIBLE = 4;
 const FUSE = 11.6;
 const BITS = 220;
-/** The way out while the hand is out. Nothing else in the game is green. */
-const GREEN = 0x3dff7c;
 const GREEN_LIGHT = 0xd2ffdf;
 /** Height of the middle of the palm, and how close the open hand comes to the runner. */
 const PALM = 1.95;
@@ -37,63 +36,6 @@ const LEAST_ACROSS = 560;
 /** Walls spring up out of the court this far away. */
 const RISE = 60;
 
-const ARROWS = [-Math.PI / 2, 0, Math.PI / 2];
-/** Each door has its own colour, so it can be told apart from across a hall. The key caps in `game.css` match. */
-const GATE_COLORS = [0x35b6d6, 0xffc43d, 0xff7d3c];
-
-/** A lit paper door: light in the middle, the door's colour soaking in from the edges, and a thin wooden lattice. */
-function gatePaper(gate: number, go = false): THREE.CanvasTexture {
-  return canvasTexture(384, 560, (g) => {
-    const light = g.createRadialGradient(192, 300, 60, 192, 290, 400);
-    const edge = go ? GREEN : GATE_COLORS[gate]!;
-    light.addColorStop(0, go ? '#f0fff2' : '#fffdf0'); light.addColorStop(0.42, go ? '#b8ffce' : '#ffeec0'); light.addColorStop(0.95, css(edge));
-    g.fillStyle = light; g.fillRect(0, 0, 384, 560);
-    // Fibres in the paper.
-    g.strokeStyle = 'rgba(150,100,60,0.16)'; g.lineWidth = 2;
-    for (let i = 0; i < 46; i++) { const x = (i * 137) % 384, y = (i * 211) % 560; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14, y + 10, x + 30, y - 6 + (i % 5) * 4); g.stroke(); }
-    g.fillStyle = go ? '#0e5a30' : '#5a2f38';
-    for (const x of [96, 192, 288]) g.fillRect(x - 3, 0, 6, 560);
-    for (const y of [84, 168, 476]) g.fillRect(0, y - 3, 384, 6);
-    // Low on the paper, so a coin above it never hides the arrow.
-    g.translate(192, go ? 290 : 344);
-    g.rotate(ARROWS[gate]!);
-    if (go) g.scale(1.22, 1.22);
-    // A round patch of clean paper, then the arrow in brush ink.
-    g.fillStyle = go ? '#f0fff2' : '#fffaf0'; g.beginPath(); g.arc(0, 0, 158, 0, 7); g.fill();
-    g.lineWidth = 7; g.strokeStyle = go ? '#0e5a30' : css(edge); g.beginPath(); g.arc(0, 0, 154, 0, 7); g.stroke();
-    g.lineJoin = 'round';
-    g.beginPath();
-    g.moveTo(0, -134); g.quadraticCurveTo(62, -88, 124, -4); g.quadraticCurveTo(88, -14, 50, -14); g.quadraticCurveTo(44, 60, 52, 126);
-    g.quadraticCurveTo(6, 112, -48, 130); g.quadraticCurveTo(-42, 50, -50, -14); g.quadraticCurveTo(-88, -14, -124, -4); g.quadraticCurveTo(-62, -88, 0, -134);
-    g.fillStyle = css(C.ink); g.fill(); g.lineWidth = 9; g.strokeStyle = css(C.ink); g.stroke();
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.lineWidth = 30; g.strokeStyle = css(C.ink); g.strokeRect(0, 0, 384, 560);
-    g.lineWidth = 7; g.strokeStyle = css(edge); g.strokeRect(17, 17, 350, 526);
-  });
-}
-
-/** What is left hanging in the door once somebody has gone through it. */
-function tornEdge(): THREE.CanvasTexture {
-  return canvasTexture(384, 560, (g) => {
-    const rag: [number, number][] = [];
-    const rnd = (i: number) => (Math.sin(i * 127.1) * 43758.5) % 1;
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2, r = i % 2 ? 0.7 : 0.92 + Math.abs(rnd(i)) * 0.12;
-      const k = r / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.72;
-      rag.push([192 + Math.cos(a) * k * 186, 280 + Math.sin(a) * k * 272]);
-    }
-    g.fillStyle = '#ffe9b8'; g.fillRect(0, 0, 384, 560);
-    g.fillStyle = '#5a2f38';
-    for (const x of [96, 192, 288]) g.fillRect(x - 5, 0, 10, 560);
-    for (const y of [84, 168, 476]) g.fillRect(0, y - 5, 384, 10);
-    g.beginPath(); for (const [x, y] of rag) g.lineTo(x, y); g.closePath();
-    g.lineJoin = 'round'; g.lineWidth = 20; g.strokeStyle = css(C.ink); g.stroke();
-    g.globalCompositeOperation = 'destination-out'; g.fill();
-    g.globalCompositeOperation = 'source-over';
-    g.lineWidth = 24; g.strokeRect(0, 0, 384, 560);
-  });
-}
-
 interface WallSet {
   root: THREE.Group;
   sheets: THREE.Mesh[];
@@ -108,9 +50,9 @@ interface WallSet {
 }
 
 /** Everything on the stage that belongs to one of the three games. */
-interface Troupe { world: Place; runner: Runner; hand: Hand; giant: Giant; sets: WallSet[] }
+interface Troupe { world: Place; runner: Runner; hand: Hand; giant: Giant; sets: WallSet[]; door: Door; dust: readonly [number, number] }
 
-interface GateParts { papers: THREE.Material[]; torn: THREE.Material; open: THREE.Material[]; frame: THREE.Material; strip: THREE.Material; shut: THREE.Material; dark: THREE.Material }
+interface GateParts extends Doors { frame: THREE.Material; strip: THREE.Material; shut: THREE.Material; dark: THREE.Material }
 
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; spin: THREE.Vector3; turn: THREE.Euler; life: number; size: number; fall: number }
 
@@ -152,9 +94,10 @@ export class Stage {
   private hand!: Hand;
   private giant!: Giant;
   private sets: WallSet[] = [];
-  private readonly parts: GateParts;
+  private readonly parts: Omit<GateParts, keyof Doors>;
   private walls: readonly Wall[] = [];
   private bits: Bit[] = [];
+  private dust: Troupe['dust'] = [C.coin, 0xff7d3c];
   private readonly bitMesh: THREE.InstancedMesh;
   private nextBit = 0;
   private strokes = new Strokes();
@@ -235,10 +178,7 @@ export class Stage {
     this.scene.fog.color = press.uHaze.value;
     canvas.addEventListener('webglcontextrestored', () => { for (const t of this.troupes.values()) t.world.restore(); });
 
-    const parts: GateParts = this.parts = {
-      papers: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g) })),
-      torn: new THREE.MeshBasicMaterial({ map: tornEdge(), alphaTest: 0.5, side: THREE.DoubleSide }),
-      open: [0, 1, 2].map((g) => new THREE.MeshBasicMaterial({ map: gatePaper(g, true), fog: false })),
+    const parts = this.parts = {
       frame: new THREE.MeshBasicMaterial({ color: GREEN, fog: false }),
       strip: new THREE.MeshBasicMaterial({ color: GREEN, fog: false, transparent: true, opacity: 0.85, depthWrite: false }),
       shut: new THREE.MeshBasicMaterial({ map: canvasTexture(256, 384, (g) => {
@@ -367,16 +307,18 @@ export class Stage {
     let next = this.troupes.get(level);
     if (!next) {
       const w = wardrobeOf(level);
-      next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [] };
+      next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [], door: w.door, dust: w.dust };
       next.giant.root.position.set(0, 0, END - 7);
       next.runner.root.scale.setScalar(0.88);
       next.hand.root.visible = false;
       this.troupes.set(level, next);
-      for (let i = 0; i < VISIBLE; i++) next.sets.push(this.buildWall(this.parts, next.world));
+      const parts = { ...this.parts, ...doors(w.door) };
+      for (let i = 0; i < VISIBLE; i++) next.sets.push(this.buildWall(parts, next.world));
     }
     this.playing = level;
     ({ world: this.world, runner: this.runner, hand: this.hand, giant: this.giant, sets: this.sets } = next);
     this.scene.add(...this.onStage(next));
+    this.dust = next.dust;
     this.world.shadows(air.uDetail.value > 0 ? 1024 : 512);
     this.world.mood(0, true);
   }
@@ -1054,7 +996,7 @@ export class Stage {
     const colour = open.visible ? GREEN : GATE_COLORS[gate]!;
     sheet.visible = open.visible = false;
     set.torn[gate]!.visible = true;
-    this.spray(LANES[gate], GATE_H / 2, set.root.position.z, amount, [C.paper, C.paper, colour], speed);
+    this.spray(LANES[gate], GATE_H / 2, set.root.position.z, amount, [...SCRAPS[this.troupes.get(this.playing)!.door], colour], speed);
   }
 
   private spray(x: number, y: number, z: number, amount: number, colors: readonly number[], speed: number): void {
@@ -1099,9 +1041,9 @@ export class Stage {
     this.stepWait = this.calm ? 0.4 : 0.15;
     const side = this.step % 2 ? 0.34 : -0.34, hot = this.streak >= 6;
     this.strokes.add('smoke', this.lane + side, 0.34, 0.75, {
-      main: hot ? C.coin : 0xf6f0ff, second: hot ? 0xff7d3c : 0xa9a0dc, size: 0.95 + Math.random() * 0.4 + Math.min(8, this.streak) * 0.05,
+      main: hot ? this.dust[0] : 0xf6f0ff, second: hot ? this.dust[1] : 0xa9a0dc, size: 0.95 + Math.random() * 0.4 + Math.min(8, this.streak) * 0.05,
       turn: Math.random() * 6, speed: 15, v: this.calm ? [0, 0, 0] : [side * 1.2, 0.5, 6.5],
     });
-    if (hot && !this.calm && this.step % 3 === 0) this.strokes.add('dash', this.lane - side * 3.2, 0.9, 1, { main: C.paper, second: C.coin, size: 1.5, speed: 18, v: [0, 0, 5] });
+    if (hot && !this.calm && this.step % 3 === 0) this.strokes.add('dash', this.lane - side * 3.2, 0.9, 1, { main: C.paper, second: this.dust[0], size: 1.5, speed: 18, v: [0, 0, 5] });
   }
 }

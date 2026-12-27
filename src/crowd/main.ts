@@ -15,14 +15,15 @@ const boards = Object.fromEntries(LEVEL_IDS.map((l) => [l, openBoard(space, l)])
 let level: Level = 'castle';
 const seen = new Set(LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now()))).map((e) => e.id));
 /** Photographs of the game's own models, made by scripts/pictures.ts. */
-const PICTURES = import.meta.glob<string>('./pictures/*.webp', { eager: true, query: '?url', import: 'default' });
-const picture = (name: string) => `<img src="${PICTURES[`./pictures/${name}.webp`]}" alt="" data-is="${name}" draggable="false" />`;
+const PICTURES = import.meta.glob<string>('./pictures/*/*.webp', { eager: true, query: '?url', import: 'default' });
+const picture = (name: string, of: Level = level) => `<img src="${PICTURES[`./pictures/${of}/${name}.webp`]}" alt="" data-is="${name}" draggable="false" />`;
+const everyGame = (names: string[]) => LEVEL_IDS.map((l) => `<div data-level="${l}">${names.map((n) => picture(n, l)).join('')}</div>`).join('');
 const LOOKS: Look[] = ['eye', 'coin', 'heart', 'cross', 'tick', 'swap', 'happy', 'dizzy'];
 // Everything is on the page from the start and only shown or hidden, so no face ever arrives late.
-$('face').innerHTML = LOOKS.map((l) => picture(`giant-${l}`)).join('');
-$('town').innerHTML = [0, 1, 2].map((n) => picture(`street-${n}`)).join('');
-$('wall').innerHTML = picture('wall');
-for (const name of ['hand-open', 'hand-fist']) new Image().src = PICTURES[`./pictures/${name}.webp`]!;
+$('face').innerHTML = everyGame(LOOKS.map((l) => `giant-${l}`));
+$('town').innerHTML = everyGame([0, 1, 2].map((n) => `street-${n}`));
+$('wall').innerHTML = everyGame(['wall']);
+for (const [path, url] of Object.entries(PICTURES)) if (path.includes('hand-')) new Image().src = url;
 
 let newest: string | undefined;
 let idleTimer = 0;
@@ -30,6 +31,7 @@ let open: Extract<CrowdMessage, { type: 'open' }> | null = null;
 
 function drawBoard(): void {
   document.body.dataset.level = level;
+  for (const set of document.querySelectorAll<HTMLElement>('#face > div, #town > div, #wall > div')) set.classList.toggle('on', set.dataset['level'] === level);
   $('board-name').textContent = THEMES[level].name;
   const list = boards[level].day(dayOf(Date.now()));
   const fresh = list.find((e) => !seen.has(e.id));
@@ -55,7 +57,7 @@ function headline(text: string): void {
 
 /** The giant's face, and the hour in the street behind it, follow what just happened. */
 function face(look: Look, mood = ''): void {
-  for (const img of $('face').children) img.classList.toggle('on', (img as HTMLElement).dataset['is'] === `giant-${look}`);
+  for (const img of $('face').querySelectorAll('img')) img.classList.toggle('on', (img as HTMLElement).dataset['is'] === `giant-${look}`);
   document.body.classList.remove('caught', 'escaped');
   if (mood) document.body.classList.add(mood);
 }
