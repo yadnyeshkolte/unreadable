@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIR, air, setHour, type Hour } from './air.ts';
+import { AIR, air, floor, setHour, type Hour } from './air.ts';
 import { NOISE, press } from './ink.ts';
 
 const MOTES = 150;
@@ -13,6 +13,8 @@ export const LIGHT = new THREE.Vector3(-0.46, 0.56, -0.66).normalize();
 export interface Look {
   /** Three hours: the start of a run, its middle and its last twenty seconds. */
   hours: readonly [Hour, Hour, Hour];
+  /** The colour of the walkway from a few steps away. Sunlight bounces off it onto everything beside it. */
+  floor: number;
   /** More GLSL for the sky, after the clouds. `c` is the light so far, `d` the direction, `s` how close it is to the sun. */
   sky?: string;
   /** What drifts through the air: two colours early on, two late, and how fast it falls or rises then. */
@@ -144,6 +146,7 @@ export abstract class Place {
   }
 
   protected paint(k: number): void {
+    floor.value.set(this.look.floor);
     setHour(this.from, this.to, k);
     const mix = (a: number, b: number) => a + (b - a) * k, lamp = air.uLamp.value;
     this.motes.uFire.value = mix(this.from.fire, this.to.fire);

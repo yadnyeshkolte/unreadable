@@ -55,7 +55,7 @@ export class World extends Place {
   private kit: THREE.BufferGeometry[] | undefined;
 
   constructor() {
-    super({ hours: HOURS, motes: { early: ['0.95, 0.42, 0.06', '1.0, 0.8, 0.34'], late: ['1.0, 0.42, 0.1', '1.0, 0.85, 0.4'], fall: [-1.1, 2.6] } });
+    super({ hours: HOURS, floor: 0x9a6a4c, motes: { early: ['0.95, 0.42, 0.06', '1.0, 0.8, 0.34'], late: ['1.0, 0.42, 0.1', '1.0, 0.85, 0.4'], fall: [-1.1, 2.6] } });
     const skins = getSkins();
     // The walkway: long cedar boards, polished by feet, darker where they meet the wall.
     const boards = new THREE.PlaneGeometry(12.6, LONG, 14, 1).rotateX(-Math.PI / 2).translate(0, 0, MIDDLE), uv = boards.getAttribute('uv'), at = boards.getAttribute('position');

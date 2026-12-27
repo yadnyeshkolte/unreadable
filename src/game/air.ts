@@ -17,6 +17,8 @@ export const air = {
   /** Light that comes from the open sky, and light thrown back up by the ground. */
   uSkyLight: { value: new THREE.Color() },
   uBounce: { value: new THREE.Color() },
+  /** Sunlight that the walkway throws back up at whatever stands beside it. */
+  uFloor: { value: new THREE.Color() },
   /** How thick the air is. Far things take the colour of the sky behind them. */
   uThick: { value: 0.006 },
   /** 0 by day, 1 when the lanterns are the main light. */
@@ -30,7 +32,7 @@ export const air = {
 };
 
 export const AIR = /* glsl */ `
-uniform vec3 uSun, uSunColor, uHigh, uLow, uGlow, uSkyLight, uBounce, uEye;
+uniform vec3 uSun, uSunColor, uHigh, uLow, uGlow, uSkyLight, uBounce, uFloor, uEye;
 uniform float uThick, uLamp, uTime, uAlong, uDetail;
 vec3 skyAt(vec3 d) {
   float s = max(dot(d, uSun), 0.0), s4 = s * s * s * s, s16 = s4 * s4 * s4 * s4;
@@ -46,6 +48,9 @@ vec3 veil(vec3 c, vec3 at) {
 /** A gentle film curve. */
 vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 `;
+
+/** The colour of what each world's walkway is made of, seen from a few steps away. */
+export const floor = { value: new THREE.Color(0x9a6a4c) };
 
 /** One hour of the evening. */
 export interface Hour {
@@ -73,6 +78,8 @@ export function setHour(from: Hour, to: Hour, k: number): void {
     into.copy(a.set(from[color]).multiplyScalar(from[power]).lerp(b.set(to[color]).multiplyScalar(to[power]), k));
   mix(air.uSunColor.value, 'sun', 'sunPower'); mix(air.uHigh.value, 'high', 'highPower'); mix(air.uLow.value, 'low', 'lowPower');
   mix(air.uGlow.value, 'glow', 'glowPower'); mix(air.uSkyLight.value, 'sky', 'skyPower'); mix(air.uBounce.value, 'bounce', 'bouncePower');
+  // About a third of the walkway lies in the sun at any time, and it sends that light everywhere above it.
+  air.uFloor.value.copy(air.uSunColor.value).multiply(floor.value).multiplyScalar(0.34 / Math.PI);
   air.uThick.value = from.thick + (to.thick - from.thick) * k;
   air.uLamp.value = from.lamp + (to.lamp - from.lamp) * k;
 }

@@ -13,6 +13,7 @@ type Point = [number, number, number];
 type Parts = THREE.BufferGeometry[];
 
 const STORM: Look = {
+  floor: 0x5c6068,
   hours: [
     { sun: 0xffedd0, sunPower: 3.1, high: 0x587593, highPower: 0.52, low: 0x9eb4d3, lowPower: 0.55, glow: 0xffdda8, glowPower: 0.13,
       sky: 0xa4bce0, skyPower: 0.84, bounce: 0x8997b2, bouncePower: 0.22, thick: 0.0046, lamp: 0.2, tint: 0xe5edff, rim: 0xffdfae, haze: 0xb9b8ba, fire: 0 },

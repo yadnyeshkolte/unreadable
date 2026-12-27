@@ -37,6 +37,24 @@ export interface Motion {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (k: number) => { const t = Math.min(1, Math.max(0, k)); return t * t * (3 - 2 * t); };
 
+/** The dark patch where a body keeps the light off the ground: one spot under each foot that comes near it, and a wide one under the rest. */
+function contact(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.6).rotateX(-Math.PI / 2).translate(0, 0.035, 0), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uFeet: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uBody: { value: 1 } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uFeet[2]; uniform float uBody; varying vec2 vAt;
+      float spot(vec3 f) { vec2 d = (vAt - f.xz) * vec2(3.4, 1.9); float near = 1.0 / (1.0 + max(f.y, 0.0) * 5.0); return exp(-dot(d, d) * (0.35 + near * 0.95)) * near * near * 0.62; }
+      void main() {
+        vec2 d = vAt * vec2(1.35, 0.9);
+        float open = (1.0 - spot(uFeet[0])) * (1.0 - spot(uFeet[1])) * (1.0 - exp(-dot(d, d) * 1.6) * 0.34 * uBody), edge = smoothstep(1.0, 0.7, max(abs(vAt.x) / 1.6, abs(vAt.y) / 2.3));
+        gl_FragColor = vec4(0.035, 0.025, 0.06, (1.0 - open) * edge);
+      }`,
+  }));
+  // After the walkway, before anything that stands on it.
+  mesh.renderOrder = 3.5;
+  return mesh;
+}
+
 export class Runner {
   readonly root = new THREE.Group();
   /** Loose cloth flies free of the body, so it lives beside it in the scene. */
@@ -44,6 +62,7 @@ export class Runner {
   private body = new THREE.Group();
   private middlePart = new THREE.Group();
   private readonly joints: Joints;
+  private readonly ground = contact();
   private readonly shirt: THREE.CanvasTexture;
   private shown = '';
   private streak = 0;
@@ -80,7 +99,7 @@ export class Runner {
     this.body.position.y = -PIVOT;
     this.middlePart.position.y = PIVOT;
     this.middlePart.add(this.body);
-    this.root.add(this.middlePart);
+    this.root.add(this.middlePart, this.ground);
 
     const silk = paintOf(outfit.ribbon, 1, { air: 0, through: 1.6, side: THREE.DoubleSide });
     this.band = [-1, 1].map((s) => new Ribbon(silk, s, 0.13, 0.66));
@@ -159,6 +178,16 @@ export class Runner {
     this.middlePart.rotation.set(tilt + flip * Math.PI * 2, -lean * 0.2, -lean * 0.42 - roll * Math.PI * 2);
     this.middlePart.position.x = held ? 0 : -sink * 0.03;
     this.middlePart.position.y = PIVOT + (held ? 0 : (stand - PIVOT) * run) + Math.sin(Math.min(1, flip) * Math.PI) * 3.9 + leap * 0.9 + lift;
+
+    const spots = this.ground.material.uniforms, up = Math.max(0, this.middlePart.position.y - 1.5);
+    this.ground.visible = !held && up < 1.6;
+    spots.uBody!.value = Math.max(0, 1 - up / 1.6);
+    if (this.ground.visible) for (const i of [0, 1] as const) {
+      const foot = j.skeleton.bones[ANKLE[i]! + 1]!, spot = (spots.uFeet!.value as THREE.Vector3[])[i]!;
+      foot.updateWorldMatrix(true, false);
+      this.root.worldToLocal(foot.localToWorld(spot.set(0, 0, -0.08)));
+      spot.y -= 0.2;
+    }
   }
 
   /** Where the feet are in their stride, for whatever they kick up: the left one lands at 0, the right one at 0.5. */

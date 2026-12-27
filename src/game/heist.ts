@@ -707,7 +707,7 @@ export class Heist extends Place {
 
   constructor() {
     super({
-      hours: NIGHT,
+      floor: 0x5a5660, hours: NIGHT,
       motes: { early: ['0.18, 0.26, 0.46', '0.4, 0.52, 0.72'], late: ['0.65, 0.29, 0.06', '1.0, 0.73, 0.28'], fall: [-2.8, 1.86] },
       // A few pinpricks through the gaps in the clouds. Soften the moon behind them.
       sky: `

@@ -93,7 +93,7 @@ export interface MatterOptions {
   bands?: number;
   /** Shines by itself, in its own colour. */
   glow?: number;
-  /** How much sunlight comes through from behind: cloth, paper, thin leather. */
+  /** How much sunlight comes through from behind: cloth, paper, ice, thin leather. */
   through?: number;
   /** Less air in front of it than its distance asks for. 1 is honest, 0 is none. */
   air?: number;
@@ -209,8 +209,14 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         vec3 world = inverseTransformDirection(normal, viewMatrix);
         // Light from everywhere: cool from the sky, warm from the ground, a wash of glow on the side of the sun.
         vec3 around = mix(uBounce, uSkyLight, world.y * 0.5 + 0.5) + uGlow * 0.09 * max(dot(world, uSun) * 0.5 + 0.5, 0.0);
+        // The sunlit walkway lights what stands beside it from below: a first bounce of global illumination.
+        around += uFloor * (0.5 - 0.5 * world.y) * exp(-max(vAt.y, 0.0) * 0.2);
         around += vec3(1.0, 0.45, 0.14) * uLamp * 0.34 * exp(-abs(vAt.y - 3.6) * 0.5);
         vec3 light = body * (1.0 - uGrain.z * (uDetail > 0.5 ? 1.0 : 0.35)) * (uSunColor * nl * shade / 3.14159 + around * open * open);
+        ${o.through && !o.alive ? `
+        // Light that has come through from the other side: ice, paper, cloth. Strongest when you look towards the sun.
+        vec3 seen = normalize(vAt - uEye);
+        light += body * sqrt(body + 0.001) * uSunColor * ${o.through.toFixed(2)} * (max(-dot(normal, sunV) * 0.6 + 0.4, 0.0) * 0.16 + pow(max(dot(seen, uSun), 0.0), 4.0) * 0.22) * open;` : ''}
         ${o.alive ? `
         vec3 lampV = vec3(-0.36, 0.62, 0.7), eyeV = normalize(vViewPosition);
         vec3 lamp = mix(vec3(dot(uSkyLight, vec3(0.3333))), uSkyLight, 0.35) * vec3(1.12, 1.0, 0.92) + uGlow * 0.12;
@@ -243,7 +249,7 @@ export function matter(skin: Skin, o: MatterOptions = {}): THREE.MeshLambertMate
         ${o.crowd ? 'if (uPhoto > 0.5) outgoingLight = sqrt(light * 0.25);' : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}${o.bands ?? 0}/${o.glow ?? 0}`;
+  m.customProgramCacheKey = () => `matter${!!o.dapple}${!!o.far}${!!o.gloss}${!!o.metal}${!!o.alive}${!!o.crowd}${o.stain !== undefined}${o.bands ?? 0}/${o.glow ?? 0}/${o.alive ? 0 : o.through ?? 0}`;
   return m;
 }
 

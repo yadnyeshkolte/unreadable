@@ -13,8 +13,9 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
 /**
  * Mountains shaped by rain. Thousands of drops run downhill one at a time: fast water picks up rock,
  * slow water lets it fall. That is what cuts the valleys and fans out the slopes.
+ * `high` is a square map with `N` points on a side, in heights of about 0 to 1. Returns how much water ran over each point.
  */
-function erode(high: Float32Array, drops: number): Float32Array {
+export function erode(high: Float32Array, drops: number, N = 176): Float32Array {
   const wet = new Float32Array(N * N), roll = dice(4242);
   for (let d = 0; d < drops; d++) {
     let x = roll() * (N - 2), y = roll() * (N - 2), dx = 0, dy = 0, speed = 1, water = 1, load = 0;
