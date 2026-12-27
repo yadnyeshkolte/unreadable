@@ -69,6 +69,8 @@ export class World {
   private to = HOURS[0]!;
   private blend = 1;
   private hop = 0;
+  /** A cheer that is dying down. */
+  private burst = 0;
 
   constructor() {
     this.sun.target.position.set(0, 0, -14);
@@ -373,13 +375,17 @@ export class World {
   }
   private readonly shade = new THREE.Color();
 
-  update(dt: number, distance: number, still: boolean): void {
+  /** `real` is the player's time: a cheer does not slow down with the rest of the world. */
+  update(dt: number, distance: number, still: boolean, real = dt): void {
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt * 2.4);
       this.paint(this.blend);
       if (this.blend === 1) this.audience.relight();
     }
-    this.hop += (this.heat - this.hop) * Math.min(1, dt * (this.hop > this.heat ? 1.3 : 4));
+    // Arms fly up fast, but not in one picture, and sink slowly.
+    this.burst = Math.max(0, this.burst - real * 0.8);
+    const want = Math.max(this.heat, Math.min(1, this.burst));
+    this.hop += (want - this.hop) * Math.min(1, real * (this.hop > want ? 1.6 : 9));
     this.audience.hop.value = still ? 0 : this.hop;
     this.cloud.visible = !still;
     if (!still) air.uTime.value += dt;
@@ -395,7 +401,8 @@ export class World {
 
   /** Everybody cheers at once, and then calms down again. */
   cheer(): void {
-    this.hop = 1;
+    // More than a full cheer, so the arms stay up for a moment.
+    this.burst = 1.4;
   }
 
   /** The graphics chip was taken away and given back, so everything drawn earlier is gone. */

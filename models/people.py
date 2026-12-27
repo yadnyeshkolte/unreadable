@@ -194,14 +194,14 @@ def person(kind):
         who = Person('guest0', 'crossed', ((0.52, 0.12, 0.36), (-0.52, 0.12, 0.36)), lean=0.24, turn=0.1, nod=-0.14, stout=1.08)
         who.robe(280), who.belt(), who.collar(), who.face(), who.hair('plain'), who.cushion()
         who.hat(STRAW, HAT, (0, 0.15, -0.01), 16)
-        who.arm(0, 0.35), who.arm(1, 0.35)
+        who.arm(0, 1), who.arm(1, 1)
     elif kind == 1:  # Somebody with their hair up, on their heels, clapping.
         who = Person('guest1', 'heels', ((0.17, 0.72, 0.47), (-0.17, 0.7, 0.47)), lean=0.08, turn=-0.12, nod=0.04, stout=0.86)
         who.robe(290), who.belt(LINEN, 0.24, 0.32), who.collar(), who.face(smile=1.3), who.hair('bun'), who.cushion()
         who.add(STRAW, who.on_head(tube([(-0.17, 0.25, -0.17), (0.17, 0.2, -0.17)], 0.011, 4)))
         who.arm(0, 1), who.arm(1, 1)
     elif kind == 2:  # The loud one: up on the knees, one fist in the air.
-        who = Person('guest2', 'heels', ((0.5, 1.6, 0.22), (-0.42, 0.14, 0.42)), lean=0.02, turn=0.16, nod=-0.1, out=((1, -0.2, -0.1), (-1, -0.3, -0.6)))
+        who = Person('guest2', 'heels', ((0.56, 1.8, 0.12), (-0.42, 0.14, 0.42)), lean=0.02, turn=0.16, nod=-0.1, out=((1, -0.2, -0.1), (-1, -0.3, -0.6)))
         who.robe(280), who.belt(), who.collar(DARK), who.face(brow=0.012, smile=1.6), who.hair('knot'), who.cushion()
         band = [(np.sin(a) * 0.195, 0.125 + 0.012 * np.cos(a), np.cos(a) * 0.203 - 0.022) for a in np.arange(10) / 10 * TAU]
         who.add(LINEN, who.on_head(tube(band, 0.022, 4, closed=True, flat=0.6)))

@@ -21,14 +21,14 @@ const ROBES = INKS.length - 8;
 
 /** How each of them moves: how far the arms turn about X, Y and Z, how much higher they go when it gets loud, how fast, and how much they care. */
 const MANNERS = [
-  { arms: [-0.12, 0, 0], raise: 4.2, pace: 1.7, keen: 0.7 },
+  { arms: [-0.1, 0, 0], raise: 3.4, pace: 1.7, keen: 0.7 },
   // Clapping.
-  { arms: [0, 0.34, 0], raise: 0.6, pace: 11, keen: 1 },
-  { arms: [0.55, 0, 0.12], raise: 0.12, pace: 6.4, keen: 1 },
+  { arms: [0, 0.3, 0], raise: 0.6, pace: 11, keen: 1 },
+  { arms: [0.3, 0, 0.1], raise: 0.12, pace: 6.4, keen: 1 },
   // Fanning.
-  { arms: [0.1, 0, 0.26], raise: 0.9, pace: 4.6, keen: 0.45 },
+  { arms: [0.06, 0, 0.18], raise: 0.9, pace: 4.6, keen: 0.45 },
   { arms: [0, 0, 0], raise: 0, pace: 0.9, keen: 0.12 },
-  { arms: [0, 0, 0.3], raise: 1.5, pace: 2.6, keen: 0.8 },
+  { arms: [0, 0, 0.18], raise: 1.5, pace: 2.6, keen: 0.8 },
 ] as const;
 
 /** One picture in the sheet of far away people: how much of the world it shows, and how many pixels it gets. */
@@ -118,13 +118,12 @@ export class Audience {
     g.setAttribute('aCell', new THREE.InterleavedBufferAttribute(data, 3, 3));
     g.instanceCount = places.length / 6;
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...air, uSheet: { value: this.sheet.texture }, uHop: this.hop }, alphaToCoverage: true,
+      uniforms: { ...air, uSheet: { value: this.sheet.texture } }, alphaToCoverage: true,
       vertexShader: /* glsl */ `
-        attribute vec3 aAt, aCell; uniform float uTime, uHop; varying vec2 vUv; varying vec3 vAt;
+        attribute vec3 aAt, aCell; uniform float uTime; varying vec2 vUv; varying vec3 vAt;
         void main() {
           vec3 p = position + aAt;
           p.x += position.y * 0.02 * sin(uTime * 1.3 + aCell.z);
-          p.y += uHop * 0.1 * position.y * abs(sin(uTime * 5.0 + aCell.z));
           vec4 at = modelMatrix * vec4(p, 1.0);
           vAt = at.xyz;
           vUv = (uv + aCell.xy) / vec2(${ROUND}.0, ${PLACES.length}.0);

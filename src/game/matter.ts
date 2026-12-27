@@ -108,17 +108,16 @@ const CROWD = /* glsl */ `
     float t = uTime * aWho.w + aWho.y, heat = uHop * aWho.z, wave = 0.5 + 0.5 * sin(t), arm = (color.b - 0.502) * 2.0, slow = uTime * 0.4 + aWho.y * 3.0;
     if (abs(arm) > 0.02) {
       float side = sign(arm);
-      vec3 joint = vec3(side * aJoint.x, aJoint.yz), by = (vec3(aArms.x, aArms.yz * side) * wave * (0.35 + 0.65 * heat) - vec3(aArms.w * smoothstep(0.35, 1.0, uHop) * aWho.z, 0.0, 0.0)) * abs(arm);
+      vec3 joint = vec3(side * aJoint.x, aJoint.yz), by = (vec3(aArms.x, aArms.yz * side) * wave - vec3(aArms.w * smoothstep(0.35, 1.0, uHop) * aWho.z, 0.0, 0.0)) * abs(arm);
       p = joint + turned(p - joint, by); n = turned(n, by);
     } else if (length(p.xz - vec2(0.0, aJoint.z)) < 0.6) {
       // Heads turn, each in its own time.
       vec3 by = vec3(0.07 * sin(slow * 1.7), 0.34 * sin(slow) * sin(slow * 0.37), 0.05 * sin(slow * 1.3)) * smoothstep(aJoint.y + 0.08, aJoint.y + 0.3, p.y), neck = vec3(0.0, aJoint.y + 0.15, aJoint.z);
       p = neck + turned(p - neck, by); n = turned(n, by);
     }
-    // They sway from the hips, lean in, and rise a little off their heels.
+    // They sway from the hips and lean in.
     float above = max(0.0, p.y - aJoint.w);
     p.x += above * 0.035 * sin(slow * 1.9); p.z += above * (0.025 * sin(slow * 1.4) + 0.1 * heat);
-    p.y += smoothstep(0.12, 0.5, p.y) * heat * 0.16 * abs(sin(t * 0.5));
   }`;
 
 /** Leaf shadows, drawn once and moved by the wind. */

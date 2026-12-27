@@ -718,7 +718,7 @@ export class Stage {
       s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06));
       for (const g of s.green) if (g.visible) g.children[1]!.scale.setScalar(this.calm ? 1 : 1 + beat * 0.035);
     }
-    this.world.update(slowed, this.distance, this.calm);
+    this.world.update(slowed, this.distance, this.calm, real);
 
     const lean = this.calm ? 0 : Math.max(-1, Math.min(1, (this.lane - this.lastLane) / Math.max(real, 0.001) / 14));
     const was = this.lastLane;
