@@ -8,7 +8,7 @@
 
 | The hand comes: go green | Dodged | Your report |
 |---|---|---|
-| ![A hand bursts through the middle gate and the right gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
+| ![A hand bursts through the right gate and the middle gate turns green](docs/images/hand.jpg) | ![The ninja spins out of the closing hand](docs/images/dodge.jpg) | ![A scouting report with every choice of the run](docs/images/report.jpg) |
 
 Every serious team studies its opponents' habits. Most players have never seen their own. After one run, Unreadable shows you yours: "After getting caught, you tried the same gate again 18 of 27 times."
 
@@ -103,7 +103,7 @@ Junie's token budget ran out during the last step, which is why `908f88a` does n
 
 ## How it is drawn
 
-Drawn characters run through a world with real light. There is not one image or model file: the browser makes everything while the game loads, in about two seconds on a laptop.
+Solid characters in a world with real light, and hand-drawn motion on top. The browser makes the castle, the hills and every surface while the game loads. The characters are shaped by our own scripts in [`models/`](models) and arrive as one packed file of 1.3 MB. No image or model was downloaded or bought.
 
 | | |
 |---|---|
@@ -111,9 +111,12 @@ Drawn characters run through a world with real light. There is not one image or 
 | Wood, stone, plaster, tiles, brass | Physically based, with grain, cracks, wear and lichen made by code. Polished surfaces mirror the sky more at flat angles (`matter.ts`) |
 | Light | A low sun with soft shadows, light bounced from the sky and the ground, corners that darken, and haze that takes over with distance (`air.ts`) |
 | Trees and grass | About 2,200 leaves and grass tufts sent to the graphics chip in three batches, moving in gusts, with the sun glowing through them (`leaves.ts`) |
-| Characters and effects | Two flat tones and an ink line. Smoke, wings and bursts are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`ink.ts`, `strokes.ts`) |
+| Characters | The giant, the ninja and the guards are written as Python that runs in Blender: soft shapes melted together for faces, gloves and cloth, bent plates for armour. The scripts also measure how much sky each corner sees, and where paint would rub off (`models/`, `cast.ts`) |
+| Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |
+| Crowd | The nearest 64 guards have real bodies and throw their arms up as the game gets hot. Further away they are flat drawings in the same colours (`world.ts`) |
+| Effects | Smoke, wings and bursts have an ink line and are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`strokes.ts`) |
 
-The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. At 1080p on a laptop's built-in graphics it holds 60 pictures a second, and it lowers its own sharpness if a slower machine needs it.
+The evening moves with the run: golden hour, sunset, then blue hour for the last seconds, when points count double. It aims for 60 pictures a second at 1080p on a laptop's built-in graphics, and lowers its own sharpness and detail when a slower or busier machine needs it.
 
 ![The last seconds, at blue hour, with points counting double](docs/images/last-seconds.jpg)
 
@@ -144,6 +147,6 @@ The two browser checks need Google Chrome or Chromium installed.
 
 The idea of a machine that guesses your next choice is old: see Scott Aaronson's key-press oracle and the many rock-paper-scissors bots. Unreadable adds the dodge, time pressure, temptation, the "what it is watching" hint, a personal report and a booth to put it in.
 
-All characters, art and sounds are original. The pictures are drawn in code, with no image or model files to load. The 27 sounds are built from maths by [`scripts/sounds.py`](scripts/sounds.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
+All characters, art and sounds are original. The world is made in code, and the characters are shaped by the scripts in [`models/`](models), run with [Blender](https://www.blender.org). The 27 sounds are built from maths by [`scripts/sounds.py`](scripts/sounds.py), with no samples or recordings. Built with [three.js](https://threejs.org), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), and the fonts Anybody and Covered By Your Grace. Their licences are in [`public/licenses.txt`](public/licenses.txt).
 
 [MIT licence](LICENSE)
