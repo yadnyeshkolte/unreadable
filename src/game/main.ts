@@ -1,6 +1,6 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { dodgePrize, GAME, howSure, LESSON, LEVELS } from '../engine/config.ts';
+import { dodgePrize, GAME, howSure, LESSON, LEVELS, SHOW } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
 import { multiplier, Run, type Hint, type Reveal } from '../engine/run.ts';
@@ -266,13 +266,14 @@ const live: PlayEvents = {
     const watching = watchingText(hint, last);
     // Nobody is told the one rule of the game anywhere else, so the first wall says it.
     const first = run.rounds.every((r) => r.choice === null);
-    $('watch-intro').textContent = first ? 'Pick a gate.' : "I'm watching";
+    $('watch-intro').textContent = first ? 'Pick a gate.' : 'My clue:';
     $('watching').textContent = first ? "I'm guessing which one!" : watching;
     // A third is blind luck, so the bar starts empty there.
     sureness = hint.sureness;
     const lit = Math.round(howSure(sureness) * 10);
     [...sure.children].forEach((el, i) => el.classList.toggle('on', i < lit));
     showPrize(run);
+    if (call.classList.contains('escaped')) call.className = '';
     $('prompt').textContent = run.index < 2 ? 'Pick a gate' : '';
     // The keys are shown until the player has the idea. After that they would only cover the runner.
     $('lanes').classList.toggle('on', run.index < 4);
@@ -284,8 +285,8 @@ const live: PlayEvents = {
     $('gain').classList.remove('on');
     banking?.cancel();
     // Said again when the wall is decided. Until then the bubble would still talk about the wall before.
-    $('guessed').textContent = way === null ? '' : 'I read your mind!';
-    $('prompt').textContent = way !== null && hands++ < 3 ? 'It read you! Take the green gate!' : '';
+    $('guessed').textContent = way === null ? '' : 'I guessed your gate!';
+    $('prompt').textContent = way !== null && hands++ < 3 ? 'It guessed your gate! Take the green one!' : '';
     sound.hand(seconds);
   },
   settle(run, { round, read, streak }: Reveal, detail) {
@@ -296,7 +297,9 @@ const live: PlayEvents = {
     lastReason = detail;
     // About the wall that is over. Of the next guess nothing is ever said before a choice.
     $('guessed').textContent = guessedText(round);
-    if (round.outcome !== 'escaped') scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
+    if (round.outcome === 'escaped') {
+      if (run.rounds.filter((r) => r.outcome === 'escaped').length <= SHOW.guesses) scrawl('escaped', 'Fooled it!', '', SHOW.seconds);
+    } else scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
     if (round.outcome === 'dodged') {
       // The prize shows on the press, not after the roll.
       showGain(round.points, play?.way ?? round.choice!, true);
@@ -351,27 +354,23 @@ function point(gates: readonly Gate[]): void {
 }
 const speak = ([quiet, loud]: Says): void => { $('watch-intro').textContent = quiet; $('watching').textContent = loud; };
 /** "Press left", or "Tap the left side". */
-function howTo(gates: readonly Gate[]): string {
-  const names = fingers ? ['the left side', 'the middle', 'the right side'] : ['left', 'up', 'right'];
-  return `${fingers ? 'Tap' : 'Press'} ${gates.map((g) => names[g]).join(' or ')}`;
-}
+const howTo = (gate: Gate): string => (fingers ? ['Tap the left side', 'Tap the middle', 'Tap the right side'] : ['Press left', 'Press up', 'Press right'])[gate]!;
 function ask(run: Lesson): void {
-  const { says, ask: what, takes, coin } = run.step, trick = !takes.includes(coin);
+  const { says, ask: what, takes: [gate] } = run.step;
   speak(says);
-  $('prompt').textContent = trick ? `${what} ${howTo(takes)}` : `${howTo(takes)} ${what}`;
-  point(takes);
+  $('prompt').textContent = `${what} ${howTo(gate)}`;
+  point([gate]);
   lanes.classList.add('on');
 }
 /** The lesson has the picture, the hand and the sounds of a run, and nothing that counts: no score, no clock, no board, no crowd screen. */
 const lessonEvents: PlayEvents<Lesson> = {
   open(run) {
-    $('tag').hidden = true;
     // At the first wall the giant speaks at once. Later it first says what happened at the wall before.
     if (!run.index) speak(run.step.says);
   },
   hand(_run, way) {
     speak(CAUGHT_YOU);
-    $('prompt').textContent = `It guessed your gate! ${howTo([way!])} to escape`;
+    $('prompt').textContent = `It guessed your gate! ${howTo(way!)} to escape`;
     point([way!]);
     sound.hand(LESSON.handSeconds);
   },
@@ -384,7 +383,7 @@ const lessonEvents: PlayEvents<Lesson> = {
     if (round.outcome === 'dodged') {
       scrawl('dodged', 'Dodged!', '', 1.6);
       sound.dodge(streak, 1);
-    } else $('tag').hidden = false;
+    }
   },
   impact(_run, { round, streak }) {
     if (round.outcome === 'dodged') return;
@@ -393,8 +392,7 @@ const lessonEvents: PlayEvents<Lesson> = {
   },
   done() {
     lessonOver = 0;
-    $('tag').hidden = true;
-    scrawl('escaped', 'Now for real!', `${GAME.seconds} seconds`, LESSON.outro);
+    scrawl('escaped', 'Now for real!', 'my guess is hidden', LESSON.outro);
   },
   abandoned() {},
 };
@@ -434,22 +432,29 @@ function endLesson(): void {
   startRun();
 }
 
-/** The words of the lesson, and the name tag on the gate that the giant guessed. */
+/**
+ * The sign "My guess" hangs over the gate that the giant guessed. In a run it appears when the player has chosen, never before.
+ * Only the lesson hangs it up earlier, at the walls where the giant shows its guess.
+ */
+function hangSign(): void {
+  const on = screen === 'lesson' ? course : screen === 'play' ? play : null;
+  const guess = on?.guessed ?? (screen === 'lesson' && course?.choosing && course.run.step.shown ? { wall: course.run.index, gate: course.run.step.guess, right: null } : null);
+  const at = guess && stage.gateOnScreen(guess.wall, guess.gate), tag = $('tag');
+  tag.hidden = !at;
+  if (!at) return;
+  tag.className = `slab ${guess.right === null ? '' : guess.right ? 'hit' : 'wrong'}`;
+  const half = tag.offsetWidth / 2 + 8;
+  tag.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x))}px`;
+  // High enough to leave a coin in sight.
+  tag.style.top = `${Math.max(tag.offsetHeight + 8, at.y - at.size * 1.16)}px`;
+}
+
+/** The words of the lesson. */
 function teach(dt: number): void {
   if (!course) return;
   if (course.choosing !== asking) {
     asking = course.choosing;
     if (asking) ask(course.run);
-  }
-  const tag = $('tag');
-  if (!tag.hidden) {
-    const wall = course.run.index - 1, at = stage.gateOnScreen(wall, course.run.rounds[wall]!.guess);
-    if (!at) tag.hidden = true;
-    else {
-      const half = tag.offsetWidth / 2 + 8;
-      tag.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x))}px`;
-      tag.style.top = `${Math.max(tag.offsetHeight, at.y - at.size)}px`;
-    }
   }
   if (lessonOver >= 0 && (lessonOver += dt) > LESSON.outro) endLesson();
   else if (booth && since > LESSON.away) nextPlayer();
@@ -656,9 +661,11 @@ function toEnd(run: Run): void {
     ['Longest streak', String(run.bestStreak)],
   ];
   $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
-  $('end-habit').textContent = run.lost ? `Got you at wall ${run.rounds.length}: ${lastReason}.`
+  // After one or two walls the number says nothing.
+  const guessed = s.choices > 3 ? `I guessed your gate ${s.read * 3 > s.choices ? '' : 'only '}${s.read} of ${s.choices} times. ` : '';
+  $('end-habit').textContent = guessed + (run.lost ? `Got you at wall ${run.rounds.length}: ${lastReason}.`
     : LEVELS[level].oneCatch ? 'You got past me every time. Nobody does that.'
-    : s.habits[0] ? `I know you now. ${s.habits[0].text}.` : 'I could not find one clear habit in you.';
+    : s.habits[0] ? `${s.habits[0].text}.` : 'I could not find one clear habit in you.');
   $('end-saved').hidden = !saved;
   $('end-saved').textContent = saved ? `Saved as ${saved.name}, ${ordinal(place)} today` : '';
   $('end-sign-text').textContent = saved ? 'See my report' : 'Sign the board';
@@ -1025,6 +1032,7 @@ function step(dt: number): void {
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
   (course ?? play)?.update(dt);
   if (screen === 'lesson') teach(dt);
+  hangSign();
   if (screen === 'play' && play && overFor < 0) {
     const seconds = Math.ceil(play.secondsLeft);
     const count = $('count');

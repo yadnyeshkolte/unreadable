@@ -22,18 +22,20 @@ function start() {
 }
 
 describe('the first-time lesson', () => {
-  it('is written so that the giant learns the coin, is right once, and is tricked at the end', () => {
+  it('shows a guess first, then hides one that is right, and is tricked at the end', () => {
     expect(STEPS.filter((s) => s.takes.includes(s.guess))).toHaveLength(1);
     for (const s of STEPS) {
       // The hand comes only where the lesson says so, and then there is another gate to go to.
       expect(s.takes.includes(s.guess)).toBe(s.way !== undefined);
       if (s.way !== undefined) expect(s.way).not.toBe(s.guess);
     }
+    // Where the giant is right the guess is a surprise. Where it is wrong the player sees what to stay away from.
+    for (const s of STEPS) expect(s.shown).toBe(s.way === undefined);
     const last = STEPS.at(-1)!;
     expect(last.guess).toBe(last.coin);
     expect(last.takes).not.toContain(last.coin);
     // Every key is used at least once.
-    expect(new Set(STEPS.flatMap((s) => s.takes)).size).toBe(3);
+    expect(new Set(STEPS.flatMap((s) => [s.takes[0], s.way ?? s.takes[0]])).size).toBe(3);
   });
 
   it('can be finished by pressing what it asks for, in well under half a minute', () => {
@@ -48,7 +50,7 @@ describe('the first-time lesson', () => {
       }
     }
     until(() => { frames++; return seen.done === 1; });
-    expect(seen.outcomes).toEqual(['escaped', 'escaped', 'dodged', 'escaped']);
+    expect(seen.outcomes).toEqual(['escaped', 'dodged', 'escaped']);
     expect(seen.hands).toBe(1);
     expect(run.rounds.every((r) => r.points === 0)).toBe(true);
     expect(frames * FRAME).toBeLessThan(18);
@@ -65,17 +67,17 @@ describe('the first-time lesson', () => {
     expect([play.choosing, run.rounds.length, play.secondsLeft]).toEqual([true, 0, 60]);
     for (const gate of GATES) if (!STEPS[0]!.takes.includes(gate)) play.choose(gate);
     expect([seen.wrong, play.choosing]).toEqual([2, true]);
-    for (let i = 0; i < 3; i++) { until(() => play.choosing); play.choose(STEPS[i]!.takes[0]!); }
+    for (let i = 0; i < 2; i++) { until(() => play.choosing); play.choose(STEPS[i]!.takes[0]!); }
     // The hand waits too, and hammering the keys before it can be seen does nothing.
     until(() => play.way !== null);
     for (const gate of GATES) play.choose(gate);
-    expect(run.rounds).toHaveLength(2);
+    expect(run.rounds).toHaveLength(1);
     wait(60);
     const way = play.way!;
     for (const gate of GATES) if (gate !== way) play.choose(gate);
-    expect([play.way, run.rounds.length]).toEqual([way, 2]);
+    expect([play.way, run.rounds.length]).toEqual([way, 1]);
     play.choose(way);
-    expect(run.rounds).toHaveLength(3);
+    expect(run.rounds).toHaveLength(2);
   });
 });
 
@@ -85,7 +87,7 @@ describe('what the giant says it guessed', () => {
     expect(guessedText(undefined)).toBe('');
     expect(guessedText(round(1, 'escaped'))).toBe('I guessed middle. Wrong!');
     expect(guessedText(round(2, 'escaped'))).toBe('I guessed the right side. Wrong!');
-    expect(guessedText(round(0, 'caught'))).toBe('I read your mind!');
+    expect(guessedText(round(0, 'caught'))).toBe('I guessed your gate!');
     expect(guessedText(round(0, 'froze'))).toBe('');
   });
   it('knows nothing about the wall that is open', () => {

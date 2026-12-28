@@ -145,7 +145,7 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 #sure i { flex: 1; background: #3b3568; }
 #sure i.on { background: linear-gradient(#ffd98a, #ff8a2e); }
 /* The first hints sit just above the keys, well below the gates. */
-#prompt { position: absolute; left: 50%; bottom: calc(4% + clamp(48px, 13vmin, 150px)); translate: -50% 0; rotate: -1.5deg; background: var(--coin); padding: 0.32em 0.7em; font-size: clamp(17px, 3.6vmin, 42px); font-weight: 900; white-space: nowrap; }
+#prompt { position: absolute; left: 50%; bottom: calc(4% + clamp(48px, 13vmin, 150px)); translate: -50% 0; rotate: -1.5deg; background: var(--coin); padding: 0.32em 0.7em; font-size: clamp(17px, 3.6vmin, 42px); font-weight: 900; width: max-content; max-width: 92vw; text-align: center; text-wrap: balance; line-height: 1.15; }
 #prompt:empty { display: none; }
 /* While the hand is out the numbers step back, so the eye goes to the green gate. */
 .score, .hint, #clock-block { transition: opacity 0.1s, scale 0.1s; }
@@ -181,16 +181,18 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 [data-screen='lesson'] #skip { display: inline-flex; justify-self: start; }
 #skip kbd { width: 1.5em; height: 1.5em; font-size: 0.85em; background: var(--paper); }
 #skip:hover, #skip:focus-visible { background: var(--paper); color: var(--ink); }
-[data-screen='lesson'] #prompt { white-space: normal; width: max-content; max-width: 92vw; text-align: center; text-wrap: balance; line-height: 1.15; }
 #prompt.nudge { animation: nudge 0.35s ease-out; }
 @keyframes nudge { 25% { transform: translateX(-0.5em); } 60% { transform: translateX(0.4em); } }
 /* The key to press jumps, the others step back. */
 #lanes.teach kbd { opacity: 0.3; scale: 0.8; }
 #lanes.teach kbd.now { opacity: 1; scale: 1; animation: press-me 0.8s infinite cubic-bezier(0.3, 0, 0.3, 1); }
 @keyframes press-me { 0%, 100% { transform: none; } 45% { transform: translateY(-0.16em) scale(1.22); } 70% { transform: translateY(0.05em) scale(0.96); } }
-/* Hangs over the gate that the giant guessed, once the player has chosen another one. */
+/* Hangs over the gate that the giant guessed. Red when it was right, crossed when it was wrong. */
 #tag { position: absolute; translate: -50% -100%; rotate: -3deg; padding: 0.25em 0.6em; font-size: clamp(18px, 3.8vmin, 46px); font-weight: 900; white-space: nowrap; }
 #tag[hidden] { display: none; }
+#tag::before { content: ''; position: absolute; left: 50%; top: calc(100% + 1px); width: 1em; height: 0.55em; margin-left: -0.5em; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+#tag.hit { background: var(--pink); color: var(--paper); }
+#tag.wrong::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.35em; vertical-align: -0.06em; background: var(--pink); clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%); }
 
 /* The end of a run */
 #end { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px); grid-template: 1fr auto / minmax(0, 1.25fr) minmax(0, 1fr); gap: 3vmin; pointer-events: auto; }

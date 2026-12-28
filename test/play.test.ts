@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSeconds, GAME } from '../src/engine/config.ts';
+import { chooseSeconds, GAME, PICTURES, SHOW } from '../src/engine/config.ts';
 import { Run } from '../src/engine/run.ts';
 import type { Gate } from '../src/engine/types.ts';
 import { Play, type PlayEvents } from '../src/game/play.ts';
@@ -74,6 +74,43 @@ describe('presses', () => {
     play.choose(shut!);
     expect(play.run.rounds.at(-1)!.outcome).toBe('caught');
     expect(secondsLeft - play.secondsLeft).toBeCloseTo(3, 5);
+  });
+});
+
+describe('what the giant guessed', () => {
+  it('is told only after the choice, and then it is the gate of that wall', () => {
+    const play = new Play(new Run(11), blank(), quiet);
+    let told = 0;
+    for (let i = 0; i < 4000 && !play.run.done && play.secondsLeft > 0; i++) {
+      if (play.choosing) {
+        expect(play.guessed).toBeNull();
+        play.choose(habit(play.run.index));
+        const { wall, gate, right } = play.guessed!;
+        told++;
+        // A hand means it was right. Otherwise the wall is settled already.
+        if (play.way !== null) expect([gate, right]).toEqual([habit(wall), true]);
+        else expect([gate, right]).toEqual([play.run.rounds[wall]!.guess, false]);
+      }
+      play.update(FRAME);
+    }
+    expect(told).toBeGreaterThan(10);
+  });
+
+  it('is shown slowly the first few times, and that takes nothing off the clock', () => {
+    const play = new Play(new Run(11), blank(), quiet), jumps: { real: number; clock: number }[] = [];
+    while (jumps.length < SHOW.guesses + 2) {
+      if (play.choosing) play.choose(habit(play.run.index));
+      if (play.guessed?.right === false) {
+        const from = play.secondsLeft;
+        let frames = 0;
+        while (play.guessed) { play.update(FRAME); frames++; }
+        jumps.push({ real: frames * FRAME, clock: from - play.secondsLeft });
+      } else play.update(FRAME);
+    }
+    for (const [i, { real, clock }] of jumps.entries()) {
+      expect(Math.abs(real - (i < SHOW.guesses ? SHOW.seconds : PICTURES.dash))).toBeLessThan(2.5 * FRAME);
+      expect(Math.abs(clock - PICTURES.dash)).toBeLessThan(1.5 * FRAME);
+    }
   });
 });
 

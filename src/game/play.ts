@@ -1,4 +1,4 @@
-import { chooseSeconds, GAME, HAND, LESSON, LEVELS, PICTURES } from '../engine/config.ts';
+import { chooseSeconds, GAME, HAND, LESSON, LEVELS, PICTURES, SHOW } from '../engine/config.ts';
 import type { Hint, Reveal, Run } from '../engine/run.ts';
 import type { Gate, Outcome } from '../engine/types.ts';
 import { reasonText } from '../engine/words.ts';
@@ -73,6 +73,8 @@ export class Play<R extends Course = Run> {
   private holdFor: number = HOLD;
   /** A press that came just before the next wall opened. */
   private early: Gate | null = null;
+  /** This jump is one of the first past a wrong guess, and is shown slowly. */
+  private show = false;
 
   constructor(run: R, stage: Stage, on: PlayEvents<R>, teacher: Teacher | null = null) {
     this.run = run;
@@ -105,6 +107,13 @@ export class Play<R extends Course = Run> {
   /** The green gate while a dodge is still possible, otherwise null. */
   get way(): Gate | null {
     return this.phase === 'lunge' ? this.open : null;
+  }
+
+  /** The wall being played, and the gate the giant guessed there. Null until the player has chosen: before that nobody may know it. */
+  get guessed(): { wall: number; gate: Gate; right: boolean | null } | null {
+    if (this.phase === 'dash') return { wall: this.wall, gate: this.reveal!.round.guess, right: false };
+    // With no choice made in time, the guess was neither right nor wrong.
+    return this.phase === 'lunge' || this.phase === 'roll' ? { wall: this.wall, gate: this.gate, right: this.open === null ? null : true } : null;
   }
 
   /** The gate that shut when the hand came out. */
@@ -156,6 +165,8 @@ export class Play<R extends Course = Run> {
       s.leap = Math.max(0, s.leap - dt * 5);
       return;
     }
+    // The clock below slows down as well.
+    if (this.show && this.phase === 'dash') dt *= PICTURES.dash / SHOW.seconds;
     if (this.phase !== 'ready' && this.phase !== 'kept' && !this.teacher) {
       // When both clocks run out in one frame, the one that ran out first decides.
       const missed = this.phase === 'open' && this.choiceLeft < this.seconds;
@@ -298,7 +309,8 @@ export class Play<R extends Course = Run> {
     this.reveal = this.run.settle(null);
     this.stage.revealScout(this.wall, this.reveal.round.guess);
     this.on.settle(this.run, this.reveal, '');
-    this.stage.slow = !!this.teacher;
+    this.show = !this.teacher && this.run.rounds.filter((r) => r.outcome === 'escaped').length <= SHOW.guesses;
+    this.stage.slow = this.show || !!this.teacher;
     this.go('dash');
     // The dash is timed from the press, like the hand.
     this.t = -lag;

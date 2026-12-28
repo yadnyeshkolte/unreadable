@@ -96,6 +96,12 @@ export const LESSON = {
   away: 25,
 } as const;
 
+/**
+ * The first wrong guesses of a run are shown slowly, because at full speed nobody sees the hand at the other gate.
+ * The clock slows down with them, so they cost no time and change no score. `seconds` is how long such a jump lasts.
+ */
+export const SHOW = { guesses: 3, seconds: 0.75 } as const;
+
 export const PICTURES = {
   dash: 0.2,
   dodge: 0.2,

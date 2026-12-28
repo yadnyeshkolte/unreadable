@@ -303,6 +303,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       assert.equal(await phone.getAttribute('.challenge-button', 'href'), `/#${challengeCard}`);
       await phone.click('#share');
       await phone.waitForFunction(() => document.getElementById('share-status')?.textContent === 'Link copied');
+      assert.notEqual(await phone.locator('#share-status').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'dark words on the dark page');
       assert.equal(await phone.evaluate(() => (window as Window & { copied?: string }).copied), `${url}/report.html#${challengeCard}`);
 
       await phone.evaluate(() => { (window as Window & { blockCopy?: boolean }).blockCopy = true; });
@@ -432,7 +433,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
       await phone.waitForFunction((name) => document.getElementById('says')?.textContent?.startsWith(`Can you beat ${name}'s`), 'MIA');
       await phone.evaluate(() => { location.hash = 'damaged'; });
-      await phone.waitForFunction(() => document.getElementById('says')?.textContent?.startsWith("I'm reading your mind"));
+      await phone.waitForFunction(() => document.getElementById('says')?.textContent?.startsWith('I guess which gate'));
       await ctx.close();
     }
     for (const width of [360, 390, 700]) {
@@ -531,7 +532,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       };
       /** The gates that can be taken, the green one included, must be in full view beside every word on the screen. */
       const clear = async (at: string) => {
-        const words = await page.evaluate(() => ['.hint', '#prompt', '#skip', '#leave'].map((s) => ({ s, box: document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect })).filter(({ box }) => box.width));
+        const words = await page.evaluate(() => ['.hint', '#prompt', '#skip', '#leave', '#tag'].map((s) => ({ s, box: document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect })).filter(({ box }) => box.width));
         for (const { s, box } of words) assert.ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `${s} leaves the screen at ${at} with ${how}`);
         const gates = (await game<{ x: number; y: number; size: number }[][]>(page, 'gates')).filter((wall) => wall.length)[0]!;
         for (const gate of gates) for (const { s, box } of words) {
@@ -548,7 +549,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       for (const [i, gate] of calls.entries()) {
         await until(page, 'choosing', 10_000);
         await page.waitForTimeout(150);
-        assert.equal(await page.locator('#lanes .now').count(), STEPS[i]!.takes.length, 'the lesson points at the wrong keys');
+        // One key at a time: a player who saw two thought that both had to be pressed.
+        assert.equal(await page.locator('#lanes .now').count(), 1, 'the lesson points at more than one key');
+        assert.ok(!/ or | and /.test((await page.locator('#prompt').textContent())!), 'the lesson names more than one key');
+        assert.equal(await page.locator('#tag').isVisible(), STEPS[i]!.shown, `the sign over the guessed gate is wrong before the press at wall ${i + 1}`);
         assert.equal(await page.evaluate(() => 'guess' in (window as unknown as { unreadable: object }).unreadable), false);
         await clear(`wall ${i + 1}`);
         const wrong = ([0, 1, 2] as Gate[]).find((g) => !STEPS[i]!.takes.includes(g))!;
@@ -565,13 +569,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           const way = STEPS[i]!.way!;
           await page.waitForTimeout(LESSON.handReply * 1000 + 250);
           await clear('the hand');
+          assert.match((await page.locator('#tag').getAttribute('class'))!, /hit/, 'the sign does not say that the guess was right');
           await press(otherGate(way, gate));
           await page.waitForTimeout(2200);
           assert.equal(await game(page, 'way'), way, `the hand did not wait with ${how}`);
           await press(way);
         }
         await until(page, `rounds === ${i + 1}`, 5000);
-        if (i !== hand) assert.ok(await page.locator('#tag').isVisible(), 'the gate the giant guessed has no name tag');
+        // The sign changes with the next picture after the press.
+        if (i !== hand) await page.waitForSelector('#tag.wrong:not([hidden])', { timeout: 700 });
       }
       const seconds = (Date.now() - from) / 1000;
       await until(page, 'screen === "play"', 15_000);
@@ -919,7 +925,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         await until(page, 'choosing');
         await page.keyboard.press('ArrowLeft');
         await until(page, 'screen === "end"', 20_000);
-        assert.match((await page.textContent('#end-habit'))!, /^Got you at wall \d+: /);
+        assert.match((await page.textContent('#end-habit'))!, /^(I guessed your gate (only )?\d+ of \d+ times\. )?Got you at wall \d+: /);
         assert.equal(await page.locator('#penalty.on').count(), 0, 'a storm took seconds away');
       } else {
         await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
@@ -1093,7 +1099,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       assert.deepEqual(touching, [], `these scores touch the clock at ${width}x${height}`);
       // The most the giant ever says at once: what it guessed at the last wall, and the longest habit.
       await page.evaluate(() => {
-        for (const [id, text] of [['guessed', 'I guessed the right side. Wrong!'], ['watch-intro', "I'm watching"], ['watching', 'what you do after an escape']] as const) document.getElementById(id)!.textContent = text;
+        for (const [id, text] of [['guessed', 'I guessed the right side. Wrong!'], ['watch-intro', 'My clue:'], ['watching', 'what you do after an escape']] as const) document.getElementById(id)!.textContent = text;
       });
       const hud = await page.evaluate(() => ['#leave', '#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
         const el = document.querySelector<HTMLElement>(selector)!;
@@ -1133,6 +1139,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           else {
             opened ||= performance.now();
             if (api.hand) early.push('a hand');
+            // It would give the guess away.
+            if (!document.getElementById('tag')!.hidden) early.push('the sign over the guessed gate');
             if (api.bigStrokes) early.push(`${api.bigStrokes} big drawings`);
             const box = number.getBoundingClientRect();
             if (performance.now() - opened > 200 && Number(getComputedStyle(number).opacity) > 0.1) early.push(`the points number at ${Math.round(box.x)}, ${Math.round(box.y)}`);

@@ -10,50 +10,46 @@ export type Says = readonly [quiet: string, loud: string];
 export interface Step extends Wall {
   /** The gate the giant is waiting at, fixed like in a real run: long before the player presses anything. */
   guess: Gate;
+  /** The guess hangs over its gate before the press. Only the lesson may do this, to show what the giant does at all. */
+  shown: boolean;
   sureness: number;
-  /** The gates that move the lesson on. Every other press only points at them again. */
-  takes: readonly Gate[];
+  /** The gates that move the lesson on. Only the first is asked for: naming two sounds like "press both". Every other press points at it again. */
+  takes: readonly [Gate, ...Gate[]];
   /** The way out, for the wall where the giant is right. */
   way?: Gate;
   says: Says;
-  /** What to do, after the name of the key. */
+  /** What to do, before the name of the key. */
   ask: string;
   after: Says;
 }
 
 /**
- * Four walls that teach the game by playing it. The coin is the habit: two coins, and at the third one the giant has
- * learned it and its hand comes out. At the fourth the player leaves the coin and sees the giant wait there for nothing.
+ * Three walls that teach the game by playing it. At the first the giant shows its guess, so everybody sees that it guesses.
+ * At the second it hides the guess, is right, and its hand comes out. At the third the player uses the coin as bait.
  */
 export const STEPS: readonly Step[] = [
   {
-    coin: 0, big: false, guess: 2, sureness: HAND.luck, takes: [0],
-    says: ['I guess your gate to catch you.', "I'm reading your mind!"],
-    ask: 'to take the coin',
-    after: ['I guessed the right side.', 'Wrong! You got past me.'],
+    coin: 0, big: false, guess: 2, shown: true, sureness: HAND.luck, takes: [0],
+    says: ["I guess which gate you'll take.", "I say you'll go right!"],
+    ask: 'Prove it wrong!',
+    after: ['You took another gate.', 'My guess was wrong!'],
   },
   {
-    coin: 2, big: false, guess: 1, sureness: 0.45, takes: [2],
-    says: ['You took a coin.', 'I remember what you do.'],
-    ask: 'to take the coin again',
-    after: ['I guessed the middle.', "Wrong again! But I'm learning."],
+    coin: 2, big: false, guess: 2, shown: false, sureness: 0.6, takes: [2], way: 1,
+    says: ['Now I hide my guess.', 'Where will you go?'],
+    ask: 'Take the coin again!',
+    after: ['My guess was right,', 'but you dodged!'],
   },
   {
-    coin: 1, big: false, guess: 1, sureness: 0.62, takes: [1], way: 0,
-    says: ['You like coins.', "Now I know where you'll go."],
-    ask: 'to take one more coin',
-    after: ['You dodged my hand!', 'And I was so sure.'],
-  },
-  {
-    coin: 2, big: true, guess: 2, sureness: 0.75, takes: [0, 1],
-    says: ['A big coin!', "I know you can't resist."],
-    ask: 'Trick it, leave the coin!',
+    coin: 0, big: true, guess: 0, shown: true, sureness: 0.75, takes: [2, 1],
+    says: ['You like coins, so I guess', "you'll take the big coin!"],
+    ask: 'Trick it!',
     after: ['I waited at the coin.', 'You tricked me!'],
   },
 ];
 
 /** The giant's words while its hand is out. */
-export const CAUGHT_YOU: Says = ['You went for the coin.', 'I read your mind!'];
+export const CAUGHT_YOU: Says = ['You like coins, so', 'I guessed your gate!'];
 
 /** Walls in the distance, so the walkway does not end at the last step. */
 const BEYOND: readonly Wall[] = [{ coin: 0, big: false }, { coin: 1, big: false }];

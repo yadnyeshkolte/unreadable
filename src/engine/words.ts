@@ -20,7 +20,7 @@ export function watchingText(hint: Hint, last: Outcome | null): string {
 /** What the scout did at the wall that is over, so everybody sees that it guesses. "I guessed right" would mean something else. */
 export function guessedText(round: Round | undefined): string {
   if (!round || round.outcome === 'froze') return '';
-  return round.outcome === 'escaped' ? `I guessed ${round.guess === 2 ? 'the right side' : GATE_NAMES[round.guess]}. Wrong!` : 'I read your mind!';
+  return round.outcome === 'escaped' ? `I guessed ${round.guess === 2 ? 'the right side' : GATE_NAMES[round.guess]}. Wrong!` : 'I guessed your gate!';
 }
 
 /** The scout's scribble after the choice: why it stood where it stood. */

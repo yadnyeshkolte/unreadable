@@ -44,7 +44,7 @@ A fan at a booth has never felt that from the other side. Unreadable scouts them
 
 ## How to play
 
-Press Play. The first time, a lesson of about 20 seconds teaches the game while you run: the giant guesses, learns that you like coins, catches on, and then you trick it. It has no clock and you cannot lose. Its guesses are written in advance; the scout of the real run starts knowing nothing. The down arrow or **Skip the lesson** leaves it, and **How to play** on the home page starts it again.
+Press Play. The first time, a lesson of about 15 seconds teaches the game while you run. At the first wall the giant hangs a sign, "My guess", over a gate, and you take another one. Then it hides its guess, is right, and you dodge its hand. At the last wall you use a coin as bait. The lesson has no clock and you cannot lose. Its guesses are written in advance; the scout of the real run starts knowing nothing. The down arrow or **Skip the lesson** leaves it, and **How to play** on the home page starts it again.
 
 | | |
 |---|---|
@@ -58,7 +58,7 @@ Press Play. The first time, a lesson of about 20 seconds teaches the game while 
 | Next game | The end screen offers the other two. You sign once. Your three letters and your report stay in your browser, also after you close the page. **Not you?** on the home page lets somebody else play |
 | Your report | **My report** on the home page, or the down arrow. Two big tabs: all your runs in the three games as one report, or one run by itself |
 
-After each wall the giant says what it guessed there. Before each choice it tells you **what it is watching**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Both its eyes show it too, as a coin, a heart, a cross, a tick or two arrows, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
+The moment you have chosen, the sign "My guess" shows which gate the giant expected, in red when it was right. The first three wrong guesses of a run play slowly, so you can see its hand grab at nothing, and the clock slows down with them. Before each choice the giant only tells you **its clue**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Both its eyes show it too, as a coin, a heart, a cross, a tick or two arrows, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
 ## Challenge a friend
 
@@ -83,8 +83,8 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 | Need | How it works | Check it |
 |---|---|---|
 | Start, play, clear ending | Choose a game, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
-| Nobody has to explain it | Every visitor first plays a lesson of about 20 seconds, which can be skipped. A visitor who stops pressing for 25 seconds makes room for the next | `npm run check:browser` plays it with keys, taps and a gamepad |
-| Under 3 minutes | The lesson is about 20 seconds and the clock is 60. A grab only ever takes time away | `npm test` checks both |
+| Nobody has to explain it | Every visitor first plays a lesson of about 15 seconds, which can be skipped. A visitor who stops pressing for 25 seconds makes room for the next | `npm run check:browser` plays it with keys, taps and a gamepad |
+| Under 3 minutes | The lesson is about 15 seconds and the clock is 60. A grab only ever takes time away | `npm test` checks both |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself, without the last name or report. The day's board starts empty every morning | `npm run check:browser` |
 | Runs all day | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
