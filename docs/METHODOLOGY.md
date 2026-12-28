@@ -6,7 +6,7 @@ Being predictable loses rounds. Teams prepare for opponents by finding their hab
 
 ## Do professionals have habits too?
 
-The game only makes sense if habits are worth scouting, and we had measured that just before building it, with the official GRID match data that comes with the hackathon.
+The game only makes sense if habits are worth scouting, and we had measured that just before building it, with official match data from GRID.
 
 1. Take the 2026 Game Changers season (VALORANT). For each team, map, side and device that is placed and left behind (traps, cameras, turrets and similar), find the spot the team used most in its earlier matches. "Spot" means where the player stood, within 6 metres, up to 30 seconds into the round.
 2. Then look at the team's next match on that map: how many rounds did it use the same spot? Only cases with at least three earlier maps, twelve earlier rounds and five rounds in the next match count.

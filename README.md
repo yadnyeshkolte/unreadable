@@ -1,6 +1,8 @@
 # Unreadable
 
-**A one-minute booth game that scouts you.** You run at a wall with three gates. The giant behind it guesses which one you will take. Guess wrong, and you are through. Guess right, and its hand bursts out at you: one gate turns green, and you have about a second to dodge. It starts knowing nothing about you, and it learns.
+**Teach a giant your habit, then use it as bait.** Unreadable is a one-minute booth game. You run at a wall with three gates, and the giant behind it guesses which one you will take. If it guesses wrong, you are through. If it guesses right, its hand bursts out: one gate turns green, and you have about a second to dodge. The surer the giant was, the more that dodge pays. So you can hide your habit and slip past, or show it on purpose and dodge for the bigger prize.
+
+The giant starts knowing nothing about you, and it learns while you run.
 
 **[Play it](https://unreadable-game.vercel.app)** · [How to play](https://unreadable-game.vercel.app/how-to-play.html) · [Crowd screen](https://unreadable-game.vercel.app/crowd.html) · [How it was designed and tested](docs/METHODOLOGY.md) · [How JetBrains tools were used](AI_SHOWCASE.md)
 <!-- The video link goes here, first in the row. -->
@@ -30,14 +32,12 @@ Before a match, coaches study where the other team always goes. It works, becaus
 
 A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "You went for the coin 20 of 31 times. Luck alone would give about 10." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
 
-Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game category.
-
 | What to look for | Where to see it |
 |---|---|
 | JetBrains tools | Junie wrote two of the features you play: [the dodge](AI_SHOWCASE.md#2-the-dodge-limits-first) and [Challenge a friend](AI_SHOWCASE.md#1-challenge-a-friend-passing-is-not-finished), with the commits, what was sent back and what went wrong |
 | A complete game | Choose, play for 60 seconds, get your score and your report, and [at a booth](https://unreadable-game.vercel.app/?booth) the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
 | A real audience | The person playing, the queue watching the giant think on the [crowd screen](https://unreadable-game.vercel.app/crowd.html), and the friend who gets the link later |
-| A new idea | The opponent is a model of you. It starts empty, learns while you run, and [cannot cheat](#is-the-scout-fair) |
+| A new idea | Being read is not only a mistake, it can be a move. Feed the giant a habit, let it reach for you, and dodge: 200 points when it was unsure, up to 1,100 when it was certain. It learns only from your run, and [cannot cheat](#is-the-scout-fair) |
 | Not tested yet | Visitors at a real event. The game results on this page come from bots and are marked as simulated |
 
 ## How to play
