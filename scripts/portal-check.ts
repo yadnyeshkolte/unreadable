@@ -46,6 +46,11 @@ const ask = `<div id="here"><button id="run" style="padding:2em">Run game</butto
 const site = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta name="viewport" content="width=device-width"><body style="height:4000px;margin:20px">${req.url!.includes('ask') ? ask : box}`));
 const portal = `http://localhost:${await listen(site)}/`;
 
+/** Presses "skip" when the first-time lesson comes up. */
+const skipLesson = () => { setInterval(() => {
+  if (document.body?.dataset.screen === 'lesson') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+}, 40); };
+
 /** Twenty walls with every hand dodged. The Storm then goes on to its end screen. */
 async function playRun(page: Page, frame: Frame, level: string): Promise<number> {
   const see = <T>(code: string) => frame.evaluate(code) as Promise<T>;
@@ -96,10 +101,10 @@ async function firstPress(touch: boolean): Promise<string> {
       await frame!.waitForFunction((n) => (window as unknown as { unreadable: { rounds: number } }).unreadable.rounds > n, before, { timeout: 8000 });
     } else {
       await page.keyboard.press('ArrowUp');
-      await frame!.waitForFunction(`document.body.dataset.screen === 'play'`, null, { timeout: 5000 });
+      await frame!.waitForFunction(`document.body.dataset.screen === 'lesson'`, null, { timeout: 5000 });
     }
     assert.equal(await page.evaluate('scrollY'), 0, 'the page around the game moved');
-    return touch ? 'one tap starts it, the next one chooses a gate' : 'the first key starts it, with no click inside the game';
+    return touch ? 'one tap starts the lesson, the next one chooses a gate' : 'the first key starts the lesson, with no click inside the game';
   } finally {
     await browser.close();
   }
@@ -110,6 +115,7 @@ async function visit(blocked: boolean, levels: string[]): Promise<string> {
   try {
     const page = await (await browser.newContext({ viewport: { width: 1100, height: 760 } })).newPage(), errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(skipLesson);
     if (blocked) await page.addInitScript(() => {
       for (const shelf of ['localStorage', 'sessionStorage']) Object.defineProperty(window, shelf, { get() { throw new DOMException('Storage is blocked', 'SecurityError'); } });
     });

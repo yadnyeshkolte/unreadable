@@ -12,7 +12,7 @@ export interface Theme {
 }
 
 export const THEMES: Record<Level, Theme> = {
-  castle: { name: 'The Castle', difficulty: 'Easy', stakes: `A grab costs ${LEVELS.castle.penaltySeconds} seconds`, dare: 'I will guess your gate. If I guess right, dodge my hand.' },
-  heist: { name: 'The Heist', difficulty: 'Moderate', stakes: `Less time, and a grab costs ${LEVELS.heist.penaltySeconds} seconds`, dare: 'Stop, thief! I will be at the gate you like best.' },
-  storm: { name: 'The Storm', difficulty: 'Hardest', stakes: 'One grab ends the run', dare: 'I only need to be right once.' },
+  castle: { name: 'The Castle', difficulty: 'Easy', stakes: `A grab costs ${LEVELS.castle.penaltySeconds} seconds`, dare: "I'm reading your mind to catch you. Take the gate I don't expect!" },
+  heist: { name: 'The Heist', difficulty: 'Moderate', stakes: `Less time, and a grab costs ${LEVELS.heist.penaltySeconds} seconds`, dare: "Stop, thief! I'm reading your mind. Take the gate I don't expect!" },
+  storm: { name: 'The Storm', difficulty: 'Hardest', stakes: 'One grab ends the run', dare: "I'm reading your mind, and I only need to be right once." },
 };

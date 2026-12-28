@@ -1,11 +1,11 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { dodgePrize, GAME, howSure, LEVELS } from '../engine/config.ts';
+import { dodgePrize, GAME, howSure, LESSON, LEVELS } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
-import { multiplier, type Hint, type Reveal, type Run } from '../engine/run.ts';
+import { multiplier, Run, type Hint, type Reveal } from '../engine/run.ts';
 import { LEVEL_IDS, type Gate, type Level, type Outcome } from '../engine/types.ts';
-import { reasonText, watchingText } from '../engine/words.ts';
+import { guessedText, reasonText, watchingText } from '../engine/words.ts';
 import { dayOf, openBoard, type Board, type Entry } from '../shared/board.ts';
 import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender, type CrowdMessage } from '../shared/channel.ts';
@@ -21,6 +21,7 @@ import { allRunsHtml, fmt, ordinal, playedOn, reportHtml } from '../shared/repor
 import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
 import { Input, type Press } from './input.ts';
+import { CAUGHT_YOU, Lesson, STEPS, type Says } from './lesson.ts';
 import { Play, type PlayEvents } from './play.ts';
 import { Sound } from './sound.ts';
 import { Stage } from './stage.ts';
@@ -64,7 +65,7 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 stage.calm = calm.matches;
 calm.addEventListener('change', () => (stage.calm = calm.matches));
 
-type Screen = 'title' | 'play' | 'end' | 'sign' | 'report';
+type Screen = 'title' | 'lesson' | 'play' | 'end' | 'sign' | 'report';
 /** At a booth, the end of a run waits this long for a press, then asks for the letters, so it never gets stuck. */
 const END_SECONDS = 15;
 const SIGN_SECONDS = 25;
@@ -81,6 +82,8 @@ const touch = window.matchMedia('(hover: none) and (pointer: coarse)');
 let screen: Screen = 'title';
 let since = 0;
 let play: Play | null = null;
+/** The first-time lesson, while it is on the stage instead of a run. */
+let course: Play<Lesson> | null = null;
 const claim = $<HTMLDialogElement>('claim');
 /** The game waits behind the form, so a form that nobody fills in closes itself. Seconds. */
 let typingLeft = 0;
@@ -112,6 +115,14 @@ let doubled = false;
 let newId: string | undefined;
 let runs = 0;
 let challengePassed = false;
+/** Whoever is here knows the game. On somebody's own device that is remembered, at a booth every visitor gets the lesson. */
+let taught = soak || (!booth && localGet('unreadable.taught') === 'yes');
+/** Seconds since the last wall of the lesson, or -1 while it is going on. */
+let lessonOver = -1;
+/** The lesson is asking for a gate right now. */
+let asking = false;
+/** This player taps, so the lesson says "tap" and not "press". */
+let fingers = touch.matches;
 /** What the hunter said about the last wall. */
 let lastReason = '';
 
@@ -180,7 +191,9 @@ function wipe(): void {
   $('gain').classList.remove('on');
   $('hud').removeAttribute('data-hand-out');
   $('penalty').classList.remove('on');
-  $('prompt').textContent = '';
+  $('prompt').textContent = $('guessed').textContent = '';
+  $('tag').hidden = true;
+  point([]);
 }
 
 const sure = $('sure');
@@ -250,7 +263,7 @@ const live: PlayEvents = {
     // Nobody is told the one rule of the game anywhere else, so the first wall says it.
     const first = run.rounds.every((r) => r.choice === null);
     $('watch-intro').textContent = first ? 'Pick a gate.' : "I'm watching";
-    $('watching').textContent = first ? "Don't pick mine!" : watching;
+    $('watching').textContent = first ? "I'm guessing which one!" : watching;
     // A third is blind luck, so the bar starts empty there.
     sureness = hint.sureness;
     const lit = Math.round(howSure(sureness) * 10);
@@ -266,7 +279,7 @@ const live: PlayEvents = {
     // The last wall's points must not hang in front of the hand.
     $('gain').classList.remove('on');
     banking?.cancel();
-    $('prompt').textContent = way !== null && hands++ < 3 ? 'Dodge to the green gate!' : '';
+    $('prompt').textContent = way !== null && hands++ < 3 ? 'It read you! Take the green gate!' : '';
     sound.hand(seconds);
   },
   settle(run, { round, read, streak }: Reveal, detail) {
@@ -275,6 +288,8 @@ const live: PlayEvents = {
     $('lanes').classList.remove('on');
     $('prompt').textContent = '';
     lastReason = detail;
+    // About the wall that is over. Of the next guess nothing is ever said before a choice.
+    $('guessed').textContent = guessedText(round);
     if (round.outcome !== 'escaped') scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
     if (round.outcome === 'dodged') {
       // The prize shows on the press, not after the roll.
@@ -318,7 +333,120 @@ const silent: PlayEvents = { open() {}, hand() {}, settle() {}, impact() {}, don
 
 function demo(): void {
   wipe();
-  play = new Play(randomSeed(), stage, silent, level);
+  course = null;
+  play = new Play(new Run(randomSeed(), level), stage, silent);
+}
+
+const lanes = $('lanes');
+/** Lights up the keys that the lesson asks for. */
+function point(gates: readonly Gate[]): void {
+  lanes.classList.toggle('teach', gates.length > 0);
+  [...lanes.children].forEach((el, i) => el.classList.toggle('now', gates.includes(i as Gate)));
+}
+const speak = ([quiet, loud]: Says): void => { $('watch-intro').textContent = quiet; $('watching').textContent = loud; };
+/** "Press left", or "Tap the left side". */
+function howTo(gates: readonly Gate[]): string {
+  const names = fingers ? ['the left side', 'the middle', 'the right side'] : ['left', 'up', 'right'];
+  return `${fingers ? 'Tap' : 'Press'} ${gates.map((g) => names[g]).join(' or ')}`;
+}
+function ask(run: Lesson): void {
+  const { says, ask: what, takes, coin } = run.step, trick = !takes.includes(coin);
+  speak(says);
+  $('prompt').textContent = trick ? `${what} ${howTo(takes)}` : `${howTo(takes)} ${what}`;
+  point(takes);
+  lanes.classList.add('on');
+}
+/** The lesson has the picture, the hand and the sounds of a run, and nothing that counts: no score, no clock, no board, no crowd screen. */
+const lessonEvents: PlayEvents<Lesson> = {
+  open(run) {
+    $('tag').hidden = true;
+    // At the first wall the giant speaks at once. Later it first says what happened at the wall before.
+    if (!run.index) speak(run.step.says);
+  },
+  hand(_run, way) {
+    speak(CAUGHT_YOU);
+    $('prompt').textContent = `It guessed your gate! ${howTo([way!])} to escape`;
+    point([way!]);
+    sound.hand(LESSON.handSeconds);
+  },
+  settle(run, { round, streak }) {
+    // The step that has just been played is one behind.
+    speak(STEPS[run.index - 1]!.after);
+    $('prompt').textContent = '';
+    lanes.classList.remove('on');
+    point([]);
+    if (round.outcome === 'dodged') {
+      scrawl('dodged', 'Dodged!', '', 1.6);
+      sound.dodge(streak, 1);
+    } else $('tag').hidden = false;
+  },
+  impact(_run, { round, streak }) {
+    if (round.outcome === 'dodged') return;
+    sound.rip(streak);
+    if (round.choice === round.coin) sound.coin(round.big);
+  },
+  done() {
+    lessonOver = 0;
+    $('tag').hidden = true;
+    scrawl('escaped', 'Now for real!', `${GAME.seconds} seconds`, LESSON.outro);
+  },
+  abandoned() {},
+};
+/** A press that is not what the lesson asks for only points at the right one again. */
+function nudge(): void {
+  const prompt = $('prompt');
+  prompt.classList.remove('nudge');
+  void prompt.offsetWidth;
+  prompt.classList.add('nudge');
+  sound.letter();
+}
+
+function startLesson(): void {
+  refreshChallenge();
+  if (!stage.shows(level)) { goHome(); return; }
+  wipe();
+  finished = saved = bound = null;
+  overFor = lessonOver = -1;
+  asking = false;
+  sound.play(level);
+  sound.wake();
+  sound.start();
+  document.body.dataset.level = level;
+  $('points').textContent = '0';
+  $('multiplier').firstElementChild!.textContent = '';
+  lanes.classList.remove('on');
+  play = null;
+  const run = new Lesson(level, nudge);
+  course = new Play(run, stage, lessonEvents, run);
+  speak(run.step.says);
+  show('lesson');
+}
+/** Learned or skipped, the run starts right away. */
+function endLesson(): void {
+  taught = true;
+  if (!booth) localSet('unreadable.taught', 'yes');
+  startRun();
+}
+
+/** The words of the lesson, and the name tag on the gate that the giant guessed. */
+function teach(dt: number): void {
+  if (!course) return;
+  if (course.choosing !== asking) {
+    asking = course.choosing;
+    if (asking) ask(course.run);
+  }
+  const tag = $('tag');
+  if (!tag.hidden) {
+    const wall = course.run.index - 1, at = stage.gateOnScreen(wall, course.run.rounds[wall]!.guess);
+    if (!at) tag.hidden = true;
+    else {
+      const half = tag.offsetWidth / 2 + 8;
+      tag.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x))}px`;
+      tag.style.top = `${Math.max(tag.offsetHeight, at.y - at.size)}px`;
+    }
+  }
+  if (lessonOver >= 0 && (lessonOver += dt) > LESSON.outro) endLesson();
+  else if (booth && since > LESSON.away) nextPlayer();
 }
 
 function refreshChallenge(): void {
@@ -430,6 +558,7 @@ let visit = 0;
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
   changePlayer();
+  taught = soak;
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
 }
@@ -461,7 +590,9 @@ function startRun(): void {
   refreshChallenge();
   // The address can bring a challenge for a game that is not on the stage yet.
   if (!stage.shows(level)) { goHome(); return; }
+  if (!taught) { startLesson(); return; }
   runChallenge = challenge;
+  course = null;
   wipe();
   newId = undefined;
   finished = saved = bound = null;
@@ -475,11 +606,10 @@ function startRun(): void {
   $('penalty').textContent = `−${LEVELS[level].penaltySeconds}`;
   $('one-life').hidden = !LEVELS[level].oneCatch;
   seed = randomSeed();
-  play = new Play(seed, stage, live, level);
+  play = new Play(new Run(seed, level), stage, live);
   showPoints(play.run);
   $('count').textContent = String(GAME.seconds);
-  $('watch-intro').textContent = 'Pick a gate.';
-  $('watching').textContent = "Don't pick mine!";
+  speak(['Pick a gate.', "I'm guessing which one!"]);
   sureness = 1 / 3;
   showPrize(play.run);
   $('count').classList.remove('urgent');
@@ -662,7 +792,17 @@ function press(p: Press, at: number, tapped: boolean): void {
   if (claim.open) { waitForTyping(); if (p === 'back') claim.close(); return; }
   if (staff.open || stage.blind) return;
   sound.wake();
-  if (p === 'back') { if (screen === 'play' || graceOver()) goBack(); return; }
+  if (p === 'back') { if (screen === 'play' || screen === 'lesson' || graceOver()) goBack(); return; }
+  if (screen === 'lesson') {
+    since = 0;
+    if (fingers !== tapped) {
+      fingers = tapped;
+      if (asking && course) ask(course.run);
+    }
+    if (p === 'down') endLesson();
+    else course?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2);
+    return;
+  }
   if (screen === 'play') {
     // The game moves once a frame, so a press is timed from the frame before it.
     if (p !== 'down') play?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2, Math.min(0.05, Math.max(0, (at - before) / 1000)));
@@ -736,7 +876,9 @@ $('sign-skip').addEventListener('click', () => {
   if (to) void playOther(to);
   else goHome();
 });
-$('leave').addEventListener('click', () => { if (screen === 'play' || graceOver()) goBack(); });
+$('learn').addEventListener('click', () => screen === 'title' && graceOver() && startLesson());
+$('skip').addEventListener('click', () => screen === 'lesson' && endLesson());
+$('leave').addEventListener('click', () => { if (screen === 'play' || screen === 'lesson' || graceOver()) goBack(); });
 $('other').addEventListener('click', () => since >= GRACE && choose(nextGame(level)));
 $('who').addEventListener('click', changePlayer);
 $('my-report').addEventListener('click', () => screen === 'title' && player.runs.length && toReport());
@@ -779,12 +921,12 @@ soundLabel();
 
 // Staff panel
 // ---- the champion's account
-let asking: Level = 'castle';
+let claiming: Level = 'castle';
 /** Asks once for each record, and never in the middle of a run. */
 function offerClaim(again: Level | null = null): void {
   const of = again ?? LEVEL_IDS.find((l) => crownOf(l)?.asked === false), crown = of && crownOf(of);
-  if (!of || !crown || claim.open || staff.open || screen === 'play' || screen === 'sign') return;
-  asking = of;
+  if (!of || !crown || claim.open || staff.open || screen === 'play' || screen === 'lesson' || screen === 'sign') return;
+  claiming = of;
   player.crown(of, { ...crown, asked: true });
   const best = world.now?.champions[of], had = best && cleanHandle(best.network, best.handle);
   $('claim-title').textContent = `You hold the all-time record in ${THEMES[of].name}!`;
@@ -801,8 +943,8 @@ function offerClaim(again: Level | null = null): void {
 $('champion-edit').addEventListener('click', () => offerClaim(level));
 claim.addEventListener('input', waitForTyping);
 $('claim-no').addEventListener('click', async () => {
-  const crown = crownOf(asking);
-  if (crown && world.now?.champions[asking]?.handle && !(await world.claim(asking, crown.key, 'x', null))) { $('claim-status').textContent = 'That did not work. Please try again.'; return; }
+  const crown = crownOf(claiming);
+  if (crown && world.now?.champions[claiming]?.handle && !(await world.claim(claiming, crown.key, 'x', null))) { $('claim-status').textContent = 'That did not work. Please try again.'; return; }
   claim.close();
 });
 $('claim-form').addEventListener('submit', async (e) => {
@@ -814,7 +956,7 @@ $('claim-form').addEventListener('submit', async (e) => {
     return;
   }
   send.disabled = true;
-  const done = await world.claim(asking, player.crowns[asking]?.key ?? '', network, handle);
+  const done = await world.claim(claiming, player.crowns[claiming]?.key ?? '', network, handle);
   send.disabled = false;
   if (done) claim.close();
   else $('claim-status').textContent = 'That did not work. Somebody may have beaten your score.';
@@ -876,7 +1018,8 @@ function step(dt: number): void {
   // Some browsers let a page they know play at once. Not before the game is up, because unpacking the sounds takes work too.
   if (!greeted && since > 1 && !soak) { greeted = true; sound.wake(); }
   if (screen === 'title' || (soak && screen === 'play')) autoplay(dt);
-  play?.update(dt);
+  (course ?? play)?.update(dt);
+  if (screen === 'lesson') teach(dt);
   if (screen === 'play' && play && overFor < 0) {
     const seconds = Math.ceil(play.secondsLeft);
     const count = $('count');
@@ -898,7 +1041,7 @@ function step(dt: number): void {
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
   if (booth && screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
-  if (booth && screen === 'title' && player.name && !soak && since > AWAY_SECONDS) nextPlayer();
+  if (booth && screen === 'title' && (player.name || taught) && !soak && since > AWAY_SECONDS) nextPlayer();
   if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
     if (runChallenge || !booth) $('reset-in').textContent = '';
@@ -961,12 +1104,12 @@ Object.assign(window, { unreadable: {
   get world() { return LEVEL_IDS.find((l) => stage.shows(l)); },
   /** What is playing, such as "home castle", or nothing. */
   get music() { return sound.playing; },
-  get choosing() { return !!play?.choosing; },
+  get choosing() { return !!(course ?? play)?.choosing; },
   get ready() { return graceOver(); },
-  get way() { return play?.way ?? null; },
+  get way() { return (course ?? play)?.way ?? null; },
   get clock() { return play?.secondsLeft ?? 0; },
   get points() { return play?.run.points ?? finished?.points ?? 0; },
-  get rounds() { return play?.run.rounds.length ?? finished?.rounds.length ?? 0; },
+  get rounds() { return (course ?? play)?.run.rounds.length ?? finished?.rounds.length ?? 0; },
   get hand() { return stage.handOnScreen; },
   get face() { return stage.faceOnScreen; },
   get eyes() { return stage.eyesOnScreen; },

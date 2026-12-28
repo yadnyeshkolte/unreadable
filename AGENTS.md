@@ -14,7 +14,7 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 ## Layout
 
 - `src/engine/`: rules, scout, bots, report. No browser code, so Node can run it directly
-- `src/game/`: the player's screen. `play.ts` runs the timeline, `main.ts` moves between screens. `stage.ts` draws the run. `wardrobe.ts` says what each game is made of. `place.ts` is the sky, light and hours that every world shares; `world.ts` (castle), `heist.ts` (night town) and `storm.ts` (bridge) add the rest. `doors.ts` draws what fills the gates, `land.ts` hills, `roofs.ts` buildings, `leaves.ts` trees and grass. `runner.ts` and `scout.ts` move the characters, `gait.ts` is the maths of the run cycle (no drawing, tested alone), `cast.ts` loads their bodies, `ribbon.ts` simulates loose cloth
+- `src/game/`: the player's screen. `play.ts` runs the timeline, `main.ts` moves between screens. `lesson.ts` is the first-time lesson: a written course that `play.ts` runs instead of a `Run`. `stage.ts` draws the run. `wardrobe.ts` says what each game is made of. `place.ts` is the sky, light and hours that every world shares; `world.ts` (castle), `heist.ts` (night town) and `storm.ts` (bridge) add the rest. `doors.ts` draws what fills the gates, `land.ts` hills, `roofs.ts` buildings, `leaves.ts` trees and grass. `runner.ts` and `scout.ts` move the characters, `gait.ts` is the maths of the run cycle (no drawing, tested alone), `cast.ts` loads their bodies, `ribbon.ts` simulates loose cloth
 - `models/`: Python scripts that shape the characters in Blender. Only needed to change a body
 - `src/crowd/`: the second monitor. `src/report/`: the page behind the QR code
 - `src/shared/`: friend challenges (`challenge.ts`), leaderboard storage, the player and their runs (`player.ts`), messages between windows, report view, QR code, service worker
@@ -28,6 +28,8 @@ A one-minute booth game. The player picks one of three gates; a scout that learn
 - Tuning numbers live in `src/engine/config.ts` and nowhere else. What differs between the three games is in `LEVELS`; their names and words are in `src/shared/themes.ts`.
 - Scores are never mixed between games: leaderboards, personal bests and challenge links all carry the game.
 - Two ways to run: at a booth (`?booth`) the next visitor must find nothing of the last one. Everywhere else nothing a player did may disappear by itself. `player.ts` keeps the name, runs and records, and `booth` in `main.ts` decides which timers run.
+- The first-time lesson counts for nothing: no score, no clock, nothing saved, nothing sent to the crowd screen or the world board. It waits for the right press, however long that takes, and can always be skipped. On somebody's own device it comes once, at a booth for every visitor. `npm run check:browser` plays it with keys, taps and a gamepad; the other checks skip it.
+- After a wall the giant says what it guessed there, in the past tense. Nothing about the next guess may be said before the choice.
 - Results from bots must be labelled as simulated wherever they are quoted. If a change moves the numbers, update `README.md` and `docs/METHODOLOGY.md`.
 - Everything must work offline: no CDN, no external fonts. The only server calls are the world board's (`src/online/`, `api/`). It is optional: the game never waits for it, and without it nothing looks broken.
 - The world board never trusts a score. A browser sends the seed and the choices, and the server plays the run again (`src/online/proof.ts`). Automatic runs (`?soak`) never send anything.

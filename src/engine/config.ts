@@ -46,7 +46,7 @@ export const LEVELS: Record<Level, Tuning> = {
   storm: { choose: [2.4, 1.5, 0.85], dodge: 0.92, protectedSeconds: 1.05, penaltySeconds: 0, oneCatch: true },
 };
 
-/** Seconds a player has to choose, per wall. The first walls are slow, so nobody needs a tutorial. */
+/** Seconds a player has to choose, per wall. The first walls are slow, so a new player has time to look. */
 export function chooseSeconds(round: number, level: Level = 'castle'): number {
   const [first, from, to] = LEVELS[level].choose;
   if (round < 3) return first;
@@ -75,6 +75,25 @@ export const HAND = {
   surePrize: 900,
   /** Dodge prizes round to this step. */
   prizeStep: 50,
+} as const;
+
+/** The first-time lesson. It has no clock: the world waits until the right gate is pressed. Seconds. */
+export const LESSON = {
+  /** Run-up to a wall. Meanwhile the giant says what happened at the last one. */
+  approach: 1.7,
+  /** From here on the lesson asks for a gate and listens. */
+  reply: 1.6,
+  /** A slow jump, so there is time to see the hand at the other gate. */
+  dash: 1.1,
+  /** How fast the hand comes, and how close it gets before it waits (1 would be a grab). */
+  handSeconds: 1.6,
+  handStops: 0.5,
+  /** The hand has to be seen before a press counts. */
+  handReply: 0.45,
+  /** "Now for real" stays this long before the run starts. */
+  outro: 1.7,
+  /** At a booth, a visitor who presses nothing for this long has walked away. */
+  away: 25,
 } as const;
 
 export const PICTURES = {

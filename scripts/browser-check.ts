@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import jsQR from 'jsqr';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { GAME } from '../src/engine/config.ts';
+import { GAME, LESSON } from '../src/engine/config.ts';
 import { decodeCard, decodeCards, encodeCard, replay } from '../src/shared/codec.ts';
 import { LEVEL_IDS, type Gate } from '../src/engine/types.ts';
+import { STEPS } from '../src/game/lesson.ts';
 import { launch } from './browser.ts';
 import { emptyWorld, SHOWN, worldDay } from '../src/online/world.ts';
 import { memoryStore } from '../src/online/server.ts';
@@ -23,9 +24,14 @@ const challengeCard = encodeCard({
 const secondChallengeCard = encodeCard({ level: 'castle', name: 'MIA', day: '2026-12-25', rounds: challengeRounds });
 const challengePoints = decodeCard(challengeCard)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
 
-async function open(ctx: BrowserContext, url: string): Promise<Page> {
+/** Presses "skip" whenever the first-time lesson comes up, like a visitor who knows the game. */
+const skipLesson = () => { setInterval(() => {
+  if ((window as unknown as { unreadable?: { screen: string } }).unreadable?.screen === 'lesson') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+}, 40); };
+async function open(ctx: BrowserContext, url: string, lesson = false): Promise<Page> {
   contexts.add(ctx);
   const page = await ctx.newPage();
+  if (!lesson) await page.addInitScript(skipLesson);
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.test(m.text()) && problems.push(m.text()));
   await page.goto(url);
@@ -426,7 +432,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await phone.evaluate((card) => { location.hash = card; }, secondChallengeCard);
       await phone.waitForFunction((name) => document.getElementById('says')?.textContent?.startsWith(`Can you beat ${name}'s`), 'MIA');
       await phone.evaluate(() => { location.hash = 'damaged'; });
-      await phone.waitForFunction(() => document.getElementById('says')?.textContent === 'I will guess your gate. If I guess right, dodge my hand.');
+      await phone.waitForFunction(() => document.getElementById('says')?.textContent?.startsWith("I'm reading your mind"));
       await ctx.close();
     }
     for (const width of [360, 390, 700]) {
@@ -495,6 +501,120 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     const report = await open(ctx, `${url}/report.html`);
     assert.match((await report.textContent('#card'))!, /no complete report/);
     return 'all three games, the crowd screen and the report page opened offline';
+  },
+
+  async 'the first-time lesson with keys, taps and a gamepad'(b, url) {
+    const calls = STEPS.map((s) => s.takes[0]!), hand = STEPS.findIndex((s) => s.way !== undefined);
+    const ways = {
+      keys: { address: url, options: { viewport: { width: 1280, height: 720 } } },
+      taps: { address: `${url}/?booth`, options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+      pad: { address: url, options: { viewport: { width: 740, height: 360 }, reducedMotion: 'reduce' as const } },
+    };
+    const took = await Promise.all(Object.entries(ways).map(async ([how, { address, options }]) => {
+      const ctx = await b.newContext(options);
+      if (how === 'pad') await ctx.addInitScript(() => {
+        Object.assign(window, { pad: { index: 0, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) } });
+        navigator.getGamepads = () => [(window as unknown as { pad: Gamepad }).pad];
+      });
+      const crowd = await open(ctx, `${url}/crowd.html`);
+      await crowd.evaluate(() => {
+        const heard: string[] = [];
+        Object.assign(window, { heard });
+        new BroadcastChannel('unreadable').onmessage = (e) => heard.push(e.data.type);
+      });
+      const page = await open(ctx, address, true);
+      const { width, height } = options.viewport;
+      const press = async (gate: Gate) => {
+        if (how === 'keys') await page.keyboard.press(KEYS[gate]!);
+        else if (how === 'taps') await page.touchscreen.tap(width * [0.15, 0.5, 0.85][gate]!, height * 0.6);
+        else for (const on of [true, false]) await page.evaluate(`pad.buttons[${[14, 12, 15][gate]}].pressed = ${on}; new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+      };
+      /** The gates that can be taken, the green one included, must be in full view beside every word on the screen. */
+      const clear = async (at: string) => {
+        const words = await page.evaluate(() => ['.hint', '#prompt', '#skip', '#leave'].map((s) => ({ s, box: document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect })).filter(({ box }) => box.width));
+        for (const { s, box } of words) assert.ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `${s} leaves the screen at ${at} with ${how}`);
+        const gates = (await game<{ x: number; y: number; size: number }[][]>(page, 'gates')).filter((wall) => wall.length)[0]!;
+        for (const gate of gates) for (const { s, box } of words) {
+          const w = gate.size * 0.6;
+          assert.ok(box.right < gate.x - w || box.left > gate.x + w || box.bottom < gate.y - gate.size * 0.95 || box.top > gate.y + gate.size * 0.6, `${s} covers a gate at ${at} with ${how}: ${JSON.stringify({ gate, box })}`);
+        }
+      };
+      await settle(page);
+      await crowd.evaluate(() => { (window as unknown as { heard: string[] }).heard.length = 0; });
+      if (how === 'taps') await page.tap('#start'); else await press(1);
+      await until(page, 'screen === "lesson"');
+      const from = Date.now();
+      assert.deepEqual([await page.locator('#points').isVisible(), await page.locator('#count').isVisible()], [false, false], 'the lesson shows a score or a clock');
+      for (const [i, gate] of calls.entries()) {
+        await until(page, 'choosing', 10_000);
+        await page.waitForTimeout(150);
+        assert.equal(await page.locator('#lanes .now').count(), STEPS[i]!.takes.length, 'the lesson points at the wrong keys');
+        assert.equal(await page.evaluate(() => 'guess' in (window as unknown as { unreadable: object }).unreadable), false);
+        await clear(`wall ${i + 1}`);
+        const wrong = ([0, 1, 2] as Gate[]).find((g) => !STEPS[i]!.takes.includes(g))!;
+        await press(wrong);
+        await page.waitForTimeout(120);
+        assert.deepEqual([await game(page, 'rounds'), await game(page, 'choosing')], [i, true], `a wrong press did something with ${how}`);
+        if (i === 0 && how === 'keys') {
+          await page.waitForTimeout(6000);
+          assert.deepEqual([await game(page, 'rounds'), await game(page, 'choosing')], [0, true], 'the lesson did not wait');
+        }
+        await press(gate);
+        if (i === hand) {
+          await until(page, 'way !== null', 5000);
+          const way = STEPS[i]!.way!;
+          await page.waitForTimeout(LESSON.handReply * 1000 + 250);
+          await clear('the hand');
+          await press(otherGate(way, gate));
+          await page.waitForTimeout(2200);
+          assert.equal(await game(page, 'way'), way, `the hand did not wait with ${how}`);
+          await press(way);
+        }
+        await until(page, `rounds === ${i + 1}`, 5000);
+        if (i !== hand) assert.ok(await page.locator('#tag').isVisible(), 'the gate the giant guessed has no name tag');
+      }
+      const seconds = (Date.now() - from) / 1000;
+      await until(page, 'screen === "play"', 15_000);
+      assert.deepEqual([await game(page, 'points'), await game(page, 'clock')], [0, GAME.seconds], 'the lesson took something from the run');
+      assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board') || k.includes('player')).length), 0, 'the lesson saved something');
+      const heard = await crowd.evaluate(() => (window as unknown as { heard: string[] }).heard);
+      assert.ok(heard.indexOf('start') === heard.lastIndexOf('start') && !heard.slice(0, heard.indexOf('start')).some((m) => m !== 'idle'), `the crowd screen heard of the lesson: ${heard.join(', ')}`);
+      // The second time it goes straight to the run.
+      await page.keyboard.press('Escape');
+      await until(page, 'screen === "title"');
+      await settle(page);
+      await page.keyboard.press('ArrowUp');
+      await page.waitForTimeout(150);
+      assert.equal(await game(page, 'screen'), 'play', `the lesson came back with ${how}`);
+      await page.keyboard.press('Escape');
+      await settle(page);
+      if (how === 'taps') assert.equal(await page.evaluate(() => localStorage.getItem('unreadable.taught')), null, 'a booth remembers the last visitor');
+      else {
+        // Asked for by hand it is there again, and one press leaves it.
+        await page.click('#learn');
+        await until(page, 'screen === "lesson"');
+        await page.click('#skip');
+        await until(page, 'screen === "play"');
+      }
+      return `${how} ${seconds.toFixed(0)} s`;
+    }));
+    return `${took.join(', ')}, with wrong presses and waiting in between`;
+  },
+
+  async 'a booth visitor who walks away from the first-time lesson'(b, url) {
+    const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), `${url}/?booth`, true);
+    await settle(page);
+    for (const who of ['first', 'second']) {
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "lesson"', 3000);
+      await until(page, 'choosing', 10_000);
+      if (who === 'first') await page.keyboard.press(KEYS[STEPS[0]!.takes[0]!]!);
+      const from = Date.now();
+      await until(page, 'screen === "title"', 40_000);
+      assert.ok(Date.now() - from > (LESSON.away - 3) * 1000, 'the lesson gave up on somebody who was still reading');
+      await settle(page);
+    }
+    return 'the next visitor gets the lesson from the start, twice in a row';
   },
 
   async 'a player who walks away'(b, url) {
@@ -969,6 +1089,10 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         return hit;
       }));
       assert.deepEqual(touching, [], `these scores touch the clock at ${width}x${height}`);
+      // The most the giant ever says at once: what it guessed at the last wall, and the longest habit.
+      await page.evaluate(() => {
+        for (const [id, text] of [['guessed', 'I guessed the right side. Wrong!'], ['watch-intro', "I'm watching"], ['watching', 'what you do after an escape']] as const) document.getElementById(id)!.textContent = text;
+      });
       const hud = await page.evaluate(() => ['#leave', '#points', '#multiplier span', '#clock-block', '.hint'].map((selector) => {
         const el = document.querySelector<HTMLElement>(selector)!;
         const r = el.getBoundingClientRect();
@@ -1105,7 +1229,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       }
       await page.keyboard.press('ArrowUp');
       await until(page, 'choosing');
-      assert.equal((await page.textContent('.hint-line'))!.replace(/\s+/g, ' ').trim(), "Pick a gate. Don't pick mine!", 'the first wall does not say the rule');
+      assert.equal((await page.textContent('.hint-line'))!.replace(/\s+/g, ' ').trim(), "Pick a gate. I'm guessing which one!", 'the first wall does not say the rule');
       if (world) {
         await page.evaluate(() => {
           const form = document.getElementById('claim') as HTMLDialogElement;
@@ -1188,13 +1312,14 @@ const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
 // The first times a reaction with a clock and the second opens a browser of its own, so like the frame rate they need a quiet computer.
 const quiet = names.filter((n) => /^(the title demo|music plays)/.test(n));
-const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
+const long = names.filter((n) => /^a (full run|player who)|^(the first-time|three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
 const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];
 await Promise.all(Array.from({ length: 4 }, async () => { for (let name = waiting.shift(); name; name = waiting.shift()) await check(name); }));
 for (const name of quiet) await check(name);
 for (const context of contexts) await context.close().catch(() => undefined);
-try {
+// Takes a minute, so a check of one part leaves it out unless asked for.
+if (!only || only.some((part) => 'frame rate'.includes(part))) try {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const page = await open(context, server.url);
   await page.waitForTimeout(800);

@@ -1,6 +1,6 @@
 import type { Hint } from './run.ts';
 import type { Read } from './scout.ts';
-import { GATE_NAMES, type Gate, type Outcome, type Wall } from './types.ts';
+import { GATE_NAMES, type Gate, type Outcome, type Round, type Wall } from './types.ts';
 
 /** Below this the scout is really just guessing, and it says so. */
 const HUNCH = 0.42;
@@ -15,6 +15,12 @@ export function watchingText(hint: Hint, last: Outcome | null): string {
       return last === 'escaped' ? 'what you do after an escape' : last === 'dodged' ? 'what you do after a dodge' : last === 'caught' ? 'what you do after a catch' : 'what you do after a miss';
     case 'order': return 'how you switch gates';
   }
+}
+
+/** What the scout did at the wall that is over, so everybody sees that it guesses. "I guessed right" would mean something else. */
+export function guessedText(round: Round | undefined): string {
+  if (!round || round.outcome === 'froze') return '';
+  return round.outcome === 'escaped' ? `I guessed ${round.guess === 2 ? 'the right side' : GATE_NAMES[round.guess]}. Wrong!` : 'I read your mind!';
 }
 
 /** The scout's scribble after the choice: why it stood where it stood. */

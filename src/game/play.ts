@@ -1,19 +1,28 @@
-import { chooseSeconds, GAME, HAND, LEVELS, PICTURES } from '../engine/config.ts';
-import { Run, type Hint, type Reveal } from '../engine/run.ts';
-import type { Gate, Level, Outcome } from '../engine/types.ts';
+import { chooseSeconds, GAME, HAND, LESSON, LEVELS, PICTURES } from '../engine/config.ts';
+import type { Hint, Reveal, Run } from '../engine/run.ts';
+import type { Gate, Outcome } from '../engine/types.ts';
 import { reasonText } from '../engine/words.ts';
 import { GAP, LANES } from './layout.ts';
 import type { Stage } from './stage.ts';
 
-export interface PlayEvents {
-  open(run: Run, hint: Hint, last: Outcome | null): void;
+/** What the timeline needs from the rules. A `Run` has it, and so has the first-time lesson. */
+export type Course = Pick<Run, 'level' | 'walls' | 'rounds' | 'index' | 'done' | 'lost' | 'abandoned' | 'open' | 'pick' | 'settle' | 'doubleUp'>;
+
+/** With a teacher the clock stands still and the world waits for the right press. */
+export interface Teacher {
+  takes(gate: Gate): boolean;
+  wrong(): void;
+}
+
+export interface PlayEvents<R extends Course = Run> {
+  open(run: R, hint: Hint, last: Outcome | null): void;
   /** The scout was right and its hand is out. `way` is the green gate, or null when no gate was chosen in time. `seconds` is how long it takes to close. */
-  hand(run: Run, way: Gate | null, seconds: number): void;
+  hand(run: R, way: Gate | null, seconds: number): void;
   /** The wall is decided. `detail` goes with the verdict: a reaction time, the scout's reason or a tip. */
-  settle(run: Run, reveal: Reveal, detail: string): void;
+  settle(run: R, reveal: Reveal, detail: string): void;
   /** Contact: the runner tears through a gate, or the hand closes. */
-  impact(run: Run, reveal: Reveal): void;
-  done(run: Run): void;
+  impact(run: R, reveal: Reveal): void;
+  done(run: R): void;
   abandoned(): void;
 }
 
@@ -21,6 +30,8 @@ export interface PlayEvents {
 const READY = 1.1;
 /** How close to the wall the runner gets while time runs out. */
 const BRINK = 7.5;
+/** How much closer the runner creeps while a lesson waits for a press. */
+const CREEP = 1.6;
 /** How far from the wall the runner hangs in the air while the hand is out. */
 const HANG = 5.4;
 /** How high the runner hangs, on the scale of a full dive. */
@@ -37,10 +48,11 @@ const FREEZE = { escaped: 0.03, dodged: 0.06, caught: 0.09 } as const;
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Moves one run through time. All rules live in `Run`; all drawing lives in `Stage`. */
-export class Play {
-  readonly run: Run;
+export class Play<R extends Course = Run> {
+  readonly run: R;
   private readonly stage: Stage;
-  private on: PlayEvents;
+  private readonly on: PlayEvents<R>;
+  private readonly teacher: Teacher | null;
   private phase: 'ready' | 'open' | 'dash' | 'lunge' | 'roll' | 'hold' | 'toss' | 'kept' | 'pause' | 'over' = 'ready';
   private t = 0;
   private from = 0;
@@ -62,17 +74,18 @@ export class Play {
   /** A press that came just before the next wall opened. */
   private early: Gate | null = null;
 
-  constructor(seed: number, stage: Stage, on: PlayEvents, level: Level = 'castle') {
-    this.run = new Run(seed, level);
+  constructor(run: R, stage: Stage, on: PlayEvents<R>, teacher: Teacher | null = null) {
+    this.run = run;
     this.stage = stage;
     this.on = on;
+    this.teacher = teacher;
     stage.reset(this.run.walls);
     this.from = -9;
     stage.distance = this.from;
   }
 
   get choosing(): boolean {
-    return this.phase === 'open';
+    return this.phase === 'open' && (!this.teacher || this.t >= LESSON.reply);
   }
 
   get secondsLeft(): number {
@@ -111,6 +124,7 @@ export class Play {
 
   /** `lag` is the time from the last frame to the press, in seconds, so a reaction is timed from the key and not from the frame. */
   choose(gate: Gate, lag = 0): void {
+    if (this.teacher) { this.learn(gate, this.teacher); return; }
     const open = this.phase === 'open';
     // Time ran out before this press, inside the same frame. The next update plays that out.
     if (open && lag >= Math.min(this.choiceLeft, this.seconds)) return;
@@ -118,6 +132,15 @@ export class Play {
     if (open) this.commit(gate, lag);
     else if (this.phase === 'lunge') this.react(gate, lag);
     else if (this.phase === 'pause' || (this.phase === 'dash' && this.t >= PICTURES.dash - PICTURES.pause)) this.early = gate;
+  }
+
+  /** Only the press that was asked for does something, and only once there was time to see why. */
+  private learn(gate: Gate, teacher: Teacher): void {
+    if (this.choosing) {
+      if (teacher.takes(gate)) this.commit(gate, 0); else teacher.wrong();
+    } else if (this.phase === 'lunge' && this.t >= LESSON.handReply) {
+      if (gate === this.open) this.react(gate, 0); else teacher.wrong();
+    }
   }
 
   update(dt: number): void {
@@ -133,7 +156,7 @@ export class Play {
       s.leap = Math.max(0, s.leap - dt * 5);
       return;
     }
-    if (this.phase !== 'ready' && this.phase !== 'kept') {
+    if (this.phase !== 'ready' && this.phase !== 'kept' && !this.teacher) {
       // When both clocks run out in one frame, the one that ran out first decides.
       const missed = this.phase === 'open' && this.choiceLeft < this.seconds;
       this.seconds = Math.max(0, this.seconds - dt);
@@ -146,7 +169,7 @@ export class Play {
     }
     this.t += dt;
     s.light(this.seconds);
-    s.burn(this.run.index, this.phase === 'open' ? this.timeLeft : 0);
+    s.burn(this.run.index, this.phase === 'open' && !this.teacher ? this.timeLeft : 0);
     const wallAt = (this.wall + 1) * GAP;
     switch (this.phase) {
       case 'ready':
@@ -154,15 +177,17 @@ export class Play {
         if (this.t >= READY) this.next();
         break;
       case 'open': {
-        const k = Math.min(1, this.t / chooseSeconds(this.run.index, this.run.level));
+        const k = this.teacher ? 1 - (1 - Math.min(1, this.t / LESSON.approach)) ** 2 : Math.min(1, this.t / chooseSeconds(this.run.index, this.run.level));
         s.distance = this.from + ((this.run.index + 1) * GAP - BRINK - this.from) * k;
+        // While a lesson waits, the runner keeps creeping on, slower and slower.
+        if (this.teacher) s.distance += CREEP * (1 - Math.exp(-Math.max(0, this.t - LESSON.approach) / 4));
         s.lane += (0 - s.lane) * Math.min(1, dt * 6);
         s.leap = Math.max(0, s.leap - dt * 5);
-        if (k >= 1) this.miss();
+        if (k >= 1 && !this.teacher) this.miss();
         break;
       }
       case 'dash': {
-        const k = Math.min(1, Math.max(0, this.t) / PICTURES.dash);
+        const k = Math.min(1, Math.max(0, this.t) / (this.teacher ? LESSON.dash : PICTURES.dash));
         s.leap = ease(k);
         s.distance = this.from + (wallAt - 0.6 - this.from) * k ** 1.4;
         s.lane = this.fromLane + (LANES[this.gate] - this.fromLane) * ease(Math.min(1, k * 1.5));
@@ -176,8 +201,8 @@ export class Play {
         if (this.open !== null) s.lane = this.fromLane + (LANES[this.gate] - this.fromLane) * jump;
         s.leap = HOVER;
         s.lift = s.calm ? 0 : Math.sin(Math.max(0, this.t) * 7) * 0.07;
-        s.reach(out, Math.min(1, Math.max(0, this.t - BURST) / Math.max(0.01, this.limit - BURST)), this.open === null);
-        if (this.t < this.limit) break;
+        s.reach(out, Math.min(this.teacher ? LESSON.handStops : 1, Math.max(0, this.t - BURST) / Math.max(0.01, this.limit - BURST)), this.open === null);
+        if (this.t < this.limit || this.teacher) break;
         if (this.open === null) this.seize(this.reveal!);
         else this.caught('');
         break;
@@ -273,6 +298,7 @@ export class Play {
     this.reveal = this.run.settle(null);
     this.stage.revealScout(this.wall, this.reveal.round.guess);
     this.on.settle(this.run, this.reveal, '');
+    this.stage.slow = !!this.teacher;
     this.go('dash');
     // The dash is timed from the press, like the hand.
     this.t = -lag;
@@ -350,6 +376,7 @@ export class Play {
   /** The runner goes through the paper. */
   private through(): void {
     const { round, streak } = this.reveal!;
+    this.stage.slow = false;
     // A dodge pays its prize, not the coin.
     const coin = round.outcome === 'escaped' && round.choice === round.coin ? (round.big ? 'big' : 'small') : 'none';
     this.stage.burst(this.wall, round.outcome === 'dodged' ? this.open! : round.choice!, coin);

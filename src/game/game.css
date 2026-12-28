@@ -14,6 +14,7 @@ body[data-loading] #stage { opacity: 0; transition: opacity 0.15s ease-in; }
 main > section { position: fixed; inset: 0; pointer-events: none; display: none; }
 body[data-screen='title'] #title,
 body[data-screen='play'] #hud,
+body[data-screen='lesson'] #hud,
 body[data-screen='end'] #end,
 body[data-screen='sign'] #sign,
 body[data-screen='report'] #report { display: grid; }
@@ -102,7 +103,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: clamp(12px, 3vmin, 40px); left: clamp(12px, 3vmin, 40px); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
 #leave svg { width: 62%; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; fill: none; }
 #leave:hover, #leave:focus-visible { background: var(--paper); color: var(--ink); }
-body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-screen='sign'] #leave { display: grid; }
+body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-screen='end'] #leave, body[data-screen='sign'] #leave { display: grid; }
 
 /* Play */
 #hud { grid-template: auto 1fr / minmax(0, 1fr) clamp(270px, 29vw, 560px); padding: clamp(12px, 3vmin, 40px); }
@@ -160,6 +161,7 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 #call.dodged #verdict { background: #3dff7c; color: var(--ink); }
 #call.dodged #scribble { color: var(--ink); font-family: inherit; font-weight: 900; font-size: clamp(20px, 5vmin, 62px); }
 #call.froze #verdict { background: var(--ink); }
+#scribble:empty { display: none; }
 #scribble { font-size: clamp(28px, 7.8vmin, 96px); padding: 0.14em 0.4em 0; background: var(--paper); color: var(--marker); align-content: center; }
 #gain { position: absolute; left: 50%; top: 47%; font-size: calc(clamp(40px, 11vmin, 132px) * var(--size, 1)); opacity: 0; transform: translateX(-50%); }
 #gain.big { color: var(--coin); }
@@ -168,6 +170,27 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
 @keyframes rise { 0% { opacity: 1; transform: translate(-50%, 40%) rotate(-9deg) scale(0.4); } 22% { transform: translate(-50%, 0) rotate(-6deg) scale(1.16); } 36% { transform: translate(-50%, 0) rotate(-6deg) scale(1); } 72% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -55%) rotate(-6deg) scale(0.95); } }
 .lanes { position: absolute; inset: auto 0 4% 0; display: flex; justify-content: center; gap: 11vw; font-size: clamp(30px, 8vmin, 92px); font-weight: 800; opacity: 0; transition: opacity 0.3s; }
 #lanes.on { opacity: 1; }
+
+/* What the giant did at the last wall. It stands above what it is watching now. */
+#guessed { font-weight: 800; }
+#guessed:empty { display: none; }
+
+/* The first-time lesson. It has the picture of a run without anything that counts. */
+[data-screen='lesson'] :is(.score-main, #multiplier, #clock-block, .sure) { display: none; }
+#skip { display: none; min-height: clamp(44px, 5.4vmin, 60px); align-items: center; gap: 0.5em; padding: 0.3em 0.9em; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); font-weight: 800; font-size: clamp(15px, 2.1vmin, 24px); }
+[data-screen='lesson'] #skip { display: inline-flex; justify-self: start; }
+#skip kbd { width: 1.5em; height: 1.5em; font-size: 0.85em; background: var(--paper); }
+#skip:hover, #skip:focus-visible { background: var(--paper); color: var(--ink); }
+[data-screen='lesson'] #prompt { white-space: normal; width: max-content; max-width: 92vw; text-align: center; text-wrap: balance; line-height: 1.15; }
+#prompt.nudge { animation: nudge 0.35s ease-out; }
+@keyframes nudge { 25% { transform: translateX(-0.5em); } 60% { transform: translateX(0.4em); } }
+/* The key to press jumps, the others step back. */
+#lanes.teach kbd { opacity: 0.3; scale: 0.8; }
+#lanes.teach kbd.now { opacity: 1; scale: 1; animation: press-me 0.8s infinite cubic-bezier(0.3, 0, 0.3, 1); }
+@keyframes press-me { 0%, 100% { transform: none; } 45% { transform: translateY(-0.16em) scale(1.22); } 70% { transform: translateY(0.05em) scale(0.96); } }
+/* Hangs over the gate that the giant guessed, once the player has chosen another one. */
+#tag { position: absolute; translate: -50% -100%; rotate: -3deg; padding: 0.25em 0.6em; font-size: clamp(18px, 3.8vmin, 46px); font-weight: 900; white-space: nowrap; }
+#tag[hidden] { display: none; }
 
 /* The end of a run */
 #end { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px); grid-template: 1fr auto / minmax(0, 1.25fr) minmax(0, 1fr); gap: 3vmin; pointer-events: auto; }
@@ -409,7 +432,8 @@ body[data-screen='play'] #leave, body[data-screen='end'] #leave, body[data-scree
   #games button, #games .hunter { transition: none; }
   #games button:hover, #games [aria-pressed='true'] { translate: none; }
   #games button .hunter, #games button:hover .hunter, #games [aria-pressed='true'] .hunter { transform: none; }
-  #gain.on { animation: none; opacity: 1; }
+  #gain.on, #prompt.nudge, #lanes.teach kbd.now { animation: none; }
+  #gain.on { opacity: 1; }
   .challenge-status.pop { animation: none; background: var(--coin); }
   #count.urgent { animation: none; }
   #penalty.on { animation: sting-calm 1s steps(1, end); }

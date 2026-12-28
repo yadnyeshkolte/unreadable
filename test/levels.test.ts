@@ -57,7 +57,7 @@ describe('one catch ends the storm', () => {
   const events = (log: string[]): PlayEvents => ({ open() {}, hand() {}, settle() {}, impact() {}, done() { log.push('done'); }, abandoned() { log.push('abandoned'); } });
 
   it('stops at the first grab, with the runner still in the hand, and never opens another wall', () => {
-    const log: string[] = [], s = stage(), play = new Play(4, s.stage, events(log), 'storm');
+    const log: string[] = [], s = stage(), play = new Play(new Run(4, 'storm'), s.stage, events(log));
     for (let i = 0; i < 6000 && !log.length; i++) {
       if (play.choosing) play.choose((play.run.index % 2) as Gate);
       play.update(FRAME);
@@ -74,7 +74,7 @@ describe('one catch ends the storm', () => {
   });
 
   it('sends a booth back to the title when nobody ever chose', () => {
-    const log: string[] = [], play = new Play(4, stage().stage, events(log), 'storm');
+    const log: string[] = [], play = new Play(new Run(4, 'storm'), stage().stage, events(log));
     for (let i = 0; i < 600; i++) play.update(FRAME);
     expect(log).toEqual(['abandoned']);
   });

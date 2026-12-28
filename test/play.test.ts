@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseSeconds, GAME } from '../src/engine/config.ts';
+import { Run } from '../src/engine/run.ts';
 import type { Gate } from '../src/engine/types.ts';
 import { Play, type PlayEvents } from '../src/game/play.ts';
 import type { Stage } from '../src/game/stage.ts';
@@ -29,7 +30,7 @@ describe('presses', () => {
     let hands = 0;
     for (let seed = 1; seed <= 40; seed++) {
       let torn = false;
-      const play = new Play(seed, blank(), { ...quiet, impact: (run, { round }) => { torn = run.index >= 6 && round.outcome === 'escaped'; } });
+      const play = new Play(new Run(seed), blank(), { ...quiet, impact: (run, { round }) => { torn = run.index >= 6 && round.outcome === 'escaped'; } });
       // Tear through a gate, then press again straight away, before the next wall is open.
       if (!until(play, () => torn)) continue;
       expect(play.choosing).toBe(false);
@@ -54,7 +55,7 @@ describe('presses', () => {
 
   it('times a dodge from the key, not from the picture', () => {
     let detail = '';
-    const play = new Play(3, blank(), { ...quiet, settle: (_run, _reveal, text) => { detail = text; } });
+    const play = new Play(new Run(3), blank(), { ...quiet, settle: (_run, _reveal, text) => { detail = text; } });
     expect(until(play, () => play.way !== null)).toBe(true);
     for (let i = 0; i < 24; i++) play.update(FRAME);
     const seen = play.handTime;
@@ -63,7 +64,7 @@ describe('presses', () => {
   });
 
   it('ignores the chosen gate while the hand is out, and the shut gate costs three seconds', () => {
-    const play = new Play(5, blank(), quiet);
+    const play = new Play(new Run(5), blank(), quiet);
     expect(until(play, () => play.way !== null)).toBe(true);
     for (let i = 0; i < 20; i++) play.update(FRAME);
     const { way, shut, secondsLeft } = play, walls = play.run.rounds.length;
@@ -80,7 +81,7 @@ describe('two clocks in one frame', () => {
   /** Reaches into the clocks, which only ever happens in a test. */
   const wind = (play: Play, at: { t?: number; seconds?: number }) => Object.assign(play as unknown as { t: number; seconds: number }, at);
   const opened = (level: 'castle' | 'storm', stage = blank(), on = quiet) => {
-    const play = new Play(4, stage, on, level);
+    const play = new Play(new Run(4, level), stage, on);
     while (!play.choosing) play.update(FRAME);
     return play;
   };

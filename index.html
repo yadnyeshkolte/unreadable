@@ -49,7 +49,7 @@
     <main>
       <section id="title">
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
-        <p id="says" class="says bubble">I will guess your gate. If I guess right, dodge my hand.</p>
+        <p id="says" class="says bubble">I'm reading your mind to catch you. Take the gate I don't expect!</p>
         <div id="games" role="group" aria-label="Choose a game">
           <button type="button" data-level="castle"><img class="hunter" alt="" draggable="false" /><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
           <button type="button" data-level="heist"><img class="hunter" alt="" draggable="false" /><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
@@ -72,7 +72,8 @@
         <nav>
           <button id="my-report" type="button" hidden><kbd class="for-keys"><i class="arrow down"></i></kbd> <span id="my-report-text"></span></button>
           <button id="who" type="button" hidden></button>
-          <a id="guide" href="/how-to-play.html">How to play</a>
+          <button id="learn" type="button">How to play</button>
+          <a id="guide" href="/how-to-play.html">About the game</a>
           <button id="open-crowd" class="for-keys" type="button">Open crowd screen</button>
           <button id="sound" type="button">Sound is on</button>
           <button id="open-staff" type="button">Booth settings</button>
@@ -83,6 +84,7 @@
         <div class="score">
           <div class="score-main"><p class="wide num inked" id="points">0</p><p id="challenge-status" class="challenge-status slab" aria-live="polite" hidden></p></div>
           <p id="multiplier"><span></span></p>
+          <button id="skip" type="button"><kbd class="for-keys"><i class="arrow down"></i></kbd> Skip the lesson</button>
         </div>
         <div id="clock-block" class="clock-block">
           <p id="count" class="num"></p>
@@ -91,9 +93,11 @@
           <p id="penalty" class="num" aria-hidden="true">−3</p>
         </div>
         <div class="hint bubble">
+          <p id="guessed"></p>
           <p class="hint-line"><span id="watch-intro">I'm watching</span> <b id="watching"></b></p>
           <div class="sure"><div id="sure"></div><span id="sure-text"></span></div>
         </div>
+        <p id="tag" class="slab" aria-hidden="true" hidden>My guess</p>
         <p id="prompt" class="slab" aria-live="polite"></p>
         <div id="call" role="status"><b id="verdict" class="wide"></b><span id="scribble" class="hand"></span></div>
         <p id="gain" class="wide num inked"></p>
