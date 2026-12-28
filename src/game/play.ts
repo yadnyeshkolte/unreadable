@@ -109,7 +109,7 @@ export class Play<R extends Course = Run> {
     return this.phase === 'lunge' ? this.open : null;
   }
 
-  /** The wall being played, and the gate the giant guessed there. Null until the player has chosen: before that nobody may know it. */
+  /** The wall being played, and the gate the giant guessed there. Null until the player has chosen or the time is over: before that nobody may know it. */
   get guessed(): { wall: number; gate: Gate; right: boolean | null } | null {
     if (this.phase === 'dash') return { wall: this.wall, gate: this.reveal!.round.guess, right: false };
     // With no choice made in time, the guess was neither right nor wrong.
