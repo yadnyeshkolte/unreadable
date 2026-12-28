@@ -61,7 +61,8 @@ const BEYOND: readonly Wall[] = [{ coin: 0, big: false }, { coin: 1, big: false 
 /** Runs like a `Run`, but it is written in advance and nobody can lose. It gives no points and is never saved or sent. */
 export class Lesson implements Course, Teacher {
   readonly level: Level;
-  readonly walls: readonly Wall[] = [...STEPS, ...BEYOND];
+  /** Only what a player can see. The guesses never reach the stage before a choice. */
+  readonly walls: readonly Wall[] = [...STEPS.map(({ coin, big }) => ({ coin, big })), ...BEYOND];
   readonly rounds: Round[] = [];
   readonly lost = false;
   readonly abandoned = false;

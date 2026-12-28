@@ -54,6 +54,10 @@ describe('the first-time lesson', () => {
     expect(frames * FRAME).toBeLessThan(18);
   });
 
+  it('shows the stage nothing but the coins', () => {
+    for (const wall of start().run.walls) expect(Object.keys(wall).sort()).toEqual(['big', 'coin']);
+  });
+
   it('waits for as long as it takes, and a wrong press only points again', () => {
     const { seen, run, play, wait, until } = start();
     until(() => play.choosing);

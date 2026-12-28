@@ -590,9 +590,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await settle(page);
       if (how === 'taps') assert.equal(await page.evaluate(() => localStorage.getItem('unreadable.taught')), null, 'a booth remembers the last visitor');
       else {
-        // Asked for by hand it is there again, and one press leaves it.
+        // Asked for by hand it is there again, and one press leaves it, also while the hand is out.
         await page.click('#learn');
         await until(page, 'screen === "lesson"');
+        for (const s of STEPS.slice(0, hand + 1)) { await until(page, 'choosing', 10_000); await press(s.takes[0]!); }
+        await until(page, 'way !== null', 5000);
         await page.click('#skip');
         await until(page, 'screen === "play"');
       }
@@ -1310,9 +1312,9 @@ async function check(name: string): Promise<void> {
 }
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-// The first times a reaction with a clock and the second opens a browser of its own, so like the frame rate they need a quiet computer.
-const quiet = names.filter((n) => /^(the title demo|music plays)/.test(n));
-const long = names.filter((n) => /^a (full run|player who)|^(the first-time|three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
+// The title demo times a reaction with a clock, the music check opens a browser of its own and the lesson check opens three games, so like the frame rate they need a quiet computer.
+const quiet = names.filter((n) => /^(the title demo|music plays|the first-time)/.test(n));
+const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
 const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];
 await Promise.all(Array.from({ length: 4 }, async () => { for (let name = waiting.shift(); name; name = waiting.shift()) await check(name); }));

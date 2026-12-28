@@ -168,6 +168,8 @@ export class Sound {
   }
 
   start(): void {
+    // The lesson can be skipped while the hand is out, and its heartbeat must not run on into the game.
+    this.surface();
     this.wanted = true;
     this.lobby = false;
     this.#layer = 1;

@@ -137,6 +137,8 @@ function localSet(key: string, value: string): void {
 function changePlayer(): void {
   // An answer from the world board that is still on its way belongs to the last player.
   visit++;
+  // They may never have seen the game. The device itself still remembers its owner.
+  taught = soak;
   player.leave();
   drawPlayer();
   drawGames();
@@ -254,6 +256,8 @@ function bankGain(): void {
   if (!shown || stage.calm) return;
   const x = to.left + to.width / 2 - from.left - from.width / 2, y = to.top + to.height / 2 - from.top - from.height / 2;
   banking = gain.animate([{ opacity: 1, transform }, { opacity: 0.6, transform: `translate(${x}px, ${y}px) ${transform} scale(0.3)` }], { duration: 170, easing: 'cubic-bezier(0.1, 0.7, 0.4, 1)' });
+  // A browser starts the clock with the next picture it finishes. On a busy computer that is late, and the number would hang in front of the gates.
+  banking.startTime = document.timeline.currentTime;
 }
 
 const live: PlayEvents = {
@@ -279,6 +283,8 @@ const live: PlayEvents = {
     // The last wall's points must not hang in front of the hand.
     $('gain').classList.remove('on');
     banking?.cancel();
+    // Said again when the wall is decided. Until then the bubble would still talk about the wall before.
+    $('guessed').textContent = way === null ? '' : 'I read your mind!';
     $('prompt').textContent = way !== null && hands++ < 3 ? 'It read you! Take the green gate!' : '';
     sound.hand(seconds);
   },
@@ -558,7 +564,6 @@ let visit = 0;
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
   changePlayer();
-  taught = soak;
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
 }
@@ -797,7 +802,7 @@ function press(p: Press, at: number, tapped: boolean): void {
     since = 0;
     if (fingers !== tapped) {
       fingers = tapped;
-      if (asking && course) ask(course.run);
+      if (course?.choosing) ask(course.run);
     }
     if (p === 'down') endLesson();
     else course?.choose(p === 'left' ? 0 : p === 'up' ? 1 : 2);

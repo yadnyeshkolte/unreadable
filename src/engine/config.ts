@@ -89,7 +89,7 @@ export const LESSON = {
   handSeconds: 1.6,
   handStops: 0.5,
   /** The hand has to be seen before a press counts. */
-  handReply: 0.45,
+  handReply: 0.2,
   /** "Now for real" stays this long before the run starts. */
   outro: 1.7,
   /** At a booth, a visitor who presses nothing for this long has walked away. */

@@ -42,7 +42,7 @@ Built for the Cloud9 x JetBrains Sky's The Limit Hackathon 2026, Event Mini Game
 
 ## How to play
 
-Press Play. The first time, a lesson of about 20 seconds teaches the game while you run: the giant guesses, learns that you like coins, catches on, and then you trick it. It has no clock and you cannot lose. The down arrow or **Skip the lesson** leaves it, and **How to play** on the home page starts it again.
+Press Play. The first time, a lesson of about 20 seconds teaches the game while you run: the giant guesses, learns that you like coins, catches on, and then you trick it. It has no clock and you cannot lose. Its guesses are written in advance; the scout of the real run starts knowing nothing. The down arrow or **Skip the lesson** leaves it, and **How to play** on the home page starts it again.
 
 | | |
 |---|---|
