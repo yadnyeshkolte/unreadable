@@ -122,7 +122,7 @@ function sheet(s: Summary, level: Level, who: string, aside: string, foot: strin
       <div>
         <p class="who">${who}</p>
         <h2 class="wide inked verdict">${s.verdict}</h2>
-        <p class="detail">${s.detail} It read you <b>${s.read} of ${s.choices} times</b> and grabbed you ${grabbed} ${grabbed === 1 ? 'time' : 'times'}. Blind guessing would get about ${luck}.</p>
+        <p class="detail">${s.detail} It guessed your gate <b>${s.read} of ${s.choices} times</b> and grabbed you ${grabbed} ${grabbed === 1 ? 'time' : 'times'}. Blind guessing would get about ${luck}.</p>
         <div class="meter" aria-hidden="true"><span class="fill" style="width:${share(s.read)}"></span><span class="luck" style="left:33.3%"><em>luck</em></span></div>
       </div>
       <aside>

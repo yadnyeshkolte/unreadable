@@ -113,7 +113,7 @@ export class Play<R extends Course = Run> {
   get guessed(): { wall: number; gate: Gate; right: boolean | null } | null {
     if (this.phase === 'dash') return { wall: this.wall, gate: this.reveal!.round.guess, right: false };
     // With no choice made in time, the guess was neither right nor wrong.
-    return this.phase === 'lunge' || this.phase === 'roll' ? { wall: this.wall, gate: this.gate, right: this.open === null ? null : true } : null;
+    return this.phase === 'lunge' || this.phase === 'roll' || this.phase === 'hold' ? { wall: this.wall, gate: this.gate, right: this.open === null ? null : true } : null;
   }
 
   /** The gate that shut when the hand came out. */
@@ -140,7 +140,8 @@ export class Play<R extends Course = Run> {
     if ((open || this.phase === 'lunge') && this.seconds - lag <= GAME.doubleSeconds) this.run.doubleUp();
     if (open) this.commit(gate, lag);
     else if (this.phase === 'lunge') this.react(gate, lag);
-    else if (this.phase === 'pause' || (this.phase === 'dash' && this.t >= PICTURES.dash - PICTURES.pause)) this.early = gate;
+    // During a slow jump a press comes long before the next wall can be seen, so it does not count for that one.
+    else if (this.phase === 'pause' || (this.phase === 'dash' && !this.show && this.t >= PICTURES.dash - PICTURES.pause)) this.early = gate;
   }
 
   /** Only the press that was asked for does something, and only once there was time to see why. */

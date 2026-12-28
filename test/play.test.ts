@@ -114,6 +114,23 @@ describe('what the giant guessed', () => {
   });
 });
 
+describe('a second press during a slow jump', () => {
+  it('does not choose at a wall that nobody can see yet', () => {
+    let tried = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const play = new Play(new Run(seed), blank(), quiet);
+      while (!play.choosing) play.update(FRAME);
+      play.choose(1);
+      if (play.guessed?.right !== false) continue;
+      tried++;
+      while (play.guessed) { play.choose(0); play.update(FRAME); }
+      while (!play.choosing) play.update(FRAME);
+      expect(play.run.rounds).toHaveLength(1);
+    }
+    expect(tried).toBeGreaterThan(3);
+  });
+});
+
 describe('two clocks in one frame', () => {
   /** Reaches into the clocks, which only ever happens in a test. */
   const wind = (play: Play, at: { t?: number; seconds?: number }) => Object.assign(play as unknown as { t: number; seconds: number }, at);
