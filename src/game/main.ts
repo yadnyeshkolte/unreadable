@@ -255,7 +255,7 @@ function showGain(points: number, gate: Gate, dodged: boolean): void {
   gain.classList.remove('on');
   // Over its gate, but never off the side of a narrow screen. The ink edge and the tilt need a little room too.
   const half = gain.offsetWidth * 0.6;
-  gain.style.left = `${Math.max(half, Math.min(innerWidth - half, innerWidth * [0.27, 0.5, 0.73][gate]!))}px`;
+  gain.style.left = `calc(${Math.max(half, Math.min(innerWidth - half, innerWidth * [0.27, 0.5, 0.73][gate]!))}px - var(--safe-left))`;
   void gain.offsetWidth;
   gain.classList.add('on');
 }
@@ -455,9 +455,9 @@ function hangSign(): void {
   if (!at) return;
   tag.className = `slab ${guess.right === null ? '' : guess.right ? 'hit' : 'wrong'}`;
   const half = tag.offsetWidth / 2 + 8;
-  tag.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x))}px`;
+  tag.style.left = `calc(${Math.max(half, Math.min(innerWidth - half, at.x))}px - var(--safe-left))`;
   // High enough to leave a coin in sight.
-  tag.style.top = `${Math.max(tag.offsetHeight + 8, at.y - at.size * 1.16)}px`;
+  tag.style.top = `calc(${Math.max(tag.offsetHeight + 8, at.y - at.size * 1.16)}px - var(--safe-top))`;
 }
 
 /** The words of the lesson. */
@@ -686,7 +686,7 @@ function toEnd(run: Run): void {
     ...(LEVELS[level].oneCatch ? [['Walls passed', String(run.rounds.length - Number(run.lost))] as [string, string]] : []),
     ['Hands dodged', met ? `${s.dodged} of ${met}` : 'none came'],
     ['Fastest dodge', Number.isFinite(fastest) ? `${(fastest / 1000).toFixed(2)} s` : 'none yet'],
-    ['Longest streak', String(run.bestStreak)],
+    ['Longest in a row', String(run.bestStreak)],
   ];
   $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
   // After one or two walls the number says nothing.
@@ -1006,6 +1006,7 @@ $('claim-form').addEventListener('submit', async (e) => {
 
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
+staff.querySelector<HTMLButtonElement>('[data-do="fullscreen"]')!.hidden = !document.fullscreenEnabled || typeof document.documentElement.requestFullscreen !== 'function';
 const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now())));
 function staffActivity(): void {
   if (booth && staff.open) staffLeft = STAFF_SECONDS;

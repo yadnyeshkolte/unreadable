@@ -371,6 +371,96 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return readings.filter((line) => line.includes('390x844') || line.includes('360x740')).join('; ');
   },
 
+  async 'a notch and a home bar cover nothing that is read or pressed'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
+    const page = await open(ctx, url, true), cdp = await ctx.newCDPSession(page), covered: string[] = [];
+    await until(page, 'screen === "title"');
+    await settle(page);
+
+    // The clock beside the face, the sign and the flying points belong to the picture, and the picture does not move aside.
+    await page.locator('#start').tap();
+    await until(page, 'screen === "lesson"');
+    const staysPut = async (id: string) => {
+      const { flat, notched } = await page.evaluate((name) => {
+        const root = document.documentElement.style, middle = () => { const r = document.getElementById(name)!.getBoundingClientRect(); return r.width && Math.round(r.left + r.width / 2); };
+        const flat = middle();
+        for (const side of ['left', 'right']) root.setProperty(`--safe-${side}`, '59px');
+        const notched = middle();
+        for (const side of ['left', 'right']) root.removeProperty(`--safe-${side}`);
+        return { flat, notched };
+      }, id);
+      assert.ok(flat > 0, `#${id} is not on the screen`);
+      assert.equal(notched, flat, `a notch moves #${id} away from its place in the picture`);
+    };
+    await page.waitForFunction(() => !document.getElementById('tag')!.hidden);
+    await staysPut('tag');
+    await page.locator('#skip').tap();
+    await until(page, 'screen === "play"');
+    await staysPut('clock-block');
+    for (let wall = 0; wall < 8 && !await page.evaluate(() => document.getElementById('gain')!.style.left); wall++) {
+      await until(page, 'choosing');
+      await page.touchscreen.tap([130, 426, 720][wall % 3]!, 236);
+      await page.waitForTimeout(700);
+    }
+    await staysPut('gain');
+    await page.reload();
+    await until(page, 'screen === "title"');
+
+    const phones = [
+      { width: 852, height: 393, insets: { top: 0, right: 59, bottom: 21, left: 59 } },
+      { width: 393, height: 852, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
+    ];
+    for (const { width, height, insets } of phones) {
+      await page.setViewportSize({ width, height });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+      for (const screen of ['title', 'play', 'lesson', 'end', 'sign', 'report']) {
+        await page.evaluate((next) => {
+          const say = (id: string, text: string) => { const element = document.getElementById(id)!; element.textContent = text; element.hidden = false; };
+          document.body.dataset.screen = next;
+          say('champion-points', '48,150');
+          document.getElementById('champion')!.hidden = false;
+          say('verdict', 'Got you!');
+          say('scribble', 'too early, wait for green');
+          document.getElementById('call')!.className = next === 'play' ? 'on caught' : '';
+          say('end-points', '24,800');
+          say('end-habit', 'I guessed your gate 12 of 20 times.');
+          say('sign-points', '24,800');
+          document.getElementById('report-body')!.style.height = '1600px';
+          const report = document.getElementById('report')!;
+          report.scrollTop = report.scrollHeight;
+        }, screen);
+        // The red card swings in from a larger size.
+        await page.waitForTimeout(350);
+        covered.push(...await page.evaluate(({ where, safe }) => [...document.querySelectorAll<HTMLElement>('main > section :is(button, a, h1, h2, p, dl, #count, #call, #lanes, #champion), #leave')].flatMap((element) => {
+          const box = element.getBoundingClientRect();
+          if (!box.width || !box.height || element.closest('#report-body')) return [];
+          const over = { left: safe.left - box.left, top: safe.top - box.top, right: box.right - innerWidth + safe.right, bottom: box.bottom - innerHeight + safe.bottom };
+          return Object.entries(over).filter(([, by]) => by > 1).map(([side, by]) => `${where}: ${element.id || element.textContent!.trim().slice(0, 20)} is ${Math.round(by)} px too far ${side}`);
+        }), { where: `${screen} at ${width}x${height}`, safe: insets }));
+      }
+    }
+    assert.deepEqual(covered, []);
+    return 'title, run, lesson, end, letters and report on a phone held both ways; clock, sign and points stay at their place in the picture';
+  },
+
+  async 'full screen controls are hidden where page fullscreen is unavailable'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, value: undefined });
+    });
+    const page = await open(ctx, url);
+    await until(page, 'screen === "title"');
+    const gameButton = page.locator('[data-do="fullscreen"]');
+    assert.ok(await gameButton.evaluate((element) => (element as HTMLButtonElement).hidden), 'the stand fullscreen button lacks its hidden attribute');
+    const crowd = await open(ctx, `${url}/crowd.html`);
+    const crowdButton = crowd.locator('#full');
+    await crowdButton.waitFor({ state: 'attached' });
+    assert.ok(await crowdButton.evaluate((element) => (element as HTMLButtonElement).hidden), 'the crowd fullscreen button lacks its hidden attribute');
+    await crowd.close();
+    return 'stand and crowd fullscreen controls use hidden when the page API is absent';
+  },
+
   async 'focus follows the end, letters and report without scrolling'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await open(ctx, `${url}/?soak&speed=20`);
@@ -2271,7 +2361,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         $('end-points').textContent = '1,144,500'; $('end-points').classList.add('long');
         $('end-best').textContent = 'New best! 104,250 better'; $('end-best').classList.add('new'); $('end-best').style.animation = 'none';
         $('end-habit').textContent = 'I know you now. You moved one gate along, left to middle to right, 14 of 28 times.';
-        $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest streak|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd>${row.split('|')[1]}</dd></div>`).join('');
+        $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest in a row|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd>${row.split('|')[1]}</dd></div>`).join('');
         return ['end-habit', 'end-result', 'end-points', 'end-best', 'end-facts', 'end-again', 'end-sign'].map((id) => {
           const range = document.createRange();
           range.selectNodeContents($(id));

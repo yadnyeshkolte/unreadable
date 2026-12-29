@@ -118,7 +118,9 @@ function hear(m: Told): void {
 
 onCrowdMessage(hear, space);
 window.addEventListener('storage', drawBoard);
-$('full').addEventListener('click', () => void document.documentElement.requestFullscreen().catch(() => {}));
+const full = $('full') as HTMLButtonElement;
+full.hidden = !document.fullscreenEnabled || typeof document.documentElement.requestFullscreen !== 'function';
+full.addEventListener('click', () => void document.documentElement.requestFullscreen().catch(() => {}));
 // The board turns over at midnight even when nobody is playing.
 setInterval(drawBoard, 60_000);
 setInterval(() => {

@@ -97,7 +97,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 
 ## Is the scout fair?
 
-- **It guesses first.** The guess is locked before the game accepts a choice. `Run.commit()` throws an error otherwise, and a test tries all three gates against the same locked guess.
+- **It guesses first.** The guess is locked before the game accepts a choice. `Run.pick()` throws an error otherwise, and a test tries all three gates against the same locked guess.
 - **It tells nobody.** Until you choose, the player screen, the crowd screen and the giant's face only receive how sure the scout is and what it is watching, never the gate. A test checks that everything its eyes can show can go with any of the three gates.
 - **It uses no hidden information.** It sees your finished choices and the coin you can see too.
 
