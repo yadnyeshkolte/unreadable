@@ -37,9 +37,9 @@ function offline(): Plugin {
   };
 }
 
-/** A page inside a frame on a game site cannot be installed and has no use for tags that search engines read. */
+/** A page inside a frame on a game site cannot be installed, has no use for tags that search engines read, and has no other pages to open. */
 function framed(): Plugin {
-  return { name: 'framed', transformIndexHtml: (html) => html.replace(/\s*<!-- For search engines[^]*?<!-- \/ -->/, '').replace(/\s*<link rel="manifest"[^>]*>/, '') };
+  return { name: 'framed', transformIndexHtml: (html) => html.replace(/\s*<!-- For search engines[^]*?<!-- \/ -->/, '').replace(/\s*<link rel="manifest"[^>]*>/, '').replace(/<(a id="guide"|button id="open-crowd")/g, '<$1 hidden') };
 }
 
 const pages = { index: 'index.html', crowd: 'crowd.html', report: 'report.html', guide: 'how-to-play.html' };
