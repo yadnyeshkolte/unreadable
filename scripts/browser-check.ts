@@ -21,6 +21,7 @@ const challengeCard = encodeCard({
   day: '2026-12-25',
   rounds: challengeRounds,
 });
+const heistChallengeCard = encodeCard({ level: 'heist', name: 'KAI', day: '2026-12-25', rounds: challengeRounds });
 const secondChallengeCard = encodeCard({ level: 'castle', name: 'MIA', day: '2026-12-25', rounds: challengeRounds });
 const challengePoints = decodeCard(challengeCard)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
 
@@ -36,6 +37,9 @@ async function open(ctx: BrowserContext, url: string, lesson = false): Promise<P
   page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.test(m.text()) && problems.push(m.text()));
   await page.goto(url);
   return page;
+}
+function pageErrors(page: Page): void {
+  page.on('pageerror', (error) => problems.push(error.message));
 }
 const game = <T>(page: Page, read: string) => page.evaluate(`unreadable.${read}`) as Promise<T>;
 function boardWithChampions() {
@@ -226,6 +230,67 @@ async function nextHand(page: Page): Promise<{ way: Gate; choice: Gate; rounds: 
 const otherGate = (a: Gate, b: Gate) => (3 - a - b) as Gate;
 
 const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
+  async 'how-to-play intro text contrasts with every pixel behind it'(b, url) {
+    const sizes = [[1366, 768], [390, 844]] as const;
+    const context = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
+    try {
+      const page = await open(context, `${url}/how-to-play.html`);
+      const readings: { area: number[]; darkest: { rgb: number[]; luminance: number }; lightest: { rgb: number[]; luminance: number }; worst: number }[] = [];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => document.fonts.ready);
+        if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-${width}x${height}.png` });
+        const region = await page.evaluate(() => {
+          const intro = document.querySelectorAll<HTMLElement>('header > p')[1]!;
+          const { x, y, width, height } = intro.getBoundingClientRect();
+          const foreground = getComputedStyle(intro).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+          intro.style.color = 'transparent';
+          return { x, y, width, height, foreground };
+        });
+        if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-${width}x${height}-hidden.png` });
+        const screenshot = await page.screenshot();
+        readings.push(await page.evaluate(async ({ data, box }) => {
+          const image = new Image();
+          await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error('could not read screenshot'));
+            image.src = data;
+          });
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          const x0 = Math.max(0, Math.ceil(box.x)), x1 = Math.min(canvas.width, Math.floor(box.x + box.width));
+          const y0 = Math.max(0, Math.ceil(box.y)), y1 = Math.min(canvas.height, Math.floor(box.y + box.height));
+          const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+          const luminance = (rgb: number[]) => rgb.map((channel) => {
+            const value = channel / 255;
+            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+          }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i]!, 0);
+          let darkest = { rgb: [0, 0, 0], luminance: Infinity }, lightest = { rgb: [0, 0, 0], luminance: -Infinity };
+          for (let i = 0; i < pixels.length; i += 4) {
+            const rgb = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!], value = luminance(rgb);
+            if (value < darkest.luminance) darkest = { rgb, luminance: value };
+            if (value > lightest.luminance) lightest = { rgb, luminance: value };
+          }
+          const ink = luminance(box.foreground);
+          const contrast = (background: number) => (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+          return { area: [x0, y0, x1, y1], darkest, lightest, worst: Math.min(contrast(darkest.luminance), contrast(lightest.luminance)) };
+        }, { data: `data:image/png;base64,${screenshot.toString('base64')}`, box: region }));
+        await page.evaluate(() => { document.querySelector<HTMLElement>('header > p:nth-of-type(2)')!.style.color = ''; });
+      }
+      const describe = ({ area, darkest, lightest, worst }: (typeof readings)[number], [width, height]: readonly [number, number]) => {
+        const hex = (rgb: number[]) => `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+        return `${width}x${height}: area ${area.join(',')}, darkest ${hex(darkest.rgb)} (L ${darkest.luminance.toFixed(3)}), lightest ${hex(lightest.rgb)} (L ${lightest.luminance.toFixed(3)}), contrast ${worst.toFixed(2)}:1`;
+      };
+      assert.ok(readings.every(({ worst }) => worst >= 4.5), `intro text falls below 4.5:1: ${readings.map((reading, i) => describe(reading, sizes[i]!)).join('; ')}`);
+      return readings.map((reading, i) => describe(reading, sizes[i]!)).join('; ');
+    } finally {
+      await context.close();
+    }
+  },
+
   async 'a full run, the crowd screen and a clean reset'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
     const crowd = await open(ctx, `${url}/crowd.html`);
@@ -512,6 +577,182 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'three walls played with both windows open';
   },
 
+  async 'the first visit stays useful through slow and failed loads'(b, url) {
+    const sizes = [['phone', 390, 844], ['desktop', 1366, 768]] as const;
+    for (const [name, width, height] of sizes) {
+      const referenceContext = await b.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const reference = await open(referenceContext, url);
+      await reference.waitForFunction(() => (window as unknown as { unreadable?: { screen: string; ready: boolean } }).unreadable?.screen === 'title' && (window as unknown as { unreadable: { ready: boolean } }).unreadable.ready, null, { timeout: 20_000 });
+      const expectedButton = await reference.locator('#start').textContent();
+      await referenceContext.close();
+
+      const context = await b.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const page = await context.newPage();
+      let delayedCharacters = 0, charactersDelayedAt = 0;
+      page.on('pageerror', (error) => problems.push(error.message));
+      await page.route('**/assets/cast-*.bin', async (route) => {
+        delayedCharacters++;
+        if (delayedCharacters === 1) charactersDelayedAt = Date.now();
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await route.continue();
+      });
+      await page.goto(url, { waitUntil: 'commit' });
+      await page.locator('#start').waitFor();
+      await page.waitForFunction(() => !!(window as unknown as { unreadableFirstLoad?: unknown }).unreadableFirstLoad);
+      assert.deepEqual(await page.locator('#games .game-name').allTextContents(), ['The Castle', 'The Heist', 'The Storm'], 'the game names are missing before the script runs');
+      assert.deepEqual(await page.locator('#games .game-hard').allTextContents(), ['Easy', 'Moderate', 'Hardest']);
+      assert.equal(await page.textContent('#says'), "I guess which gate you'll take. If I'm right, I grab you!");
+      await page.click('#games [data-level="heist"]');
+      assert.equal(await page.locator('#games [data-level="heist"]').evaluate((card) => card === document.activeElement), false, 'a game-card click during loading was not ignored');
+      const original = await page.locator('#start').evaluate((element) => {
+        const button = element as HTMLElement;
+        return { x: button.offsetLeft, y: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight };
+      });
+      await page.waitForTimeout(350);
+      assert.equal(await page.locator('#start-status').textContent(), 'Loading…', 'the slow title did not say Loading…');
+      assert.equal(await page.locator('#start').getAttribute('aria-busy'), 'true', 'loading was not exposed to assistive technology');
+      assert.equal(await page.locator('#start-copy').getAttribute('aria-hidden'), 'true', 'the loading button still announces the game name');
+      const loading = await page.locator('#start').evaluate((element) => {
+        const button = element as HTMLElement;
+        return { x: button.offsetLeft, y: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight };
+      });
+      assert.deepEqual(loading, original, 'the loading button moved or changed size');
+      if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-loading-${name}.png` });
+      await page.waitForTimeout(Math.max(0, 1000 - (Date.now() - charactersDelayedAt)));
+      if (name === 'phone') await page.click('#start');
+      else await page.keyboard.press('ArrowUp');
+      assert.equal(await page.locator('#start-status').textContent(), 'Starting…', 'the early press was not acknowledged');
+      if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-starting-${name}.png` });
+      await page.waitForFunction(() => (window as unknown as { unreadable?: { screen: string } }).unreadable?.screen === 'lesson', null, { timeout: 20_000 });
+      assert.equal(delayedCharacters, 1, 'the slow-start check did not delay the castle characters exactly once');
+      assert.equal(await page.evaluate(() => (window as unknown as { unreadable: { level: string } }).unreadable.level), 'castle', 'a game-card click during loading was not ignored');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => (window as unknown as { unreadable?: { screen: string; ready: boolean } }).unreadable?.screen === 'title' && (window as unknown as { unreadable: { ready: boolean } }).unreadable.ready, null, { timeout: 10_000 });
+      assert.equal(await page.locator('#start').textContent(), expectedButton, 'the start button did not return to the untouched title label after leaving the lesson');
+      assert.equal(await page.locator('#start').getAttribute('data-load-state'), null, 'the start button kept a loading state after returning home');
+      if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-home-${name}.png` });
+      await context.close();
+
+      const fontContext = await b.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const fontPage = await fontContext.newPage();
+      pageErrors(fontPage);
+      await fontPage.route('**/assets/anybody-latin-standard-*.woff2', (route) => route.abort('failed'));
+      await fontPage.goto(url, { waitUntil: 'commit' });
+      await fontPage.waitForFunction(() => (window as unknown as { unreadable?: { screen: string; ready: boolean } }).unreadable?.screen === 'title' && (window as unknown as { unreadable: { ready: boolean } }).unreadable.ready, null, { timeout: 20_000 });
+      assert.equal((await fontPage.locator('#start').textContent())?.trim(), 'Play The Castle', 'a font failure blocked the title');
+      if (process.env.CHECK_SCREENSHOTS) await fontPage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-font-failed-${name}.png` });
+      await fontPage.keyboard.press('ArrowUp');
+      await fontPage.waitForFunction(() => (window as unknown as { unreadable?: { screen: string } }).unreadable?.screen === 'lesson', null, { timeout: 5000 });
+      await fontContext.close();
+
+      const assetContext = await b.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const assetPage = await assetContext.newPage();
+      pageErrors(assetPage);
+      let failedCharacterRequests = 0;
+      await assetPage.route('**/assets/cast-*.bin', (route) => { failedCharacterRequests++; return route.abort('failed'); });
+      await assetPage.goto(url, { waitUntil: 'commit' });
+      await assetPage.waitForFunction(() => document.getElementById('start-status')?.textContent === 'Try again' && !document.getElementById('load-error')?.hasAttribute('hidden'), null, { timeout: 10_000 });
+      assert.equal(failedCharacterRequests, 2, 'the character-failure check did not reach both fetch attempts');
+      assert.equal(await assetPage.textContent('#load-error'), 'The game did not load. Check your connection.');
+      const assetButton = await assetPage.locator('#start').boundingBox(), assetError = await assetPage.locator('#load-error').boundingBox();
+      if (process.env.CHECK_SCREENSHOTS) await assetPage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-characters-failed-${name}.png` });
+      assert.ok(assetButton && assetError && assetError.y >= assetButton.y + assetButton.height + 2 && assetError.x >= 0 && assetError.x + assetError.width <= width, `the character-failure line overlaps the button or leaves the viewport: ${JSON.stringify({ assetButton, assetError })}`);
+      await assetPage.close();
+      await assetContext.close();
+
+      const scriptContext = await b.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      const scriptPage = await scriptContext.newPage();
+      pageErrors(scriptPage);
+      const index = await (await fetch(url)).text();
+      const scriptPath = index.match(/<script\b[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+      assert.ok(scriptPath, 'the built page has no game entry script');
+      let failedEntry = false;
+      await scriptPage.route(`**${scriptPath}`, async (route) => {
+        if (!failedEntry) { failedEntry = true; await route.abort('failed'); }
+        else await route.continue();
+      });
+      await scriptPage.goto(url, { waitUntil: 'commit' });
+      await scriptPage.waitForFunction(() => document.getElementById('start-status')?.textContent === 'Try again' && !document.getElementById('load-error')?.hasAttribute('hidden'), null, { timeout: 10_000 });
+      assert.equal(failedEntry, true, 'the game entry script was not intercepted');
+      assert.equal(await scriptPage.textContent('#load-error'), 'The game did not load. Check your connection.');
+      const scriptButton = await scriptPage.locator('#start').boundingBox(), scriptError = await scriptPage.locator('#load-error').boundingBox();
+      assert.ok(scriptButton && scriptError && scriptError.y >= scriptButton.y + scriptButton.height + 2 && scriptError.x >= 0 && scriptError.x + scriptError.width <= width, 'the script-failure line overlaps the button or leaves the viewport');
+      if (process.env.CHECK_SCREENSHOTS) await scriptPage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-script-failed-${name}.png` });
+      await Promise.all([scriptPage.waitForNavigation({ waitUntil: 'commit' }), scriptPage.click('#start')]);
+      await scriptPage.waitForFunction(() => (window as unknown as { unreadable?: { screen: string; ready: boolean } }).unreadable?.screen === 'title' && (window as unknown as { unreadable: { ready: boolean } }).unreadable.ready, null, { timeout: 20_000 });
+      assert.equal((await scriptPage.locator('#start').textContent())?.trim(), 'Play The Castle', 'Try again did not reload the game');
+      if (process.env.CHECK_SCREENSHOTS) await scriptPage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-retried-${name}.png` });
+      await scriptContext.close();
+    }
+
+    const index = await (await fetch(url)).text();
+    const entryPath = index.match(/<script\b[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+    assert.ok(entryPath, 'the built page has no game entry script');
+    const entryUrl = new URL(entryPath, url).href;
+    const failedEntry = async (address: string, stand: boolean) => {
+      const context = await b.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      await page.clock.install();
+      let attempts = 0;
+      await page.route(`**${entryPath}`, async (route) => {
+        attempts++;
+        if (attempts <= (stand ? 2 : 1)) await route.abort('failed');
+        else await route.continue();
+      });
+      await page.goto(address, { waitUntil: 'commit' });
+      await page.locator('#start').waitFor();
+      await page.clock.runFor(350);
+      assert.equal(await page.locator('#start-status').textContent(), 'Try again');
+      if (stand) {
+        for (let expected = 2; expected <= 3; expected++) {
+          const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
+          const settled = expected === 2
+            ? page.waitForEvent('requestfailed', { predicate: (request) => request.url() === entryUrl, timeout: 5000 })
+            : page.waitForEvent('requestfinished', { predicate: (request) => request.url() === entryUrl, timeout: 5000 });
+          await page.clock.runFor(10_000);
+          await Promise.all([retry, settled]);
+          assert.equal(attempts, expected, `${address} did not retry after its ${expected - 1} failure`);
+          if (expected === 2) await page.waitForFunction(() => document.getElementById('start-status')?.textContent === 'Try again');
+        }
+        await page.waitForFunction(() => (window as unknown as { unreadable?: { ready: boolean } }).unreadable?.ready, null, { timeout: 20_000 });
+      } else {
+        await page.clock.runFor(10_000);
+        assert.equal(attempts, 1, 'a personal page retried without a press');
+        const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
+        await page.click('#start');
+        await retry;
+        await page.waitForFunction(() => (window as unknown as { unreadable?: { ready: boolean } }).unreadable?.ready, null, { timeout: 20_000 });
+        assert.equal(attempts, 2, 'Try again did not reload the personal page at once');
+      }
+      await context.close();
+    };
+    await failedEntry(`${url}/?booth`, true);
+    await failedEntry(`${url}/?soak`, true);
+    await failedEntry(url, false);
+    return 'loading, remembered input, font failure, character failure, manual retry, and booth/soak auto-retry checked at phone and desktop sizes';
+  },
+
+  async 'an early press starts the game named by a friend challenge'(b, url) {
+    const context = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => problems.push(error.message));
+    await page.route('**/assets/heist-*.bin', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    await page.goto(`${url}/#${heistChallengeCard}`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => !!(window as unknown as { unreadableFirstLoad?: unknown }).unreadableFirstLoad);
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator('#start-status').textContent(), 'Loading…', 'the challenged game did not remain in its loading state');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator('#start-status').textContent(), 'Starting…', 'the early challenge press was not remembered');
+    await page.waitForFunction(() => (window as unknown as { unreadable?: { screen: string } }).unreadable?.screen === 'lesson', null, { timeout: 20_000 });
+    assert.equal(await page.evaluate(() => (window as unknown as { unreadable: { level: string; world: string } }).unreadable.level), 'heist', 'the early press started Castle instead of the Heist challenge');
+    assert.equal(await page.evaluate(() => (window as unknown as { unreadable: { world: string } }).unreadable.world), 'heist', 'the Heist challenge was not on stage when it started');
+    await context.close();
+    return 'a queued start follows the game encoded in a Heist challenge link';
+  },
+
   async 'the whole game loads and plays with no network'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
     const page = await open(ctx, url);
@@ -676,14 +917,134 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'a player who walks away'(b, url) {
-    const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), url);
-    await settle(page);
-    await page.keyboard.press('ArrowUp');
-    await until(page, 'screen === "play"');
-    const from = Date.now();
-    await until(page, 'screen === "title"', 60_000);
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board')).length), 0);
-    return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
+    const results: string[] = [];
+    for (const level of ['castle', 'heist', 'storm'] as const) {
+      const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), url);
+      await settle(page);
+      await page.evaluate(() => {
+        const missed: { round: number; outcome: string }[] = [];
+        const channel = new BroadcastChannel('unreadable');
+        channel.onmessage = ({ data }: MessageEvent) => { if (data.type === 'reveal') missed.push(data); };
+        Object.assign(window, { missed });
+      });
+      const changes = level === 'castle' ? 0 : level === 'heist' ? 1 : 2;
+      for (let i = 0; i < changes; i++) {
+        await page.keyboard.press('ArrowRight');
+        const selected = i === 0 ? 'heist' : 'storm';
+        await until(page, `level === "${selected}" && unreadable.ready && !("loading" in document.body.dataset)`);
+      }
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await until(page, 'screen === "title"', 60_000);
+      const missed = await page.evaluate('missed') as { round: number; outcome: string }[];
+      const expected = level === 'storm' ? 1 : GAME.abandonAfter;
+      assert.deepEqual(missed.map(({ round, outcome }) => [round, outcome]), Array.from({ length: expected }, (_, round) => [round, 'froze']), `${level} did not return after ${expected} frozen walls`);
+      assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('board') || key.includes('player'))), [], `${level} saved a run with no choices`);
+      results.push(`${level}: title after ${expected} missed wall${expected === 1 ? '' : 's'}, nothing saved`);
+    }
+    return results.join('; ');
+  },
+
+  async 'booth titles reset cleanly while home titles keep their challenge and choice'(b, url) {
+    const failures: string[] = [];
+    const expect = (ok: boolean, problem: string) => { if (!ok) failures.push(problem); };
+    const capFrames = (page: Page) => page.evaluate(() => {
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 50);
+      window.cancelAnimationFrame = (timer) => window.clearTimeout(timer);
+    });
+
+    const challengeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const challengePage = await open(challengeCtx, `${url}/?booth&keep=friend#${challengeCard}`, true);
+    await settle(challengePage);
+    await challengePage.clock.install();
+    await capFrames(challengePage);
+    await challengePage.keyboard.press('ArrowUp');
+    await until(challengePage, 'screen === "lesson"');
+    await challengePage.clock.runFor((LESSON.away + 1) * 1000);
+    await until(challengePage, 'screen === "title"');
+    const reset = await challengePage.evaluate(() => ({
+      hash: location.hash,
+      search: location.search,
+      says: document.getElementById('says')!.textContent,
+      oneGame: document.getElementById('games')!.hasAttribute('data-one'),
+    }));
+    expect(reset.hash === '', `booth reset kept the challenge fragment: ${JSON.stringify(reset)}`);
+    expect(reset.search === '?booth&keep=friend', `booth reset changed the query: ${JSON.stringify(reset)}`);
+    expect(!reset.says?.startsWith('Can you beat KAI') && !reset.oneGame, `the next visitor still sees the friend's challenge: ${JSON.stringify(reset)}`);
+
+    await challengePage.evaluate((card) => { location.hash = card; }, challengeCard);
+    await challengePage.waitForFunction(() => document.getElementById('games')!.hasAttribute('data-one') && document.getElementById('says')!.textContent?.startsWith("Can you beat KAI's"));
+    const shownChallenge = await challengePage.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(shownChallenge.hash === `#${challengeCard}` && shownChallenge.says?.startsWith("Can you beat KAI's"), `the booth did not show the Castle challenge before idling: ${JSON.stringify(shownChallenge)}`);
+    await challengePage.clock.runFor(100_000);
+    const clearedChallenge = await challengePage.evaluate(() => ({
+      screen: (window as unknown as HarnessWindow).unreadable.screen,
+      hash: location.hash,
+      says: document.getElementById('says')!.textContent,
+    }));
+    expect(clearedChallenge.screen === 'title' && clearedChallenge.hash === '', `an idle Castle challenge was not cleared for the next visitor: ${JSON.stringify(clearedChallenge)}`);
+    expect(!clearedChallenge.says?.startsWith("Can you beat KAI's"), `the next visitor still sees the Castle challenge: ${JSON.stringify(clearedChallenge)}`);
+
+    const boothCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const boothPage = await open(boothCtx, `${url}/?booth`, true);
+    await settle(boothPage);
+    await boothPage.clock.install();
+    await capFrames(boothPage);
+    const music = await game<string>(boothPage, 'music');
+    await boothPage.clock.runFor(300_000);
+    const quiet = await boothPage.evaluate(() => ({
+      screen: (window as unknown as HarnessWindow).unreadable.screen,
+      level: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { level: string } }).unreadable.level,
+      music: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { music: string } }).unreadable.music,
+      nameVisible: !document.getElementById('who')!.hidden,
+    }));
+    expect(quiet.screen === 'title' && quiet.level === 'castle' && !quiet.nameVisible && quiet.music === music, `a fresh Castle title changed during five idle minutes: ${JSON.stringify(quiet)}`);
+
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(80_000);
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "storm" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(20_000);
+    const afterPress = await game<string>(boothPage, 'level');
+    expect(afterPress === 'storm', `a title press failed to restart the away timer: ${afterPress}`);
+    await boothPage.clock.runFor(71_000);
+    const timedOut = await game<string>(boothPage, 'level');
+    expect(timedOut === 'castle', `an idle title in another game did not reset to Castle: ${timedOut}`);
+
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(85_000);
+    await boothPage.evaluate((card) => { location.hash = card; }, challengeCard);
+    await boothPage.waitForFunction(() => document.getElementById('games')!.hasAttribute('data-one'));
+    await boothPage.clock.runFor(89_000);
+    const patientChallenge = await boothPage.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(patientChallenge.hash === `#${challengeCard}` && patientChallenge.says?.startsWith("Can you beat KAI's"), `a newly opened challenge inherited the old title timer: ${JSON.stringify(patientChallenge)}`);
+    await boothPage.clock.runFor(2_000);
+    const expiredChallenge = await boothPage.evaluate(() => ({ hash: location.hash, level: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { level: string } }).unreadable.level }));
+    expect(expiredChallenge.hash === '' && expiredChallenge.level === 'castle', `a challenge did not clear after its own 90 quiet seconds: ${JSON.stringify(expiredChallenge)}`);
+
+    const homeChallengeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    await homeChallengeCtx.addInitScript(() => localStorage.setItem('unreadable.player.name', 'KAI'));
+    const homeChallenge = await open(homeChallengeCtx, `${url}/#${challengeCard}`, true);
+    await settle(homeChallenge);
+    await homeChallenge.click('#who');
+    const keptChallenge = await homeChallenge.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(keptChallenge.hash === `#${challengeCard}` && keptChallenge.says?.startsWith("Can you beat KAI's"), `home's “not me” action lost its challenge: ${JSON.stringify(keptChallenge)}`);
+
+    const homeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const home = await open(homeCtx, url, true);
+    await settle(home);
+    await home.clock.install();
+    await capFrames(home);
+    await home.keyboard.press('ArrowRight');
+    await until(home, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await home.clock.runFor(100_000);
+    const keptChoice = await game<string>(home, 'level');
+    expect(keptChoice === 'heist', `home's title choice disappeared without input: ${keptChoice}`);
+
+    assert.deepEqual(failures, [], failures.join('\n'));
+    return 'booth challenge reset the quiet timer and cleared after 90 seconds; fresh Castle stayed quiet five minutes; a title press reset the game timeout; home kept its challenge and choice';
   },
 
   async 'the end of a run starts another with one press, and at a booth moves on by itself'(b, url) {

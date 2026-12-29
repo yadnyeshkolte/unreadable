@@ -30,6 +30,8 @@ import { WorldBoard } from '../online/client.ts';
 import { cleanHandle, NETWORKS, type Network } from '../online/world.ts';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
+interface FirstLoad { ready(): boolean; failed(): void; started(): void }
+const firstLoad = (window as Window & { unreadableFirstLoad?: FirstLoad }).unreadableFirstLoad;
 
 /**
  * `?soak` plays by itself forever, for checking a booth machine before the doors open.
@@ -57,9 +59,15 @@ const bodies = loadCast();
 // Shirt numbers, boards and signs are drawn with the display font, so have it ready first. Never wait long for it.
 // The handwriting shows for the first time in the middle of a run, so fetch it now.
 void document.fonts.load('40px "Covered By Your Grace"').catch(() => {});
-await Promise.race([document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789'), new Promise((r) => setTimeout(r, 1500))]);
+await Promise.race([
+  document.fonts.load('900 100px "Anybody Variable"', 'Unreadable 0123456789').catch(() => {}),
+  new Promise((resolve) => setTimeout(resolve, 1500)),
+]);
 const canvas = $<HTMLCanvasElement>('stage');
-await bodies;
+await bodies.catch(() => {
+  firstLoad?.failed();
+  return new Promise<void>(() => {});
+});
 const stage = new Stage(canvas);
 const sound = new Sound(!soak && localGet('unreadable.sound') !== 'off');
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -171,6 +179,7 @@ function show(next: Screen): void {
   screen = next;
   since = 0;
   document.body.dataset.screen = next;
+  if (next === 'lesson' || next === 'play') firstLoad?.started();
   frameTitle();
   // A record that was sent while the next run had already started. A moment later, or the Escape that left the run closes the form too.
   setTimeout(offerClaim);
@@ -523,6 +532,7 @@ function pickGame(next: Level): void {
 
 /** Puts the chosen game on the stage. The first time that takes a moment, behind a curtain. */
 let dressing = 0;
+let startupReady = false;
 async function dressStage(): Promise<void> {
   const wanted = level, slow = !stage.has(wanted), turn = ++dressing;
   sound.play(wanted);
@@ -543,10 +553,19 @@ async function dressStage(): Promise<void> {
     refreshChallenge();
     sound.play(level);
     sound.home();
-    await stage.change(level);
-    if (screen === 'title') demo();
+    try {
+      await stage.change(level);
+      if (screen === 'title') demo();
+    } catch (error) {
+      firstLoad?.failed();
+      throw error;
+    }
   } finally {
     if (turn === dressing) delete document.body.dataset.loading;
+  }
+  if (turn === dressing && !startupReady && stage.shows(level)) {
+    startupReady = true;
+    if (firstLoad?.ready()) startRun();
   }
 }
 
@@ -571,6 +590,10 @@ let visit = 0;
 
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
+  if (!soak && challenge) {
+    history.replaceState(null, '', location.pathname + location.search);
+    challenge = null;
+  }
   changePlayer();
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
@@ -1085,7 +1108,7 @@ function step(dt: number): void {
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
   if (booth && screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
-  if (booth && screen === 'title' && (player.name || taught) && !soak && since > AWAY_SECONDS) nextPlayer();
+  if (booth && screen === 'title' && (player.name || taught || challenge || level !== 'castle') && !soak && since > AWAY_SECONDS) nextPlayer();
   if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
     if (runChallenge || !booth) $('reset-in').textContent = '';
@@ -1130,6 +1153,7 @@ fit();
 stage.warm();
 window.addEventListener('hashchange', () => {
   if (screen !== 'title') return;
+  since = 0;
   refreshChallenge();
   void dressStage();
 });

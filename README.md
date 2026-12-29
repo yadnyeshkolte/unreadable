@@ -84,7 +84,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 | Need | How it works | Check it |
 |---|---|---|
 | Start, play, clear ending | Choose a game, 60 seconds of walls, your score against your best, three letters, scouting report | `npm run check:browser` plays a full run |
-| Nobody has to explain it | Every visitor first plays a lesson of about 15 seconds, which can be skipped. A visitor who stops pressing for 25 seconds makes room for the next | `npm run check:browser` plays it with keys, taps and a gamepad |
+| Nobody has to explain it | Every visitor first plays a lesson of about 15 seconds, which can be skipped. A visitor who stops pressing for 25 seconds during the lesson makes room for the next | `npm run check:browser` plays it with keys, taps and a gamepad |
 | Under 3 minutes | The lesson is about 15 seconds and the clock is 60. A grab only ever takes time away | `npm test` checks both |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself, without the last name or report. The day's board starts empty every morning | `npm run check:browser` |
