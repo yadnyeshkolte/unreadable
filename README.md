@@ -40,7 +40,8 @@ A fan at a booth has never felt that from the other side. Unreadable scouts them
 | A complete game | Choose, play for 60 seconds, get your score and your report, and [at a booth](https://unreadable-game.vercel.app/?booth) the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
 | A real audience | The person playing, the queue watching the giant think on the [crowd screen](https://unreadable-game.vercel.app/crowd.html), and the friend who gets the link later |
 | A new idea | Being read is not only a mistake, it can be a move. Feed the giant a habit, let it reach for you, and dodge: 200 points when it was unsure, up to 1,100 when it was certain. It learns only from your run, and [cannot cheat](#is-the-scout-fair) |
-| Not tested yet | Visitors at a real event. The game results on this page come from bots and are marked as simulated |
+| Real players | In 14 runs that five friends sent in, the giant guessed 47% of their choices. Luck gives 33%: [the numbers and their limits](#real-players-so-far) |
+| Not tested yet | Visitors at a real event. Every other game result on this page comes from bots and is marked as simulated |
 
 ## How to play
 
@@ -111,7 +112,22 @@ It is a small prediction model that runs in the browser. It is not a language mo
 
 The code is in [`src/engine/scout.ts`](src/engine/scout.ts), and every number that changes the feel is in [`src/engine/config.ts`](src/engine/config.ts).
 
-**Simulated players**, 2,000 runs each, from `npm run simulate`. These are bots, not people.
+### Real players so far
+
+Five friends sent in the report links of 14 runs, with 492 choices.
+
+| How to guess their next gate | Right |
+|---|---|
+| Blind guessing | 33% |
+| Always the coin | 34% |
+| Always their favourite gate so far | 45% |
+| **The giant** | **47%** (229 of 492) |
+
+They dodged 169 of those 229 hands, 74%. The sample is small, and the friends chose which runs to send. The lead over "favourite gate" is only two points, so it shows that people can be read, not yet that a cleverer giant reads them much better. Count it yourself from report links with `npm run playtest`.
+
+### Simulated players
+
+2,000 runs each, from `npm run simulate`. These are bots, not people.
 
 How often the scout reads each kind of player, with no dodging, over 50 walls:
 
