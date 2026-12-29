@@ -67,7 +67,29 @@ function titleBoxes(page: Page) {
   });
 }
 /** The game appears once its characters have loaded, so it may not be there yet. */
-const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout });
+const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout }).catch(standstill(page, test));
+
+/** What a page was doing when nothing happened for too long: a slow computer, a graphics chip that gave up, or a game that is really stuck. */
+const standstill = (page: Page, wanted: string) => async (error: Error): Promise<never> => {
+  const state = await Promise.race([
+    page.evaluate(async () => {
+      const api = (window as unknown as Partial<HarnessWindow>).unreadable, from = performance.now();
+      let frames = 0;
+      const count = () => { frames++; requestAnimationFrame(count); };
+      requestAnimationFrame(count);
+      await new Promise((r) => setTimeout(r, 1000));
+      return JSON.stringify({
+        screen: api?.screen, choosing: api?.choosing, way: api?.way, rounds: api?.rounds,
+        loading: 'loading' in document.body.dataset,
+        boxes: [...document.querySelectorAll('dialog[open]')].map((box) => box.id),
+        lost: [...document.querySelectorAll('canvas')].some((canvas) => canvas.getContext('webgl2')?.isContextLost()),
+        fps: Math.round(frames * 1000 / (performance.now() - from)),
+      });
+    }),
+    new Promise<string>((r) => setTimeout(() => r('the page does not answer'), 8000)),
+  ]).catch(String);
+  throw new Error(`${error.message} Waited for ${wanted}, found ${state}`);
+};
 async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
   const metrics = await page.evaluate(() => {
     const verdict = document.querySelector<HTMLElement>('.verdict')!;
@@ -171,7 +193,7 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
       await page.waitForFunction(() => {
         const api = (window as unknown as HarnessWindow).unreadable;
         return api.screen !== 'play' || api.choosing || api.way !== null;
-      }, null, { timeout: 7000 });
+      }, null, { timeout: 7000 }).catch(standstill(page, 'the next wall or a hand'));
     }
   }
   return result;
@@ -1137,6 +1159,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('ArrowLeft');
     }
     await until(page, 'screen === "title"');
+    // Coming back to the title can ask for the records again. Until the answer is there, a card shows "…".
+    await page.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((card) => card.textContent !== '…'));
     const best = await page.locator('#games .game-best').allTextContents();
     assert.equal(best[0], 'Be the first');
     assert.match(best[1]!, /^ZOE /);
