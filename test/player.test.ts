@@ -50,6 +50,117 @@ describe('the player', () => {
     expect(at.map.size).toBe(0);
   });
 
+  it('does not remember a timer signature as a hand signature, even on a new page', () => {
+    const at = shelf(), timer = new Player(at, '', true);
+    timer.sign('AAA', false);
+    timer.keep(card(3, 'AAA'));
+    expect([timer.name, timer.signedByHand, timer.runs]).toEqual(['AAA', false, [card(3, 'AAA')]]);
+
+    const again = new Player(at, '', true);
+    expect([again.name, again.signedByHand, again.runs]).toEqual(['AAA', false, [card(3, 'AAA')]]);
+    again.sign('KAI');
+    expect([again.name, again.signedByHand]).toEqual(['KAI', true]);
+    expect(new Player(at, '', true).signedByHand).toBe(true);
+  });
+
+  it('moves borrowed bests to a hand-signed name and clears them before the next booth visitor', () => {
+    const at = shelf(), first = new Player(at, '', true);
+    first.sign('AAA', false);
+    first.keep(card(3, 'AAA'));
+    first.reach('castle', 9000);
+    first.crown('castle', { key: 'borrowed', points: 9000, asked: false });
+
+    const reloaded = new Player(at, '', true);
+    reloaded.sign('KAI');
+    expect.soft(reloaded.best('castle')).toBe(9000);
+    expect.soft(reloaded.runs).toEqual([]);
+    expect.soft(at.map.has('unreadable.player.runs.AAA')).toBe(false);
+    expect.soft(at.map.has('unreadable.player.best.AAA')).toBe(false);
+    expect.soft(at.map.has('unreadable.player.crowns.AAA')).toBe(false);
+
+    reloaded.leave();
+    const third = new Player(at, '', true);
+    third.sign('AAA', false);
+    third.keep(card(2, 'AAA'));
+    expect.soft([third.runs.length, third.best('castle')]).toEqual([1, 0]);
+    third.leave();
+    expect.soft(at.map.size).toBe(0);
+  });
+
+  it('keeps borrowed runs when the player hand-signs the same letters', () => {
+    const at = shelf(), p = new Player(at, '', true);
+    p.sign('AAA', false);
+    p.keep(card(3, 'AAA'));
+    p.reach('castle', 9000);
+    p.sign('AAA');
+    expect([p.signedByHand, p.runs, p.best('castle')]).toEqual([true, [card(3, 'AAA')], 9000]);
+  });
+
+  it('keeps borrowed records when the booth timer signs twice during one visit', () => {
+    const at = shelf(), p = new Player(at, '', true);
+    p.sign('AAA', false);
+    p.keep(card(3, 'AAA'));
+    p.reach('castle', 9000);
+    p.sign('AAA', false);
+    expect([p.runs, p.best('castle'), p.signedByHand]).toEqual([[card(3, 'AAA')], 9000, false]);
+    p.leave();
+    expect(at.map.size).toBe(0);
+  });
+
+  it('does not lower an existing hand-signed best when borrowed scores follow the new signature', () => {
+    const at = shelf(), p = new Player(at, '', true);
+    p.sign('KAI');
+    p.keep(card(4));
+    p.reach('castle', 12_000);
+    p.sign('AAA', false);
+    p.reach('castle', 9000);
+    p.sign('KAI');
+    expect([p.best('castle'), p.runs]).toEqual([12_000, [card(4)]]);
+    expect(at.map.has('unreadable.player.best.AAA')).toBe(false);
+  });
+
+  it('clears a timer signature on leave, and does not treat stored names as hand-signed', () => {
+    const at = shelf(), timer = new Player(at, '', true);
+    timer.sign('AAA', false);
+    timer.leave();
+    expect([at.map.size, new Player(at, '', true).name, new Player(at, '', true).signedByHand]).toEqual([0, null, false]);
+
+    at.setItem('unreadable.player.name', 'KAI');
+    expect(new Player(at, '', false).signedByHand).toBe(false);
+  });
+
+  it('keeps runs, best scores and crowns when a stored name signs the same letters again', () => {
+    const at = shelf(), oldRuns = [card(4), card(3)];
+    at.setItem('unreadable.player.name', 'KAI');
+    at.setItem('unreadable.player.runs.KAI', JSON.stringify(oldRuns));
+    at.setItem('unreadable.player.best.KAI', JSON.stringify({ castle: 9200, heist: 4100 }));
+    at.setItem('unreadable.player.crowns.KAI', JSON.stringify({ storm: { key: 'old', points: 9200, asked: true } }));
+
+    const p = new Player(at, '', false);
+    expect([p.signedByHand, p.runs, p.best('castle'), p.crowns]).toEqual([false, oldRuns, 9200, { storm: { key: 'old', points: 9200, asked: true } }]);
+    p.sign('KAI');
+    expect([p.signedByHand, p.runs, p.best('castle'), p.crowns]).toEqual([true, oldRuns, 9200, { storm: { key: 'old', points: 9200, asked: true } }]);
+  });
+
+  it('keeps a legacy name’s records when the player signs different letters at home', () => {
+    const at = shelf(), oldRun = card(3);
+    at.setItem('unreadable.player.name', 'KAI');
+    at.setItem('unreadable.player.runs.KAI', JSON.stringify([oldRun]));
+    at.setItem('unreadable.player.best.KAI', JSON.stringify({ castle: 5000 }));
+    at.setItem('unreadable.player.crowns.KAI', JSON.stringify({ castle: { key: 'old', points: 5000, asked: false } }));
+
+    const p = new Player(at, '', false);
+    p.sign('MIA');
+    expect([at.getItem('unreadable.player.runs.KAI'), at.getItem('unreadable.player.best.KAI'), at.getItem('unreadable.player.crowns.KAI')]).toEqual([
+      JSON.stringify([oldRun]), JSON.stringify({ castle: 5000 }), JSON.stringify({ castle: { key: 'old', points: 5000, asked: false } }),
+    ]);
+    const returned = new Player(at, '', false);
+    returned.sign('KAI');
+    expect([returned.runs, returned.best('castle'), returned.crowns]).toEqual([
+      [oldRun], 5000, { castle: { key: 'old', points: 5000, asked: false } },
+    ]);
+  });
+
   it('compares a score with the same player only, and keeps what was reached before signing', () => {
     const p = new Player(shelf(), '', false);
     p.reach('castle', 500); p.reach('castle', 300);

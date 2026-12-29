@@ -67,7 +67,29 @@ function titleBoxes(page: Page) {
   });
 }
 /** The game appears once its characters have loaded, so it may not be there yet. */
-const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout });
+const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout }).catch(standstill(page, test));
+
+/** What a page was doing when nothing happened for too long: a slow computer, a graphics chip that gave up, or a game that is really stuck. */
+const standstill = (page: Page, wanted: string) => async (error: Error): Promise<never> => {
+  const state = await Promise.race([
+    page.evaluate(async () => {
+      const api = (window as unknown as Partial<HarnessWindow>).unreadable, from = performance.now();
+      let frames = 0;
+      const count = () => { frames++; requestAnimationFrame(count); };
+      requestAnimationFrame(count);
+      await new Promise((r) => setTimeout(r, 1000));
+      return JSON.stringify({
+        screen: api?.screen, choosing: api?.choosing, way: api?.way, rounds: api?.rounds,
+        loading: 'loading' in document.body.dataset,
+        boxes: [...document.querySelectorAll('dialog[open]')].map((box) => box.id),
+        lost: [...document.querySelectorAll('canvas')].some((canvas) => canvas.getContext('webgl2')?.isContextLost()),
+        fps: Math.round(frames * 1000 / (performance.now() - from)),
+      });
+    }),
+    new Promise<string>((r) => setTimeout(() => r('the page does not answer'), 8000)),
+  ]).catch(String);
+  throw new Error(`${error.message} Waited for ${wanted}, found ${state}`);
+};
 async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
   const metrics = await page.evaluate(() => {
     const verdict = document.querySelector<HTMLElement>('.verdict')!;
@@ -171,7 +193,7 @@ async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> 
       await page.waitForFunction(() => {
         const api = (window as unknown as HarnessWindow).unreadable;
         return api.screen !== 'play' || api.choosing || api.way !== null;
-      }, null, { timeout: 7000 });
+      }, null, { timeout: 7000 }).catch(standstill(page, 'the next wall or a hand'));
     }
   }
   return result;
@@ -808,6 +830,85 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'left by key and by button; one name and one report for every game, still there after 38 seconds and after closing the page';
   },
 
+  async 'staff settings close after a minute without activity'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => {
+      sessionStorage.setItem('unreadable.player.name', 'KAI');
+      const pad = { index: 0, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      Object.assign(window, { pad });
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    const page = await open(ctx, `${url}/?booth`, true);
+    await settle(page);
+    await page.clock.install();
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/);
+    await page.click('#open-staff');
+    const staffIsOpen = () => page.evaluate(() => (document.getElementById('staff') as HTMLDialogElement).open);
+    await page.clock.runFor(61_000);
+    assert.equal(await staffIsOpen(), false, 'staff settings stayed open after 60 idle seconds');
+    await page.click('#open-staff');
+    const waitsForActivity = async (how: string, act: () => Promise<void>) => {
+      await page.clock.runFor(59_000);
+      assert.equal(await staffIsOpen(), true, `staff settings closed before ${how}`);
+      await act();
+    };
+
+    await waitsForActivity('keyboard activity', () => page.keyboard.press('x'));
+    await waitsForActivity('a settings button', () => page.locator('#staff [data-do="copy"]').evaluate((button) => (button as HTMLButtonElement).click()));
+    await waitsForActivity('mouse movement', async () => {
+      const box = (await page.locator('#staff').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    });
+    await waitsForActivity('a finger moving over the settings', () => page.locator('#staff').dispatchEvent('pointermove', { pointerType: 'touch' }));
+    await waitsForActivity('a gamepad button', async () => {
+      await page.evaluate(() => { (window as unknown as { pad: { buttons: { pressed: boolean }[] } }).pad.buttons[12]!.pressed = true; });
+      await page.clock.runFor(50);
+      await page.evaluate(() => { (window as unknown as { pad: { buttons: { pressed: boolean }[] } }).pad.buttons[12]!.pressed = false; });
+      await page.clock.runFor(50);
+    });
+
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }));
+    await page.clock.runFor(120_000);
+    assert.equal(await staffIsOpen(), true, 'time in a hidden tab closed the staff settings');
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    await page.clock.runFor(59_000);
+    assert.equal(await staffIsOpen(), true, 'staff settings closed before 60 visible idle seconds');
+    await page.clock.runFor(2_000);
+    assert.equal(await staffIsOpen(), false, 'staff settings stayed open after 60 visible idle seconds');
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/, 'opening staff settings counted against the visitor title timeout');
+    await page.clock.runFor(86_000);
+    const visitor = await page.evaluate(() => ({ visible: !document.getElementById('who')!.hidden, name: sessionStorage.getItem('unreadable.player.name') }));
+    assert.deepEqual({ visible: visitor.visible, name: visitor.name }, { visible: true, name: 'KAI' }, `the title reset before its usual 90-second timeout: ${JSON.stringify(visitor)}`);
+    await page.clock.runFor(5_000);
+    const cleared = await page.evaluate(() => ({ visible: !document.getElementById('who')!.hidden, name: sessionStorage.getItem('unreadable.player.name') }));
+    assert.deepEqual(cleared, { visible: false, name: null }, 'the stand did not clear the last visitor after its usual title timeout');
+    return 'keyboard, dialog-button, mouse, touch and gamepad activity reset the timeout; hidden time is paused and the visitor clears after the title timer resumes';
+  },
+
+  async 'staff settings count elapsed time at sparse frame rates'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => sessionStorage.setItem('unreadable.player.name', 'KAI'));
+    const page = await open(ctx, `${url}/?booth`, true);
+    await settle(page);
+    await page.clock.install();
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    await page.click('#open-staff');
+    await page.evaluate(() => {
+      let first = true;
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), first ? (first = false, 10_000) : 333);
+      window.cancelAnimationFrame = (timer) => window.clearTimeout(timer);
+    });
+    const staffIsOpen = () => page.evaluate(() => (document.getElementById('staff') as HTMLDialogElement).open);
+    await page.clock.runFor(10_000);
+    assert.equal(await staffIsOpen(), true, 'a long gap in frames closed the staff settings immediately');
+    await page.clock.runFor(54_000);
+    assert.equal(await staffIsOpen(), true, 'the staff timeout expired before 60 elapsed seconds');
+    await page.clock.runFor(6_000);
+    assert.equal(await staffIsOpen(), false, 'the staff timeout did not expire after 60 elapsed seconds at about three frames per second');
+    return 'a ten-second frame gap counted as at most one second, then sparse frames closed the settings after 60 elapsed seconds';
+  },
+
   async 'the home cards wait, retry after a failure, and stay first offline'(b) {
     const online = await serveGame(0, boardWithChampions());
     try {
@@ -868,10 +969,32 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     // The same server code as the live site, with the board kept in memory.
     const store = memoryStore(), online = await serveGame(0, store);
     try {
-      const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 } }), online.url);
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let reads = 0, posts = 0, firstReadFailed = false, holdPost = false, answer!: () => void;
+      const held = new Promise<void>((go) => { answer = go; });
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'GET' && ++reads === 1) {
+          firstReadFailed = true;
+          await route.abort('internetdisconnected');
+          return;
+        }
+        if (route.request().method() === 'POST') {
+          posts++;
+          if (holdPost) await held;
+        }
+        await route.continue();
+      });
+      const page = await open(ctx, online.url);
       await settle(page);
-      await page.waitForFunction(() => !document.getElementById('champion')!.hidden);
-      assert.match((await page.textContent('#champion'))!, /Not set yet/);
+      assert.equal(firstReadFailed, true, 'the first request for the world board did not fail');
+      assert.equal(reads, 1, 'the page made more than one board read before signing');
+      assert.equal(await page.locator('#champion').isVisible(), false, 'a failed first read showed an empty champion board');
+      const emptyContext = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      const emptyPage = await open(emptyContext, online.url);
+      await settle(emptyPage);
+      await emptyPage.waitForFunction(() => !document.getElementById('champion')!.hidden);
+      assert.match((await emptyPage.textContent('#champion'))!, /Not set yet/);
+      await emptyContext.close();
       await page.keyboard.press('ArrowUp');
       await until(page, 'screen === "play"');
       await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
@@ -881,12 +1004,13 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await settle(page);
       await page.keyboard.press('ArrowLeft');
       await until(page, 'screen === "sign"');
-      assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
       await settle(page);
+      await ctx.setOffline(true);
+      assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
+      assert.equal(await page.textContent('#sign-world'), 'Your letters and score can also go on the world board.');
       // A quick player is already in the next run when the answer comes. The question waits until that run is over.
-      let answer!: () => void;
-      const held = new Promise<void>((go) => { answer = go; });
-      await page.route('**/api/scores', async (route) => { if (route.request().method() === 'POST') await held; await route.continue(); });
+      await ctx.setOffline(false);
+      holdPost = true;
       await page.keyboard.type('KAI');
       await page.keyboard.press('Enter');
       await until(page, 'screen === "report"');
@@ -896,6 +1020,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const answered = page.waitForResponse((r) => r.request().method() === 'POST');
       answer();
       await answered;
+      assert.equal(posts, 1, 'the server did not receive exactly one signed run');
+      assert.equal(reads, 1, 'the page retried the board read instead of relying on the signed run answer');
+      assert.equal(store.world!.today.castle.length, 1, 'the server did not store exactly one run');
       await page.waitForFunction(() => /by KAI/.test(document.getElementById('champion')!.textContent!));
       assert.equal(await page.evaluate(() => (document.getElementById('claim') as HTMLDialogElement).open), false, 'the form opened in the middle of a run');
       await page.keyboard.press('Escape');
@@ -920,6 +1047,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
       assert.equal(await game(page, 'screen'), 'title');
+      assert.equal(await page.textContent('#games [data-level="castle"] .game-best'), `KAI ${points.toLocaleString('en')}`, 'home did not show the signed run as the best of today');
       assert.equal(await page.textContent('#champion-edit'), 'Change');
       await page.locator('#who').click();
       assert.equal(await page.locator('#champion-edit').isVisible(), false, 'the next player can change the account of the last one');
@@ -942,6 +1070,121 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     } finally {
       online.stop();
     }
+  },
+
+  async 'a legacy stored name needs a hand before another score goes online'(b) {
+    const oldRun = encodeCard({ level: 'storm', name: 'KAI', day: '2026-12-27', rounds: challengeRounds });
+    const online = await serveGame(0, memoryStore());
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      await ctx.addInitScript((run) => {
+        localStorage.setItem('unreadable.player.name', 'KAI');
+        localStorage.setItem('unreadable.player.runs.KAI', JSON.stringify([run]));
+      }, oldRun);
+      let posts = 0;
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'POST') posts++;
+        await route.continue();
+      });
+      const page = await open(ctx, online.url);
+      await settle(page);
+      await page.click('#games [data-level="storm"]');
+      await until(page, 'world === "storm" && unreadable.ready');
+
+      let points = 0;
+      for (let attempt = 0; attempt < 6 && !points; attempt++) {
+        await page.keyboard.press('ArrowUp');
+        await until(page, 'screen === "play"');
+        await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+        await until(page, 'screen === "end"');
+        points = await game<number>(page, 'points');
+      }
+      assert.ok(points > 0, 'the storm run ended without a score to submit');
+      await page.waitForTimeout(100);
+      assert.equal(posts, 0, 'a stored name without a hand marker sent a score');
+
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'screen === "sign"');
+      assert.deepEqual(await page.locator('#letters span').allTextContents(), ['K', 'A', 'I'], 'the sign form did not start with the stored name');
+      const posted = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/api/scores'));
+      await page.locator('#sign-done').click();
+      await posted;
+      assert.equal(posts, 1, 'hand-signing the run did not post exactly once');
+      assert.match((await page.textContent('#report .who'))!, /KAI, all 2 runs/, 'the stored run was missing from the report');
+      if (await page.locator('#claim').evaluate((dialog) => (dialog as HTMLDialogElement).open)) {
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
+      }
+      const oldPoints = decodeCard(oldRun)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
+      await page.click('#report .runs [data-run="1"]');
+      assert.equal(await page.textContent('#report .points'), oldPoints, 'the old stored run was not available in the report');
+      return 'a stored legacy name stays report-only until hand signing; its letters are prefilled and its old run remains';
+    } finally { online.stop(); }
+  },
+
+  async 'a booth timer signature needs a hand before another score goes online'(b) {
+    const store = memoryStore(), online = await serveGame(0, store);
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let posts = 0;
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'POST') posts++;
+        await route.continue();
+      });
+      const page = await open(ctx, `${online.url}/?booth`);
+      await settle(page);
+      await page.locator('#games [data-level="storm"]').click();
+      await until(page, 'world === "storm" && unreadable.ready');
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+      await until(page, 'screen === "end"');
+
+      await page.clock.install();
+      await page.clock.runFor(16_000);
+      await until(page, 'screen === "sign"');
+      await page.clock.runFor(26_000);
+      await until(page, 'screen === "report"');
+      assert.equal(posts, 0, 'the timer-signed run was sent to the world board');
+      assert.ok(await page.evaluate(() => JSON.parse(sessionStorage.getItem('unreadable.player.runs.AAA') ?? '[]').length > 0), 'the timer-signed run was not kept for the report');
+
+      await page.clock.resume();
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+      await until(page, 'screen === "end"');
+      assert.match((await page.textContent('#end-sign'))!, /Sign the board/, 'the next run did not ask for letters after a timer signature');
+      assert.equal(await page.locator('#end-saved').isVisible(), false, 'the next run was saved under timer-signed letters');
+      assert.equal(posts, 0, 'an unsigned run was sent before the player signed');
+
+      await page.keyboard.press('ArrowRight');
+      await until(page, 'screen === "sign"');
+      await settle(page);
+      const posted = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/api/scores'));
+      await page.keyboard.type('KAI');
+      await page.keyboard.press('Enter');
+      await posted;
+      assert.equal(posts, 1, 'a hand-signed run was not posted exactly once');
+      assert.deepEqual(store.world!.today.storm.map(({ name }) => name), ['KAI'], 'the world board did not store the run under the chosen letters');
+      assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('unreadable.player.') && key.endsWith('.AAA'))), [], 'the borrowed AAA records remained after the hand signature');
+      return 'a timed AAA signature stays report-only; the next run waits for KAI and posts once under KAI';
+    } finally { online.stop(); }
+  },
+
+  async 'the world-board promise stays hidden in soak'(b) {
+    const online = await serveGame();
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let requests = 0;
+      await ctx.route('**/api/scores', async (route) => { requests++; await route.continue(); });
+      const page = await open(ctx, `${online.url}?soak`);
+      await until(page, 'screen === "sign"', 120_000);
+      assert.equal(await page.locator('#sign-world').isVisible(), false, 'soak promised a world-board send');
+      assert.equal(requests, 0, 'soak contacted the world board');
+      await ctx.close();
+      return 'the world-board promise is hidden and no score request is made in soak';
+    } finally { online.stop(); }
   },
 
   async 'changing your mind while a game loads'(b, url) {
@@ -1039,6 +1282,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('ArrowLeft');
     }
     await until(page, 'screen === "title"');
+    // Coming back to the title can ask for the records again. Until the answer is there, a card shows "…".
+    await page.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((card) => card.textContent !== '…'));
     const best = await page.locator('#games .game-best').allTextContents();
     assert.equal(best[0], 'Be the first');
     assert.match(best[1]!, /^ZOE /);
@@ -1544,8 +1789,8 @@ async function check(name: string): Promise<void> {
 }
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-// The title demo times a reaction with a clock, the music check opens a browser of its own and the lesson check opens three games, so like the frame rate they need a quiet computer.
-const quiet = names.filter((n) => /^(the title demo|music plays|the first-time)/.test(n));
+// The title demo times a reaction with a clock, the music check opens a browser of its own, the lesson opens three games and the staff timeout simulates minutes of frames, so they need a quiet computer.
+const quiet = names.filter((n) => /^(the title demo|music plays|the first-time|staff settings)/.test(n));
 const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
 const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];
