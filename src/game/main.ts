@@ -255,7 +255,7 @@ function showGain(points: number, gate: Gate, dodged: boolean): void {
   gain.classList.remove('on');
   // Over its gate, but never off the side of a narrow screen. The ink edge and the tilt need a little room too.
   const half = gain.offsetWidth * 0.6;
-  gain.style.left = `${Math.max(half, Math.min(innerWidth - half, innerWidth * [0.27, 0.5, 0.73][gate]!))}px`;
+  gain.style.left = `calc(${Math.max(half, Math.min(innerWidth - half, innerWidth * [0.27, 0.5, 0.73][gate]!))}px - var(--safe-left))`;
   void gain.offsetWidth;
   gain.classList.add('on');
 }
@@ -455,9 +455,9 @@ function hangSign(): void {
   if (!at) return;
   tag.className = `slab ${guess.right === null ? '' : guess.right ? 'hit' : 'wrong'}`;
   const half = tag.offsetWidth / 2 + 8;
-  tag.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x))}px`;
+  tag.style.left = `calc(${Math.max(half, Math.min(innerWidth - half, at.x))}px - var(--safe-left))`;
   // High enough to leave a coin in sight.
-  tag.style.top = `${Math.max(tag.offsetHeight + 8, at.y - at.size * 1.16)}px`;
+  tag.style.top = `calc(${Math.max(tag.offsetHeight + 8, at.y - at.size * 1.16)}px - var(--safe-top))`;
 }
 
 /** The words of the lesson. */

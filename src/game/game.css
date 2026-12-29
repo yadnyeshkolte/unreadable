@@ -5,13 +5,20 @@ body { user-select: none; -webkit-user-select: none; }
 #stage, #taps { position: fixed; inset: 0; width: 100%; height: 100%; }
 #taps { touch-action: none; }
 /* A curtain between two games. It closes at once and opens slowly. Behind it is the ink. */
-:root { background: var(--ink); }
+:root {
+  background: var(--ink);
+  /* A notch and a home bar. The picture runs under them, what is read or pressed does not. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
 #stage { transition: opacity 0.45s ease-out; }
 body[data-loading] #stage { opacity: 0; transition: opacity 0.15s ease-in; }
 /* A twentieth of a second of pure contrast on a hit. It must end at once, so nothing may fade `filter`. */
 #stage.impact { filter: grayscale(1) contrast(7) brightness(1.1); }
 
-main > section { position: fixed; inset: 0; pointer-events: none; display: none; }
+main > section { position: fixed; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); pointer-events: none; display: none; }
 body[data-screen='title'] #title,
 body[data-screen='play'] #hud,
 body[data-screen='lesson'] #hud,
@@ -105,7 +112,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #title nav :is(button, #guide):hover, #title nav #my-report:hover { background: var(--paper); color: var(--ink); }
 
 /* The way out, in the same corner while playing and after a run. */
-#leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: clamp(12px, 3vmin, 40px); left: clamp(12px, 3vmin, 40px); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
+#leave { --side: clamp(38px, 5.4vmin, 60px); position: fixed; top: calc(clamp(12px, 3vmin, 40px) + var(--safe-top)); left: calc(clamp(12px, 3vmin, 40px) + var(--safe-left)); z-index: 2; width: var(--side); height: var(--side); padding: 0.2em; display: none; place-items: center; border-radius: 3px; background: rgb(18 15 38 / 0.8); color: var(--paper); }
 #leave svg { width: 62%; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; fill: none; }
 #leave:hover, #leave:focus-visible { background: var(--paper); color: var(--ink); }
 body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-screen='end'] #leave, body[data-screen='sign'] #leave { display: grid; }
@@ -131,7 +138,7 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 #multiplier[data-times='4'] span { background: #ff7d3c; }
 #multiplier[data-times='5'] span { background: var(--pink); color: var(--paper); }
 /* The clock stands beside the giant's face: `--face` is the left edge of the face, set from the picture. */
-#clock-block { position: absolute; top: clamp(8px, 2.2vmin, 28px); right: calc(100% - var(--face, 40vw) + 1.2vmin); display: grid; justify-items: end; transform-origin: right top; }
+#clock-block { position: absolute; top: clamp(8px, 2.2vmin, 28px); right: calc(100% - var(--face, 40vw) + var(--safe-left) + 1.2vmin); display: grid; justify-items: end; transform-origin: right top; }
 #count { font-size: clamp(34px, 8.6vmin, 104px); font-stretch: 130%; font-weight: 900; line-height: 1; min-width: 2.1em; text-align: center; padding: 0.12em 0.25em 0.16em; border-radius: 3px; color: var(--coin); background: linear-gradient(#26204f, var(--ink)); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px rgb(255 196 61 / 0.55), 0 6px 22px rgb(8 5 26 / 0.45); }
 #count.urgent { color: var(--paper); background: linear-gradient(#ff5148, #a8162c); animation: tick 1s infinite cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes tick { 0% { transform: scale(1.16) rotate(-3deg); } 30%, 100% { transform: none; } }
