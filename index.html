@@ -51,9 +51,9 @@
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
         <p id="says" class="says bubble">I guess which gate you'll take. If I'm right, I grab you!</p>
         <div id="games" role="group" aria-label="Choose a game">
-          <button type="button" data-level="castle"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Castle</b><span class="game-hard">Easy</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">A grab costs 3 seconds</span><span class="game-best num">…</span></button>
-          <button type="button" data-level="heist"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Heist</b><span class="game-hard">Moderate</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">Less time, and a grab costs 4 seconds</span><span class="game-best num">…</span></button>
-          <button type="button" data-level="storm"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Storm</b><span class="game-hard">Hardest</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">One grab ends the run</span><span class="game-best num">…</span></button>
+          <button type="button" data-level="castle"><img class="hunter" src="./src/crowd/pictures/castle/giant-eye.webp" width="960" height="720" fetchpriority="low" alt="" draggable="false" /><b class="game-name wide">The Castle</b><span class="game-hard">Easy</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">A grab costs 3 seconds</span><span class="game-best num">…</span></button>
+          <button type="button" data-level="heist"><img class="hunter" src="./src/crowd/pictures/heist/giant-eye.webp" width="960" height="720" fetchpriority="low" alt="" draggable="false" /><b class="game-name wide">The Heist</b><span class="game-hard">Moderate</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">Less time, and a grab costs 4 seconds</span><span class="game-best num">…</span></button>
+          <button type="button" data-level="storm"><img class="hunter" src="./src/crowd/pictures/storm/giant-eye.webp" width="960" height="720" fetchpriority="low" alt="" draggable="false" /><b class="game-name wide">The Storm</b><span class="game-hard">Hardest</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">One grab ends the run</span><span class="game-best num">…</span></button>
         </div>
         <div class="go">
         <div class="start-wrap">
@@ -108,7 +108,7 @@
         <div class="lanes" id="lanes" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow"></i></kbd><kbd><i class="arrow right"></i></kbd></div>
       </section>
 
-      <section id="end">
+      <section id="end" tabindex="-1" aria-label="Run results">
         <p id="end-habit" class="says bubble"></p>
         <div class="end-score">
           <p id="end-result" class="slab" hidden></p>
@@ -124,7 +124,7 @@
         </div>
       </section>
 
-      <section id="sign">
+      <section id="sign" tabindex="-1" aria-labelledby="sign-place">
         <p class="wide num inked" id="sign-points"></p>
         <h2 id="sign-place"></h2>
         <div id="letters" role="group" aria-label="Your three letters"></div>
@@ -133,7 +133,7 @@
         <div class="sign-actions"><button id="sign-done" type="button">Sign the board</button><button id="sign-skip" type="button">Don't save it</button></div>
       </section>
 
-      <section id="report">
+      <section id="report" tabindex="-1" aria-label="Your report">
         <p id="challenge-verdict" class="challenge-verdict slab" aria-live="polite" hidden></p>
         <div id="report-body"></div>
         <div class="report-actions">
@@ -160,8 +160,8 @@
         <div class="claim-actions"><button type="submit">Put it on the page</button><button type="button" id="claim-no">No thanks</button></div>
       </form>
     </dialog>
-    <dialog id="staff">
-      <h2>Booth settings</h2>
+    <dialog id="staff" aria-labelledby="staff-title">
+      <h2 id="staff-title">Booth settings</h2>
       <p id="staff-status"></p>
       <button type="button" data-do="fullscreen">Full screen</button>
       <button type="button" data-do="crowd">Open crowd screen</button>

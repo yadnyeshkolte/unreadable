@@ -179,6 +179,7 @@ function show(next: Screen): void {
   screen = next;
   since = 0;
   document.body.dataset.screen = next;
+  if (next === 'end' || next === 'sign' || next === 'report') $(next).focus({ preventScroll: true });
   if (next === 'lesson' || next === 'play') firstLoad?.started();
   frameTitle();
   // A record that was sent while the next run had already started. A moment later, or the Escape that left the run closes the form too.
@@ -481,10 +482,9 @@ function refreshChallenge(): void {
 const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')];
 
 /** The three games side by side: how hard, what a grab costs, and the score to beat today. */
-/** The three hunters, photographed for the crowd screen. Here each one leans over its own sign. */
+/** The three hunters, photographed for the crowd screen. On the title index.html shows them at once, each one leaning over its own sign. */
 const HUNTERS = import.meta.glob<string>('../crowd/pictures/*/giant-eye.webp', { eager: true, query: '?url', import: 'default' });
 const hunterOf = (l: Level) => HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!;
-for (const l of LEVEL_IDS) document.querySelector<HTMLImageElement>(`#games [data-level='${l}'] .hunter`)!.src = hunterOf(l);
 
 function drawGames(): void {
   const today = dayOf(Date.now()), all = world.now;
@@ -538,7 +538,8 @@ async function dressStage(): Promise<void> {
   sound.play(wanted);
   if (slow) document.body.dataset.loading = '';
   try {
-    if (slow) await new Promise((r) => setTimeout(r, 180));
+    // Time for the curtain to close. At the very first start nothing is there to hide.
+    if (slow && startupReady) await new Promise((r) => setTimeout(r, 180));
     if (turn !== dressing) return;
     await stage.change(wanted);
     if (turn !== dressing) return;

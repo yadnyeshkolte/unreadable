@@ -18,7 +18,7 @@ body[data-screen='lesson'] #hud,
 body[data-screen='end'] #end,
 body[data-screen='sign'] #sign,
 body[data-screen='report'] #report { display: grid; }
-button, #report { pointer-events: auto; }
+button, a, #report { pointer-events: auto; }
 
 kbd {
   font: inherit;
@@ -41,7 +41,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 
 /* Title */
 #title { padding: clamp(16px, 4vmin, 54px) clamp(16px, 3.4vw, 70px) clamp(12px, 2.4vmin, 34px); grid-template: auto 1fr auto auto auto / minmax(0, 1fr) clamp(220px, 21vw, 400px); column-gap: clamp(16px, 3vw, 60px); }
-#title button, #champion a { pointer-events: auto; }
+#title button { pointer-events: auto; }
 .logo { font-size: min(10.4vw, 18.5vh); line-height: 0.8; justify-self: start; transform: rotate(-4deg); transform-origin: 0 60%; margin-top: 0.12em; }
 .logo > span { display: block; width: fit-content; color: var(--paper); -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--ink), 0 0 0.5em rgb(8 5 26 / 0.65); position: relative; }
 .logo > span:nth-child(3) { margin-left: 0.34em; }
@@ -58,7 +58,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #games button:hover { translate: 0 -0.3em; }
 #games [aria-pressed='true'] { --slip: var(--own); translate: 0 -0.7em; }
 /* The hunter behind the sign, with both hands on its edge. The ones not chosen stand in the shade. */
-#games .hunter { position: absolute; left: 50%; bottom: calc(100% - 0.75em); width: min(9.6em, 78%); translate: -50% 0; filter: brightness(0.62) saturate(0.7); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.2s; }
+#games .hunter { position: absolute; left: 50%; bottom: calc(100% - 0.75em); width: min(9.6em, 78%); height: auto; translate: -50% 0; filter: brightness(0.62) saturate(0.7); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.2s; }
 #games button:hover .hunter, #games [aria-pressed='true'] .hunter { filter: none; transform: scale(1.14); }
 #games .game-name { grid-column: 1 / -1; font-size: 1.5em; padding-top: 0.25em; }
 #games .game-hard { font-weight: 900; }
@@ -233,6 +233,7 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 
 /* Sign */
 #sign { place-content: center; justify-items: center; gap: 2.6vmin; text-align: center; }
+#end:focus, #sign:focus, #report:focus { outline: none; }
 #sign::before, #report::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgb(13 12 44 / 0.93), rgb(38 18 66 / 0.86)); }
 #sign-points { font-size: clamp(44px, min(19vmin, 15.5vw), 230px); color: var(--coin); }
 #sign-points.long { font-size: clamp(32px, min(19vmin, 10.5vw), 230px); }
@@ -463,4 +464,27 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
   #penalty.on { animation: sting-calm 1s steps(1, end); }
   .score, .hint, #clock-block { transition: none; }
   #hud[data-hand-out] .score, #hud[data-hand-out] .hint, #hud[data-hand-out] #clock-block { scale: none; }
+}
+
+/* On a touch screen every button outside a run reacts in at least 46 px, more than it shows. The tabs of the report have an arrow in ::after, so there it is ::before. */
+@media (hover: none) and (pointer: coarse) {
+  :is(#title nav, #champion, .end-actions, #letters, .sign-actions, .report-actions, .views, .runs, .claim-actions, #staff) :is(button, a), .networks label { position: relative; }
+  :is(#title nav, #champion, .end-actions, #letters, .sign-actions, .report-actions, .runs, .claim-actions, #staff) :is(button, a)::after, .views button::before, .networks label::after, #start::after, body:is([data-screen='end'], [data-screen='sign']) #leave::after {
+    content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 46px); height: max(100%, 46px); translate: -50% -50%;
+  }
+}
+@media (hover: none) and (pointer: coarse) and (min-height: 561px) {
+  #title nav { row-gap: 20px; }
+}
+@media (hover: none) and (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  #title nav { margin-top: 4px; }
+}
+/* A phone on its side has no room under the title, and no area may reach into the next button. */
+@media (hover: none) and (pointer: coarse) and (max-height: 560px) {
+  :is(#title nav, #champion) :is(button, a)::after { height: max(100%, 24px); }
+  #champion button { margin-top: 6px; }
+  #start::after { height: 100%; }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  .report-actions { row-gap: 16px; }
 }

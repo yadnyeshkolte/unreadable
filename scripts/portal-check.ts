@@ -25,6 +25,9 @@ async function listen(server: Server): Promise<string> {
 
 const root = await mkdtemp(join(tmpdir(), 'unreadable-portal-'));
 execFileSync('unzip', ['-q', join(import.meta.dirname, '..', 'dist-portal.zip'), '-d', root]);
+// These two lead to pages that a game site does not have, so nobody may reach them while the game is still loading.
+const page = await readFile(join(root, 'index.html'), 'utf8');
+for (const id of ['guide', 'open-crowd']) assert.match(page, new RegExp(`<\\w+ id="${id}" hidden`), `#${id} shows before the game has loaded`);
 const missing: string[] = [];
 /** itch.io marks a gzip file as such, so the browser unpacks it before the game sees it. Other sites send it as it is. */
 let unpacks = false;
