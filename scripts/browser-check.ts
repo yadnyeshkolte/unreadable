@@ -872,14 +872,32 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'a player who walks away'(b, url) {
-    const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), url);
-    await settle(page);
-    await page.keyboard.press('ArrowUp');
-    await until(page, 'screen === "play"');
-    const from = Date.now();
-    await until(page, 'screen === "title"', 60_000);
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('board')).length), 0);
-    return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
+    const results: string[] = [];
+    for (const level of ['castle', 'heist', 'storm'] as const) {
+      const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), url);
+      await settle(page);
+      await page.evaluate(() => {
+        const missed: { round: number; outcome: string }[] = [];
+        const channel = new BroadcastChannel('unreadable');
+        channel.onmessage = ({ data }: MessageEvent) => { if (data.type === 'reveal') missed.push(data); };
+        Object.assign(window, { missed });
+      });
+      const changes = level === 'castle' ? 0 : level === 'heist' ? 1 : 2;
+      for (let i = 0; i < changes; i++) {
+        await page.keyboard.press('ArrowRight');
+        const selected = i === 0 ? 'heist' : 'storm';
+        await until(page, `level === "${selected}" && unreadable.ready && !("loading" in document.body.dataset)`);
+      }
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await until(page, 'screen === "title"', 60_000);
+      const missed = await page.evaluate('missed') as { round: number; outcome: string }[];
+      const expected = level === 'storm' ? 1 : GAME.abandonAfter;
+      assert.deepEqual(missed.map(({ round, outcome }) => [round, outcome]), Array.from({ length: expected }, (_, round) => [round, 'froze']), `${level} did not return after ${expected} frozen walls`);
+      assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('board') || key.includes('player'))), [], `${level} saved a run with no choices`);
+      results.push(`${level}: title after ${expected} missed wall${expected === 1 ? '' : 's'}, nothing saved`);
+    }
+    return results.join('; ');
   },
 
   async 'booth titles reset cleanly while home titles keep their challenge and choice'(b, url) {

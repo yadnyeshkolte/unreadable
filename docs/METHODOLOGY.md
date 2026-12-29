@@ -63,7 +63,7 @@ The word at the top ("Unreadable", "Hard to read", "Readable", "Open book") is a
 | Risk at an event | What was done |
 |---|---|
 | The Wi-Fi fails | The game does not need one. A service worker stores every file on the first visit |
-| A player walks away | Five missed walls in a row return the game to the title, and nothing is saved. In booth mode the report closes after 35 seconds and the name goes with it |
+| A player walks away | Five missed walls in a row return The Castle and The Heist to the title without saving. In The Storm, one missed wall ends the run; if nobody pressed any gate, it also returns to the title without saving. In booth mode the report closes after 35 seconds and the name goes with it |
 | Someone holds a key down | Repeats are ignored. Each wall needs a new press |
 | The game slows down after hours | Walls, particles and figures are reused. The soak check watches memory, page elements and 3D objects |
 | Someone enters a rude name | Three letters only, with a blocked list |
