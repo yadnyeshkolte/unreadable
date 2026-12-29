@@ -1,6 +1,6 @@
 # Request 3: the last two layout fixes
 
-This is the text that Junie was given, unchanged. [All five requests](README.md)
+This is the text that Junie was given, unchanged. [All seven requests](README.md)
 
 ---
 

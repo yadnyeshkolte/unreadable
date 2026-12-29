@@ -1,6 +1,6 @@
 # Request 1: Challenge a friend
 
-This is the text that Junie was given, unchanged. [All five requests](README.md)
+This is the text that Junie was given, unchanged. [All seven requests](README.md)
 
 ---
 

@@ -4,8 +4,8 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 
 **In short**
 
-- Junie wrote two features that players touch: **Challenge a friend** and **the dodge**.
-- That took [five requests, printed here word for word](docs/junie/README.md), and a little over four hours of screen recordings.
+- Junie wrote two features that players touch, **Challenge a friend** and **the dodge**, and later a small one, **the record to beat**.
+- That took [seven requests, printed here word for word](docs/junie/README.md). The first five fill a little over four hours of screen recordings.
 - An AI assistant tested Junie's work and drafted the requests. A person read them, gave them to Junie, played the game and decided.
 - Tests passed after the first request. The feature still went back with seven problems.
 - The dodge exists because a person played the game, with every test green, and said the words in the title.
@@ -16,6 +16,7 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 | Rounds 2 and 3 | The same Junie session | All seven fixed, then two new layout problems fixed | An older bug on large screens that nobody had seen |
 | The dodge: rules | Junie in Air | 18 files, 48 tests passing | One fairness test had become weaker, and simulated scores were off |
 | The dodge: on screen | Junie in Air | The hand, the green gate, the slow motion | The token budget ran out in the middle of an edit |
+| The record to beat | Junie Lite in the terminal | 5 files, 139 tests passing | Text that ran out of its card, which its own check had passed |
 | The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Small fixes in six files, and many false alarms |
 
 ## 1. Challenge a friend: passing is not finished
@@ -59,7 +60,15 @@ The next request was about timing: when the hand bursts out, how much the world 
 
 Then the token budget ran out in the middle of an edit in `play.ts`. The commit [`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a) keeps that state, so it does **not** pass the type check by itself. The next commit finishes it. We left it that way because the history should show who wrote what.
 
-## 4. WebStorm's inspections
+## 4. The record to beat: small, and free
+
+On a day when nobody had played yet, the home page said "No score yet" three times. Now each card shows the record to beat. This was one small task for Junie Lite, the free model, in the terminal: two requests, about three minutes of work each.
+
+The first answer passed every test, its own new one too. Measured with a long name and a six-digit score, the text ran 66 pixels past the edge of its card on an upright tablet. Junie's check could not see that, because it compared the text with a box that grows with the text. The text on phones had also become too small, and that was our fault: the request wanted one line at every size.
+
+The second request gave the measurements, dropped the bad rule and said what the check must compare. The new check looks at three cards, three kinds of text and eight screen sizes. Result: [`cb77448`](https://github.com/yadnyeshkolte/unreadable/commit/cb77448).
+
+## 5. WebStorm's inspections
 
 The inspections were run on the drawing code, then on the three games, and finally on every TypeScript, style and page file. In the last pass they found three fields that should have been read-only. Most other messages were false alarms: our helper is called `$`, so WebStorm took it for jQuery. The built game was identical before and after the fixes, which is how we knew nothing had to be played again.
 
@@ -72,5 +81,5 @@ The first version, the look of the three worlds, the characters, the sounds, the
 1. **Play it before you praise it.** Green tests said the game worked. Only a person could say it was dull.
 2. **Write the limit before the feature.** "Reacting must score at least four times as much as hammering keys" is a better request than "make it fair".
 3. **Say what must not change.** Both dodge requests ended with a "do not" list, such as "do not edit the README". Junie kept to it.
-4. **Read what a test checks, not its colour.** The weak fairness test was green.
+4. **Read what a test checks, not its colour.** The weak fairness test was green, and so was the card that did not fit.
 5. **Save the budget for the last mile.** The hardest step came last, with the least left to spend.

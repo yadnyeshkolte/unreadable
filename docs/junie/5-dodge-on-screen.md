@@ -1,6 +1,6 @@
 # Request 5: the dodge on screen
 
-This is the text that Junie was given, unchanged. The last sentence was cut off when it was pasted, so it ends in the middle of a word. The missing part asked for a list of what changed and what failed. [All five requests](README.md)
+This is the text that Junie was given, unchanged. The last sentence was cut off when it was pasted, so it ends in the middle of a word. The missing part asked for a list of what changed and what failed. [All seven requests](README.md)
 
 ---
 
