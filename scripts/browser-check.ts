@@ -229,7 +229,140 @@ async function nextHand(page: Page): Promise<{ way: Gate; choice: Gate; rounds: 
 
 const otherGate = (a: Gate, b: Gate) => (3 - a - b) as Gate;
 
+async function touchAreas(page: Page, selector: string, modal?: { id: string; scroll?: string }): Promise<{ name: string; width: number; height: number; own: boolean }[]> {
+  return page.evaluate(({ query, modal }) => {
+    const dialog = modal ? document.getElementById(modal.id) as HTMLDialogElement : null;
+    const opened = !!dialog && !dialog.open;
+    if (opened) dialog!.showModal();
+    if (modal?.scroll) document.querySelector(modal.scroll)?.scrollIntoView({ block: 'center' });
+    const areas = [...document.querySelectorAll<HTMLElement>(query)]
+    .filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
+    .map((element) => {
+      const rect = element.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      const receives = (px: number, py: number) => {
+        const at = document.elementFromPoint(px, py);
+        return !!at && (at === element || element.contains(at));
+      };
+      const span = (dx: number, dy: number) => {
+        if (receives(x + dx * 22, y + dy * 22)) return 22;
+        let inside = 0, outside = 22;
+        while (outside - inside > 1) {
+          const middle = Math.ceil((inside + outside) / 2);
+          if (receives(x + dx * middle, y + dy * middle)) inside = middle;
+          else outside = middle;
+        }
+        return inside;
+      };
+      return {
+        name: element.id || element.getAttribute('aria-label') || element.textContent?.trim().replace(/\s+/g, ' ') || element.tagName.toLowerCase(),
+        width: 1 + span(-1, 0) + span(1, 0),
+        height: 1 + span(0, -1) + span(0, 1),
+        // What shows of a button belongs to it alone, nearly up to its corners. The start button is never quite straight.
+        own: [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([dx, dy]) => receives(x + dx! * (element.offsetWidth / 2 - 5), y + dy! * (element.offsetHeight / 2 - 5))),
+      };
+    });
+    if (opened) dialog!.close();
+    return areas;
+  }, { query: selector, modal });
+}
+
+function touchAreaProblems(areas: Awaited<ReturnType<typeof touchAreas>>, screen: string, width: number, height: number): string[] {
+  // A phone on its side has no room for more under the title. 24 is the least that the accessibility guidelines ask for.
+  const least = screen === 'title' && height < 560 ? 24 : 44;
+  const issues = areas.filter((area) => area.width < 44 || area.height < least)
+    .map((area) => `${screen} ${area.name} at ${width}x${height} is ${area.width}x${area.height} CSS px by elementFromPoint`);
+  issues.push(...areas.filter((area) => !area.own).map((area) => `${screen} ${area.name} at ${width}x${height} is partly covered by another button`));
+  return issues;
+}
+
 const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
+  async 'every button outside a run is easy to hit on a phone, and every link answers to a mouse'(b, url) {
+    const sizes = [[390, 844], [360, 740], [844, 390], [640, 360]] as const;
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await open(ctx, url);
+    await until(page, 'screen === "title"');
+    await page.evaluate(() => document.fonts.ready);
+    const issues: string[] = [], readings: string[] = [];
+    const screenshots = process.env.CHECK_SCREENSHOTS;
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const state of ['title', 'end', 'sign', 'report'] as const) {
+        await page.evaluate((screen) => {
+          document.body.dataset.screen = screen;
+          if (screen === 'end') {
+            document.getElementById('end-points')!.textContent = '24,800';
+            document.getElementById('end-best')!.textContent = 'Your first score here';
+            document.getElementById('end-facts')!.innerHTML = '<div><dt>Hands dodged</dt><dd>3 of 5</dd></div>';
+            document.getElementById('others')!.innerHTML = '<button type="button">Play The Heist</button><button type="button">Play The Storm</button>';
+          } else if (screen === 'sign') {
+            document.getElementById('sign-points')!.textContent = '24,800';
+            document.getElementById('sign-place')!.textContent = '1st today in The Castle. Leave your letters.';
+            document.getElementById('letters')!.innerHTML = [0, 1, 2].map((letter) => `<div><button type="button" aria-label="Next letter">▲</button><span>${String.fromCharCode(75 + letter)}</span><button type="button" aria-label="Previous letter">▼</button></div>`).join('');
+          } else if (screen === 'report') {
+            const send = document.getElementById('challenge-return')!;
+            send.hidden = false;
+            send.textContent = 'Share my report';
+            document.getElementById('report-body')!.innerHTML = '<nav class="views" aria-label="Which runs"><button type="button" data-run="all">All runs</button><button type="button" data-run="0">Latest run</button></nav>';
+          }
+          for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+        }, state);
+        const gameSelector: Record<typeof state, string> = {
+          title: '#games button, #start, #title nav :is(button, a), #champion button, #champion a',
+          end: '#end .end-actions button, body[data-screen="end"] #leave',
+          sign: '#letters button, .sign-actions button, body[data-screen="sign"] #leave',
+          report: '#report .report-actions button, #report .report-actions a, #report-body [data-run]',
+        };
+        const areas = await touchAreas(page, gameSelector[state]);
+        if (!areas.length) issues.push(`${state} has no visible controls at ${width}x${height}`);
+        issues.push(...touchAreaProblems(areas, state, width, height));
+        readings.push(`${state} ${width}x${height}: ${areas.map(({ name, width: w, height: h }) => `${name} ${w}x${h}`).join(', ')}`);
+        if (screenshots && (width === 390 || width === 360)) await page.screenshot({ path: `${screenshots}-${state}-${width}x${height}.png` });
+      }
+
+      const accountNetworks = await touchAreas(page, '#claim .networks label', { id: 'claim', scroll: '#claim .networks' });
+      if (!accountNetworks.length) issues.push(`account box has no visible account choices at ${width}x${height}`);
+      issues.push(...touchAreaProblems(accountNetworks, 'account', width, height));
+      const accountActions = await touchAreas(page, '#claim .claim-actions button', { id: 'claim', scroll: '#claim .claim-actions' });
+      if (!accountActions.length) issues.push(`account box has no visible actions at ${width}x${height}`);
+      issues.push(...touchAreaProblems(accountActions, 'account', width, height));
+
+      const staff = await touchAreas(page, '#staff button', { id: 'staff' });
+      if (!staff.length) issues.push(`staff settings have no visible controls at ${width}x${height}`);
+      issues.push(...touchAreaProblems(staff, 'staff', width, height));
+
+      const crowd = await open(ctx, `${url}/crowd.html`);
+      await crowd.setViewportSize({ width, height });
+      const full = await touchAreas(crowd, '#full');
+      issues.push(...touchAreaProblems(full, 'crowd fullscreen', width, height));
+      if (!full.length) issues.push(`crowd screen has no fullscreen control at ${width}x${height}`);
+      await crowd.close();
+
+      const report = await open(ctx, `${url}/report.html#${challengeCard}.${heistChallengeCard}`);
+      await report.setViewportSize({ width, height });
+      if (screenshots && (width === 390 || width === 360)) await report.screenshot({ path: `${screenshots}-report-page-${width}x${height}.png` });
+      await report.locator('.views').scrollIntoViewIfNeeded();
+      const reportTabs = await touchAreas(report, '.views button');
+      if (!reportTabs.length) issues.push(`report.html has no visible run tabs at ${width}x${height}`);
+      issues.push(...touchAreaProblems(reportTabs, 'report tabs', width, height));
+      await report.locator('.runs').scrollIntoViewIfNeeded();
+      const reportRuns = await touchAreas(report, '.runs button');
+      if (!reportRuns.length) issues.push(`report.html has no visible run buttons at ${width}x${height}`);
+      issues.push(...touchAreaProblems(reportRuns, 'report runs', width, height));
+      await report.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      const reportLinks = await touchAreas(report, '#play-link a, #play-link button');
+      if (!reportLinks.length) issues.push(`report.html has no visible report actions at ${width}x${height}`);
+      issues.push(...touchAreaProblems(reportLinks, 'report actions', width, height));
+      await report.close();
+    }
+    const desk = await open(await b.newContext({ viewport: { width: 1366, height: 768 } }), url);
+    await settle(desk);
+    await desk.click('#guide', { timeout: 3000 });
+    await desk.waitForURL('**/how-to-play.html');
+    assert.deepEqual(issues, [], issues.join('\n'));
+    return readings.filter((line) => line.includes('390x844') || line.includes('360x740')).join('; ');
+  },
+
   async 'how-to-play intro text contrasts with every pixel behind it'(b, url) {
     const sizes = [[1366, 768], [390, 844]] as const;
     const context = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
