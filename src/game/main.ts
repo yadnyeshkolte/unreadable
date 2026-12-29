@@ -705,7 +705,7 @@ function toSign(run: Run, then: Level | null = null): void {
   $('sign-points').classList.toggle('long', run.points >= 100_000);
   $('sign-place').textContent = `${ordinal(boards[level].placeFor(run.points, dayOf(Date.now())))} today in ${THEMES[level].name}. Leave your letters.`;
   $('sign-done').textContent = then ? `Sign and play ${THEMES[then].name}` : 'Sign the board';
-  $('sign-world').hidden = !world.now;
+  $('sign-world').hidden = !world.enabled;
   drawLetters();
   show('sign');
 }

@@ -27,6 +27,8 @@ export class WorldBoard {
 
   get waiting(): boolean { return this.#waiting; }
 
+  get enabled(): boolean { return this.#on; }
+
   /** Tries again five minutes after success, or twenty seconds after failure. */
   load(): void {
     if (!this.#on || !navigator.onLine) {
@@ -46,7 +48,7 @@ export class WorldBoard {
 
   /** Sends a run to be played again. When it is the best ever, the answer holds the key to add an account. */
   async send(run: Run, seed: number, name: string): Promise<{ key: string; points: number } | null> {
-    if (!this.#on || !this.#world || !run.points) return null;
+    if (!this.#on || !navigator.onLine || !run.points) return null;
     const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replaceAll('+', '-').replaceAll('/', '_');
     const sent = { proof: proofOf(run, seed), name, key };
     // The answer can get lost on the way back. The same run with the same key counts once, so asking again is safe.

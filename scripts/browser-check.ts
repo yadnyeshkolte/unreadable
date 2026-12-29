@@ -868,10 +868,32 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     // The same server code as the live site, with the board kept in memory.
     const store = memoryStore(), online = await serveGame(0, store);
     try {
-      const page = await open(await b.newContext({ viewport: { width: 1280, height: 720 } }), online.url);
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let reads = 0, posts = 0, firstReadFailed = false, holdPost = false, answer!: () => void;
+      const held = new Promise<void>((go) => { answer = go; });
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'GET' && ++reads === 1) {
+          firstReadFailed = true;
+          await route.abort('internetdisconnected');
+          return;
+        }
+        if (route.request().method() === 'POST') {
+          posts++;
+          if (holdPost) await held;
+        }
+        await route.continue();
+      });
+      const page = await open(ctx, online.url);
       await settle(page);
-      await page.waitForFunction(() => !document.getElementById('champion')!.hidden);
-      assert.match((await page.textContent('#champion'))!, /Not set yet/);
+      assert.equal(firstReadFailed, true, 'the first request for the world board did not fail');
+      assert.equal(reads, 1, 'the page made more than one board read before signing');
+      assert.equal(await page.locator('#champion').isVisible(), false, 'a failed first read showed an empty champion board');
+      const emptyContext = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      const emptyPage = await open(emptyContext, online.url);
+      await settle(emptyPage);
+      await emptyPage.waitForFunction(() => !document.getElementById('champion')!.hidden);
+      assert.match((await emptyPage.textContent('#champion'))!, /Not set yet/);
+      await emptyContext.close();
       await page.keyboard.press('ArrowUp');
       await until(page, 'screen === "play"');
       await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
@@ -881,12 +903,13 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await settle(page);
       await page.keyboard.press('ArrowLeft');
       await until(page, 'screen === "sign"');
-      assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
       await settle(page);
+      await ctx.setOffline(true);
+      assert.ok(await page.locator('#sign-world').isVisible(), 'the player is not told that the letters go online');
+      assert.equal(await page.textContent('#sign-world'), 'Your letters and score can also go on the world board.');
       // A quick player is already in the next run when the answer comes. The question waits until that run is over.
-      let answer!: () => void;
-      const held = new Promise<void>((go) => { answer = go; });
-      await page.route('**/api/scores', async (route) => { if (route.request().method() === 'POST') await held; await route.continue(); });
+      await ctx.setOffline(false);
+      holdPost = true;
       await page.keyboard.type('KAI');
       await page.keyboard.press('Enter');
       await until(page, 'screen === "report"');
@@ -896,6 +919,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       const answered = page.waitForResponse((r) => r.request().method() === 'POST');
       answer();
       await answered;
+      assert.equal(posts, 1, 'the server did not receive exactly one signed run');
+      assert.equal(reads, 1, 'the page retried the board read instead of relying on the signed run answer');
+      assert.equal(store.world!.today.castle.length, 1, 'the server did not store exactly one run');
       await page.waitForFunction(() => /by KAI/.test(document.getElementById('champion')!.textContent!));
       assert.equal(await page.evaluate(() => (document.getElementById('claim') as HTMLDialogElement).open), false, 'the form opened in the middle of a run');
       await page.keyboard.press('Escape');
@@ -920,6 +946,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
       assert.equal(await game(page, 'screen'), 'title');
+      assert.equal(await page.textContent('#games [data-level="castle"] .game-best'), `KAI ${points.toLocaleString('en')}`, 'home did not show the signed run as the best of today');
       assert.equal(await page.textContent('#champion-edit'), 'Change');
       await page.locator('#who').click();
       assert.equal(await page.locator('#champion-edit').isVisible(), false, 'the next player can change the account of the last one');
@@ -942,6 +969,21 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     } finally {
       online.stop();
     }
+  },
+
+  async 'the world-board promise stays hidden in soak'(b) {
+    const online = await serveGame();
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let requests = 0;
+      await ctx.route('**/api/scores', async (route) => { requests++; await route.continue(); });
+      const page = await open(ctx, `${online.url}?soak`);
+      await until(page, 'screen === "sign"', 120_000);
+      assert.equal(await page.locator('#sign-world').isVisible(), false, 'soak promised a world-board send');
+      assert.equal(requests, 0, 'soak contacted the world board');
+      await ctx.close();
+      return 'the world-board promise is hidden and no score request is made in soak';
+    } finally { online.stop(); }
   },
 
   async 'changing your mind while a game loads'(b, url) {
