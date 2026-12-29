@@ -290,7 +290,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       for (const state of ['title', 'end', 'sign', 'report'] as const) {
         await page.evaluate((screen) => {
           document.body.dataset.screen = screen;
-          if (screen === 'end') {
+          if (screen === 'title') {
+            // The player here holds the record and has already added an account, so both links show.
+            const link = document.getElementById('champion-link')!, edit = document.getElementById('champion-edit')!;
+            document.getElementById('champion-points')!.textContent = '48,150';
+            document.getElementById('champion-name')!.textContent = 'by KAI';
+            link.textContent = '@kai';
+            edit.textContent = 'Change';
+            document.getElementById('champion')!.hidden = link.hidden = edit.hidden = false;
+          } else if (screen === 'end') {
             document.getElementById('end-points')!.textContent = '24,800';
             document.getElementById('end-best')!.textContent = 'Your first score here';
             document.getElementById('end-facts')!.innerHTML = '<div><dt>Hands dodged</dt><dd>3 of 5</dd></div>';

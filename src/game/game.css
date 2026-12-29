@@ -468,17 +468,21 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 
 /* On a touch screen every button outside a run reacts in at least 46 px, more than it shows. The tabs of the report have an arrow in ::after, so there it is ::before. */
 @media (hover: none) and (pointer: coarse) {
-  :is(#title nav, .end-actions, #letters, .sign-actions, .report-actions, .views, .runs, .claim-actions, #staff) :is(button, a), .networks label { position: relative; }
-  :is(#title nav, .end-actions, #letters, .sign-actions, .report-actions, .runs, .claim-actions, #staff) :is(button, a)::after, .views button::before, .networks label::after, #start::after, body:is([data-screen='end'], [data-screen='sign']) #leave::after {
+  :is(#title nav, #champion, .end-actions, #letters, .sign-actions, .report-actions, .views, .runs, .claim-actions, #staff) :is(button, a), .networks label { position: relative; }
+  :is(#title nav, #champion, .end-actions, #letters, .sign-actions, .report-actions, .runs, .claim-actions, #staff) :is(button, a)::after, .views button::before, .networks label::after, #start::after, body:is([data-screen='end'], [data-screen='sign']) #leave::after {
     content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 46px); height: max(100%, 46px); translate: -50% -50%;
   }
 }
 @media (hover: none) and (pointer: coarse) and (min-height: 561px) {
   #title nav { row-gap: 20px; }
 }
+@media (hover: none) and (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  #title nav { margin-top: 4px; }
+}
 /* A phone on its side has no room under the title, and no area may reach into the next button. */
 @media (hover: none) and (pointer: coarse) and (max-height: 560px) {
-  #title nav :is(button, a)::after { height: max(100%, 24px); }
+  :is(#title nav, #champion) :is(button, a)::after { height: max(100%, 24px); }
+  #champion button { margin-top: 6px; }
   #start::after { height: 100%; }
 }
 @media (hover: none) and (pointer: coarse) and (max-width: 900px) {
