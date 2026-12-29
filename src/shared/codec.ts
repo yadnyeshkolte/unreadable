@@ -19,6 +19,11 @@ const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_
 /** Links from the castle look the way they did before there were three games, so old ones still open. */
 const MARKS: Record<Level, string> = { castle: '2', heist: '3h', storm: '3s' };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const calendarDay = (day: string) => {
+  if (!DAY.test(day)) return false;
+  const date = new Date(`${day}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+};
 
 /** Fill in outcome and points from the three gates of each wall. */
 export function replay(raw: { choice: Gate | null; guess: Gate; coin: Gate; big: boolean; doubled?: boolean; prize?: number }[]): Round[] {
@@ -82,7 +87,7 @@ export function decodeCard(text: string): Card | null {
   const rounds = replay(raw);
   // Where one catch is the end, nothing can come after it.
   if (LEVELS[level].oneCatch && rounds.slice(0, -1).some((r) => r.outcome === 'caught' || r.outcome === 'froze')) return null;
-  return DAY.test(day) ? { level, name: m[1]!, day, rounds } : null;
+  return calendarDay(day) ? { level, name: m[1]!, day, rounds } : null;
 }
 
 /** Several runs of one player in one link, newest first. Anything damaged, or signed by somebody else, is left out. */

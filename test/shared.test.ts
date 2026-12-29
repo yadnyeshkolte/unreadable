@@ -80,6 +80,13 @@ describe('card', () => {
     });
     expect(decodeCard(turnedOff)).toBeNull();
   });
+
+  it('rejects days outside the calendar but keeps leap days', () => {
+    expect(decodeCard('2KAI20261340AA')).toBeNull();
+    expect(decodeCard('2KAI20260230AA')).toBeNull();
+    expect(decodeCard('2KAI20230229AA')).toBeNull();
+    expect(decodeCard('2KAI20240229AA')?.day).toBe('2024-02-29');
+  });
 });
 
 describe('board', () => {
