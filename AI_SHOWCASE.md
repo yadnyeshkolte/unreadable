@@ -5,7 +5,7 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 **In short**
 
 - Junie wrote two features that players touch: **Challenge a friend** and **the dodge**.
-- That took five requests and a little over four hours of screen recordings.
+- That took [five requests, printed here word for word](docs/junie/README.md), and a little over four hours of screen recordings.
 - An AI assistant tested Junie's work and drafted the requests. A person read them, gave them to Junie, played the game and decided.
 - Tests passed after the first request. The feature still went back with seven problems.
 - The dodge exists because a person played the game, with every test green, and said the words in the title.
