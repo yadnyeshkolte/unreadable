@@ -34,14 +34,14 @@ export class Player {
     return name && /^[A-Z]{3}$/.test(name) ? name : null;
   }
 
-  /** Whether somebody chose these letters, rather than the booth timer. Old stored names were chosen by hand. */
+  /** Whether somebody chose these letters by hand. A name without this marker is not consent. */
   get signedByHand(): boolean {
-    return !!this.name && this.read('hand') !== '0';
+    return !!this.name && this.read('hand') === '1';
   }
 
   /** Bests from borrowed letters follow a hand signature; their other records do not. */
   sign(name: string, byHand = true): void {
-    const from = this.name, borrowed = from && !this.signedByHand && from !== name ? from : null;
+    const from = this.name, borrowed = from && this.read('hand') === '0' && from !== name ? from : null;
     const before = this.guest;
     const bests = Object.fromEntries(LEVEL_IDS.map((l) => [l, Math.max(before[l] ?? 0, this.bestFor(name, l), borrowed ? this.bestFor(borrowed, l) : 0)]));
     if (borrowed) this.clearRecords(borrowed);

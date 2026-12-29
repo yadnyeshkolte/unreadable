@@ -703,7 +703,8 @@ function countUp(points: number): void {
 function toSign(run: Run, then: Level | null = null): void {
   wipe();
   bound = then;
-  letters = [0, 0, 0];
+  const known = booth ? null : player.name;
+  letters = known ? Array.from(known, (letter) => letter.charCodeAt(0) - 65) : [0, 0, 0];
   spot = 0;
   $('sign-points').textContent = fmt(run.points);
   $('sign-points').classList.toggle('long', run.points >= 100_000);

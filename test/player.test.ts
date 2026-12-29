@@ -119,14 +119,46 @@ describe('the player', () => {
     expect(at.map.has('unreadable.player.best.AAA')).toBe(false);
   });
 
-  it('clears a timer signature on leave, and treats stored legacy names as hand-signed', () => {
+  it('clears a timer signature on leave, and does not treat stored names as hand-signed', () => {
     const at = shelf(), timer = new Player(at, '', true);
     timer.sign('AAA', false);
     timer.leave();
     expect([at.map.size, new Player(at, '', true).name, new Player(at, '', true).signedByHand]).toEqual([0, null, false]);
 
     at.setItem('unreadable.player.name', 'KAI');
-    expect(new Player(at, '', false).signedByHand).toBe(true);
+    expect(new Player(at, '', false).signedByHand).toBe(false);
+  });
+
+  it('keeps runs, best scores and crowns when a stored name signs the same letters again', () => {
+    const at = shelf(), oldRuns = [card(4), card(3)];
+    at.setItem('unreadable.player.name', 'KAI');
+    at.setItem('unreadable.player.runs.KAI', JSON.stringify(oldRuns));
+    at.setItem('unreadable.player.best.KAI', JSON.stringify({ castle: 9200, heist: 4100 }));
+    at.setItem('unreadable.player.crowns.KAI', JSON.stringify({ storm: { key: 'old', points: 9200, asked: true } }));
+
+    const p = new Player(at, '', false);
+    expect([p.signedByHand, p.runs, p.best('castle'), p.crowns]).toEqual([false, oldRuns, 9200, { storm: { key: 'old', points: 9200, asked: true } }]);
+    p.sign('KAI');
+    expect([p.signedByHand, p.runs, p.best('castle'), p.crowns]).toEqual([true, oldRuns, 9200, { storm: { key: 'old', points: 9200, asked: true } }]);
+  });
+
+  it('keeps a legacy name’s records when the player signs different letters at home', () => {
+    const at = shelf(), oldRun = card(3);
+    at.setItem('unreadable.player.name', 'KAI');
+    at.setItem('unreadable.player.runs.KAI', JSON.stringify([oldRun]));
+    at.setItem('unreadable.player.best.KAI', JSON.stringify({ castle: 5000 }));
+    at.setItem('unreadable.player.crowns.KAI', JSON.stringify({ castle: { key: 'old', points: 5000, asked: false } }));
+
+    const p = new Player(at, '', false);
+    p.sign('MIA');
+    expect([at.getItem('unreadable.player.runs.KAI'), at.getItem('unreadable.player.best.KAI'), at.getItem('unreadable.player.crowns.KAI')]).toEqual([
+      JSON.stringify([oldRun]), JSON.stringify({ castle: 5000 }), JSON.stringify({ castle: { key: 'old', points: 5000, asked: false } }),
+    ]);
+    const returned = new Player(at, '', false);
+    returned.sign('KAI');
+    expect([returned.runs, returned.best('castle'), returned.crowns]).toEqual([
+      [oldRun], 5000, { castle: { key: 'old', points: 5000, asked: false } },
+    ]);
   });
 
   it('compares a score with the same player only, and keeps what was reached before signing', () => {

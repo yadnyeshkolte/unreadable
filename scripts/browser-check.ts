@@ -1072,6 +1072,57 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
   },
 
+  async 'a legacy stored name needs a hand before another score goes online'(b) {
+    const oldRun = encodeCard({ level: 'storm', name: 'KAI', day: '2026-12-27', rounds: challengeRounds });
+    const online = await serveGame(0, memoryStore());
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      await ctx.addInitScript((run) => {
+        localStorage.setItem('unreadable.player.name', 'KAI');
+        localStorage.setItem('unreadable.player.runs.KAI', JSON.stringify([run]));
+      }, oldRun);
+      let posts = 0;
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'POST') posts++;
+        await route.continue();
+      });
+      const page = await open(ctx, online.url);
+      await settle(page);
+      await page.click('#games [data-level="storm"]');
+      await until(page, 'world === "storm" && unreadable.ready');
+
+      let points = 0;
+      for (let attempt = 0; attempt < 6 && !points; attempt++) {
+        await page.keyboard.press('ArrowUp');
+        await until(page, 'screen === "play"');
+        await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+        await until(page, 'screen === "end"');
+        points = await game<number>(page, 'points');
+      }
+      assert.ok(points > 0, 'the storm run ended without a score to submit');
+      await page.waitForTimeout(100);
+      assert.equal(posts, 0, 'a stored name without a hand marker sent a score');
+
+      await settle(page);
+      await page.keyboard.press('ArrowLeft');
+      await until(page, 'screen === "sign"');
+      assert.deepEqual(await page.locator('#letters span').allTextContents(), ['K', 'A', 'I'], 'the sign form did not start with the stored name');
+      const posted = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/api/scores'));
+      await page.locator('#sign-done').click();
+      await posted;
+      assert.equal(posts, 1, 'hand-signing the run did not post exactly once');
+      assert.match((await page.textContent('#report .who'))!, /KAI, all 2 runs/, 'the stored run was missing from the report');
+      if (await page.locator('#claim').evaluate((dialog) => (dialog as HTMLDialogElement).open)) {
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !(document.getElementById('claim') as HTMLDialogElement).open);
+      }
+      const oldPoints = decodeCard(oldRun)!.rounds.reduce((sum, round) => sum + round.points, 0).toLocaleString('en');
+      await page.click('#report .runs [data-run="1"]');
+      assert.equal(await page.textContent('#report .points'), oldPoints, 'the old stored run was not available in the report');
+      return 'a stored legacy name stays report-only until hand signing; its letters are prefilled and its old run remains';
+    } finally { online.stop(); }
+  },
+
   async 'a booth timer signature needs a hand before another score goes online'(b) {
     const store = memoryStore(), online = await serveGame(0, store);
     try {
