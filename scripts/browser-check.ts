@@ -443,6 +443,24 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'title, run, lesson, end, letters and report on a phone held both ways; clock, sign and points stay at their place in the picture';
   },
 
+  async 'full screen controls are hidden where page fullscreen is unavailable'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: undefined });
+      Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, value: undefined });
+    });
+    const page = await open(ctx, url);
+    await until(page, 'screen === "title"');
+    const gameButton = page.locator('[data-do="fullscreen"]');
+    assert.ok(await gameButton.evaluate((element) => (element as HTMLButtonElement).hidden), 'the stand fullscreen button lacks its hidden attribute');
+    const crowd = await open(ctx, `${url}/crowd.html`);
+    const crowdButton = crowd.locator('#full');
+    await crowdButton.waitFor({ state: 'attached' });
+    assert.ok(await crowdButton.evaluate((element) => (element as HTMLButtonElement).hidden), 'the crowd fullscreen button lacks its hidden attribute');
+    await crowd.close();
+    return 'stand and crowd fullscreen controls use hidden when the page API is absent';
+  },
+
   async 'focus follows the end, letters and report without scrolling'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await open(ctx, `${url}/?soak&speed=20`);

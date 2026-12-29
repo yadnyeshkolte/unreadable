@@ -1006,6 +1006,7 @@ $('claim-form').addEventListener('submit', async (e) => {
 
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
+staff.querySelector<HTMLButtonElement>('[data-do="fullscreen"]')!.hidden = !document.fullscreenEnabled || typeof document.documentElement.requestFullscreen !== 'function';
 const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now())));
 function staffActivity(): void {
   if (booth && staff.open) staffLeft = STAFF_SECONDS;
