@@ -1049,6 +1049,55 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
   },
 
+  async 'a booth timer signature needs a hand before another score goes online'(b) {
+    const store = memoryStore(), online = await serveGame(0, store);
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+      let posts = 0;
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'POST') posts++;
+        await route.continue();
+      });
+      const page = await open(ctx, `${online.url}/?booth`);
+      await settle(page);
+      await page.locator('#games [data-level="storm"]').click();
+      await until(page, 'world === "storm" && unreadable.ready');
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+      await until(page, 'screen === "end"');
+
+      await page.clock.install();
+      await page.clock.runFor(16_000);
+      await until(page, 'screen === "sign"');
+      await page.clock.runFor(26_000);
+      await until(page, 'screen === "report"');
+      assert.equal(posts, 0, 'the timer-signed run was sent to the world board');
+      assert.ok(await page.evaluate(() => JSON.parse(sessionStorage.getItem('unreadable.player.runs.AAA') ?? '[]').length > 0), 'the timer-signed run was not kept for the report');
+
+      await page.clock.resume();
+      await page.keyboard.press('ArrowUp');
+      await until(page, 'screen === "play"');
+      await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+      await until(page, 'screen === "end"');
+      assert.match((await page.textContent('#end-sign'))!, /Sign the board/, 'the next run did not ask for letters after a timer signature');
+      assert.equal(await page.locator('#end-saved').isVisible(), false, 'the next run was saved under timer-signed letters');
+      assert.equal(posts, 0, 'an unsigned run was sent before the player signed');
+
+      await page.keyboard.press('ArrowRight');
+      await until(page, 'screen === "sign"');
+      await settle(page);
+      const posted = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/api/scores'));
+      await page.keyboard.type('KAI');
+      await page.keyboard.press('Enter');
+      await posted;
+      assert.equal(posts, 1, 'a hand-signed run was not posted exactly once');
+      assert.deepEqual(store.world!.today.storm.map(({ name }) => name), ['KAI'], 'the world board did not store the run under the chosen letters');
+      assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('unreadable.player.') && key.endsWith('.AAA'))), [], 'the borrowed AAA records remained after the hand signature');
+      return 'a timed AAA signature stays report-only; the next run waits for KAI and posts once under KAI';
+    } finally { online.stop(); }
+  },
+
   async 'the world-board promise stays hidden in soak'(b) {
     const online = await serveGame();
     try {

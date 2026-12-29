@@ -34,24 +34,42 @@ export class Player {
     return name && /^[A-Z]{3}$/.test(name) ? name : null;
   }
 
-  /** Letters that were used here before get their runs back. */
-  sign(name: string): void {
+  /** Whether somebody chose these letters, rather than the booth timer. Old stored names were chosen by hand. */
+  get signedByHand(): boolean {
+    return !!this.name && this.read('hand') !== '0';
+  }
+
+  /** Bests from borrowed letters follow a hand signature; their other records do not. */
+  sign(name: string, byHand = true): void {
+    const from = this.name, borrowed = from && !this.signedByHand && from !== name ? from : null;
     const before = this.guest;
+    const bests = Object.fromEntries(LEVEL_IDS.map((l) => [l, Math.max(before[l] ?? 0, this.bestFor(name, l), borrowed ? this.bestFor(borrowed, l) : 0)]));
+    if (borrowed) this.clearRecords(borrowed);
     this.write('name', name);
+    this.write('hand', byHand ? '1' : '0');
     this.guest = {};
-    for (const l of LEVEL_IDS) this.reach(l, before[l] ?? 0);
+    for (const l of LEVEL_IDS) this.reach(l, bests[l] ?? 0);
   }
 
   leave(): void {
-    if (this.shared && this.name) for (const what of ['runs', 'crowns', 'best']) this.write(`${what}.${this.name}`, null);
+    if (this.shared && this.name) this.clearRecords(this.name);
     this.write('name', null);
+    this.write('hand', null);
     this.guest = {};
   }
 
   /** This player's own best score in a game, or 0. */
   best(level: Level): number {
-    const all = this.name ? this.parse(`best.${this.name}`) as Record<string, unknown> | null : this.guest, n = all?.[level];
+    return this.bestFor(this.name, level);
+  }
+
+  private bestFor(name: string | null, level: Level): number {
+    const all = name ? this.parse(`best.${name}`) as Record<string, unknown> | null : this.guest, n = all?.[level];
     return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  }
+
+  private clearRecords(name: string): void {
+    for (const what of ['runs', 'crowns', 'best']) this.write(`${what}.${name}`, null);
   }
 
   /** Remembers a score when it is better than the last best. */

@@ -585,9 +585,9 @@ function choose(next: Level): void {
   goHome();
 }
 
-/** From one game straight into another. A score without a name asks for one first, or it would be lost. */
+/** From one game straight into another. An unsigned score asks for letters first, or it would be lost. */
 async function playOther(next: Level): Promise<void> {
-  if (finished?.points && !saved && !player.name) { toSign(finished, next); return; }
+  if (finished?.points && !saved && !player.signedByHand) { toSign(finished, next); return; }
   choose(next);
   await dressStage();
   if (screen === 'title' && level === next && !staff.open && !claim.open && !('loading' in document.body.dataset)) startRun();
@@ -645,8 +645,9 @@ function toEnd(run: Run): void {
   const s = summarise(run.rounds);
   const best = player.best(level), gap = run.points - best;
   player.reach(level, run.points);
-  // Somebody who has signed once does not have to do it again.
-  saved = player.name && run.points ? save(run, player.name) : null;
+  // Only a hand signature can carry into later runs. A timer's letters still own its report, but not consent.
+  const name = player.name;
+  saved = player.signedByHand && name && run.points ? save(run, name) : null;
   const place = saved?.place ?? boards[level].placeFor(run.points, dayOf(Date.now()));
   const result = runChallenge ? challengeResult(runChallenge, run.points) : null;
   const won = $('end-result');
@@ -731,7 +732,7 @@ function sign(byHand = true): void {
   const run = finished;
   if (!run || screen !== 'sign') return;
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
-  player.sign(name);
+  player.sign(name, byHand);
   saved = save(run, name, byHand);
   sound.signed();
   tell({ type: 'board' });
