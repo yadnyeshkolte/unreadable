@@ -571,6 +571,10 @@ let visit = 0;
 
 /** Somebody new. They start from the easy game, without a name. The soak check goes round all three games. */
 function nextPlayer(): void {
+  if (!soak && challenge) {
+    history.replaceState(null, '', location.pathname + location.search);
+    challenge = null;
+  }
   changePlayer();
   level = soak ? LEVEL_IDS[runs % LEVEL_IDS.length]! : 'castle';
   goHome();
@@ -1085,7 +1089,7 @@ function step(dt: number): void {
   if (scribbleLeft > 0 && (scribbleLeft -= dt) <= 0) call.className = '';
   if (overFor >= 0 && (overFor += dt) > 1.3 && finished) { overFor = -1; toEnd(finished); }
   if (booth && screen === 'end' && finished && since > (soak ? 1 : END_SECONDS)) onward();
-  if (booth && screen === 'title' && (player.name || taught) && !soak && since > AWAY_SECONDS) nextPlayer();
+  if (booth && screen === 'title' && (player.name || taught || challenge || level !== 'castle') && !soak && since > AWAY_SECONDS) nextPlayer();
   if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
     if (runChallenge || !booth) $('reset-in').textContent = '';

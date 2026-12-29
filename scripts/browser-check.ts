@@ -686,6 +686,96 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return `back to the title after ${Math.round((Date.now() - from) / 1000)} seconds, nothing saved`;
   },
 
+  async 'booth titles reset cleanly while home titles keep their challenge and choice'(b, url) {
+    const failures: string[] = [];
+    const expect = (ok: boolean, problem: string) => { if (!ok) failures.push(problem); };
+    const capFrames = (page: Page) => page.evaluate(() => {
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 50);
+      window.cancelAnimationFrame = (timer) => window.clearTimeout(timer);
+    });
+
+    const challengeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const challengePage = await open(challengeCtx, `${url}/?booth&keep=friend#${challengeCard}`, true);
+    await settle(challengePage);
+    await challengePage.clock.install();
+    await capFrames(challengePage);
+    await challengePage.keyboard.press('ArrowUp');
+    await until(challengePage, 'screen === "lesson"');
+    await challengePage.clock.runFor((LESSON.away + 1) * 1000);
+    await until(challengePage, 'screen === "title"');
+    const reset = await challengePage.evaluate(() => ({
+      hash: location.hash,
+      search: location.search,
+      says: document.getElementById('says')!.textContent,
+      oneGame: document.getElementById('games')!.hasAttribute('data-one'),
+    }));
+    expect(reset.hash === '', `booth reset kept the challenge fragment: ${JSON.stringify(reset)}`);
+    expect(reset.search === '?booth&keep=friend', `booth reset changed the query: ${JSON.stringify(reset)}`);
+    expect(!reset.says?.startsWith('Can you beat KAI') && !reset.oneGame, `the next visitor still sees the friend's challenge: ${JSON.stringify(reset)}`);
+
+    await challengePage.evaluate((card) => { location.hash = card; }, challengeCard);
+    await challengePage.waitForFunction(() => document.getElementById('games')!.hasAttribute('data-one') && document.getElementById('says')!.textContent?.startsWith("Can you beat KAI's"));
+    const shownChallenge = await challengePage.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(shownChallenge.hash === `#${challengeCard}` && shownChallenge.says?.startsWith("Can you beat KAI's"), `the booth did not show the Castle challenge before idling: ${JSON.stringify(shownChallenge)}`);
+    await challengePage.clock.runFor(100_000);
+    const clearedChallenge = await challengePage.evaluate(() => ({
+      screen: (window as unknown as HarnessWindow).unreadable.screen,
+      hash: location.hash,
+      says: document.getElementById('says')!.textContent,
+    }));
+    expect(clearedChallenge.screen === 'title' && clearedChallenge.hash === '', `an idle Castle challenge was not cleared for the next visitor: ${JSON.stringify(clearedChallenge)}`);
+    expect(!clearedChallenge.says?.startsWith("Can you beat KAI's"), `the next visitor still sees the Castle challenge: ${JSON.stringify(clearedChallenge)}`);
+
+    const boothCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const boothPage = await open(boothCtx, `${url}/?booth`, true);
+    await settle(boothPage);
+    await boothPage.clock.install();
+    await capFrames(boothPage);
+    const music = await game<string>(boothPage, 'music');
+    await boothPage.clock.runFor(300_000);
+    const quiet = await boothPage.evaluate(() => ({
+      screen: (window as unknown as HarnessWindow).unreadable.screen,
+      level: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { level: string } }).unreadable.level,
+      music: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { music: string } }).unreadable.music,
+      nameVisible: !document.getElementById('who')!.hidden,
+    }));
+    expect(quiet.screen === 'title' && quiet.level === 'castle' && !quiet.nameVisible && quiet.music === music, `a fresh Castle title changed during five idle minutes: ${JSON.stringify(quiet)}`);
+
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(80_000);
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "storm" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(20_000);
+    const afterPress = await game<string>(boothPage, 'level');
+    expect(afterPress === 'storm', `a title press failed to restart the away timer: ${afterPress}`);
+    await boothPage.clock.runFor(71_000);
+    const timedOut = await game<string>(boothPage, 'level');
+    expect(timedOut === 'castle', `an idle title in another game did not reset to Castle: ${timedOut}`);
+
+    const homeChallengeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    await homeChallengeCtx.addInitScript(() => localStorage.setItem('unreadable.player.name', 'KAI'));
+    const homeChallenge = await open(homeChallengeCtx, `${url}/#${challengeCard}`, true);
+    await settle(homeChallenge);
+    await homeChallenge.click('#who');
+    const keptChallenge = await homeChallenge.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(keptChallenge.hash === `#${challengeCard}` && keptChallenge.says?.startsWith("Can you beat KAI's"), `home's “not me” action lost its challenge: ${JSON.stringify(keptChallenge)}`);
+
+    const homeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
+    const home = await open(homeCtx, url, true);
+    await settle(home);
+    await home.clock.install();
+    await capFrames(home);
+    await home.keyboard.press('ArrowRight');
+    await until(home, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await home.clock.runFor(100_000);
+    const keptChoice = await game<string>(home, 'level');
+    expect(keptChoice === 'heist', `home's title choice disappeared without input: ${keptChoice}`);
+
+    assert.deepEqual(failures, [], failures.join('\n'));
+    return 'booth challenge cleared without changing the query; fresh Castle stayed quiet five minutes; a title press reset the game timeout; home kept its challenge and choice';
+  },
+
   async 'the end of a run starts another with one press, and at a booth moves on by itself'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await open(ctx, `${url}/?booth`);
