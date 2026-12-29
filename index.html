@@ -51,15 +51,19 @@
         <h1 class="wide logo"><span>Un</span><span class="read">read<svg viewBox="0 0 220 110" preserveAspectRatio="none" aria-hidden="true"><path d="M196 30C160 4 62 0 26 28S6 92 70 101s142-8 146-46S150 8 84 14" /></svg></span><span>able</span></h1>
         <p id="says" class="says bubble">I guess which gate you'll take. If I'm right, I grab you!</p>
         <div id="games" role="group" aria-label="Choose a game">
-          <button type="button" data-level="castle"><img class="hunter" alt="" draggable="false" /><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
-          <button type="button" data-level="heist"><img class="hunter" alt="" draggable="false" /><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
-          <button type="button" data-level="storm"><img class="hunter" alt="" draggable="false" /><b class="game-name wide"></b><span class="game-hard"></span><i class="pips" aria-hidden="true"></i><span class="game-stakes"></span><span class="game-best num"></span></button>
+          <button type="button" data-level="castle"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Castle</b><span class="game-hard">Easy</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">A grab costs 3 seconds</span><span class="game-best num">…</span></button>
+          <button type="button" data-level="heist"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Heist</b><span class="game-hard">Moderate</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">Less time, and a grab costs 4 seconds</span><span class="game-best num">…</span></button>
+          <button type="button" data-level="storm"><img class="hunter" alt="" draggable="false" /><b class="game-name wide">The Storm</b><span class="game-hard">Hardest</span><i class="pips" aria-hidden="true"></i><span class="game-stakes">One grab ends the run</span><span class="game-best num">…</span></button>
         </div>
         <div class="go">
-        <button id="start" class="start" type="button">
-          <kbd class="for-keys"><i class="arrow"></i></kbd>
-          <span>Play <span id="start-name">The Castle</span></span>
-        </button>
+        <div class="start-wrap">
+          <button id="start" class="start" type="button">
+            <kbd class="for-keys"><i class="arrow"></i></kbd>
+            <span id="start-copy">Play <span id="start-name">The Castle</span></span>
+            <span id="start-status" aria-live="polite" hidden></span>
+          </button>
+          <p id="load-error" hidden role="status">The game did not load. Check your connection.</p>
+        </div>
         <p class="choose-help for-keys" aria-hidden="true"><kbd><i class="arrow left"></i></kbd><kbd><i class="arrow right"></i></kbd> Choose a game</p>
         </div>
         <aside>
@@ -76,7 +80,7 @@
           <a id="guide" href="/how-to-play.html">About the game</a>
           <button id="open-crowd" class="for-keys" type="button">Open crowd screen</button>
           <button id="sound" type="button">Sound is on</button>
-          <button id="open-staff" type="button">Booth settings</button>
+          <button id="open-staff" type="button" hidden>Booth settings</button>
         </nav>
       </section>
 
@@ -165,5 +169,72 @@
       <button type="button" data-do="close">Close</button>
     </dialog>
     <script type="module" src="/src/game/main.ts"></script>
+    <script>
+      (() => {
+        const button = document.getElementById('start');
+        const copy = document.getElementById('start-copy');
+        const status = document.getElementById('start-status');
+        const error = document.getElementById('load-error');
+        const born = performance.now();
+        let loaded = false, failed = false, requested = false;
+        const label = (state, text, busy = true) => {
+          button.dataset.loadState = state;
+          button.setAttribute('aria-busy', String(busy));
+          copy.setAttribute('aria-hidden', 'true');
+          status.hidden = false;
+          status.textContent = text;
+        };
+        const normal = () => {
+          delete button.dataset.loadState;
+          button.removeAttribute('aria-busy');
+          copy.removeAttribute('aria-hidden');
+          status.hidden = true;
+          status.textContent = '';
+          error.hidden = true;
+        };
+        const timer = setTimeout(() => {
+          if (failed) label('error', 'Try again', false), error.hidden = false;
+          else if (!loaded) label('loading', 'Loading…');
+        }, 300);
+        const fail = () => {
+          if (loaded || failed) return;
+          failed = true;
+          requested = false;
+          if (performance.now() - born >= 300) label('error', 'Try again', false), error.hidden = false;
+        };
+        const prevent = (event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+        button.addEventListener('click', (event) => {
+          if (loaded) return;
+          prevent(event);
+          if (failed) { location.reload(); return; }
+          if (!requested) { requested = true; label('starting', 'Starting…'); }
+        }, true);
+        window.addEventListener('keydown', (event) => {
+          if (!['ArrowUp', 'KeyW', 'Digit2'].includes(event.code) || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || loaded) return;
+          prevent(event);
+          if (failed) { location.reload(); return; }
+          if (!requested) { requested = true; label('starting', 'Starting…'); }
+        }, true);
+        const ignoreGame = (event) => { if (!loaded) prevent(event); };
+        document.getElementById('games').addEventListener('pointerdown', ignoreGame, true);
+        document.getElementById('games').addEventListener('click', ignoreGame, true);
+        document.querySelector('script[type="module"]').addEventListener('error', fail);
+        Object.assign(window, { unreadableFirstLoad: {
+          ready() {
+            if (loaded || failed) return false;
+            loaded = true;
+            clearTimeout(timer);
+            const start = requested;
+            normal();
+            if (start) label('starting', 'Starting…');
+            return start;
+          },
+          started() {
+            if (loaded) normal();
+          },
+          failed: fail,
+        } });
+      })();
+    </script>
   </body>
 </html>
