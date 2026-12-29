@@ -1102,13 +1102,15 @@ let before = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame);
   // After a stall or a hidden tab, carry on from here instead of jumping ahead.
-  const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
+  const elapsed = Math.max(0, (now - before) / 1000);
+  const dt = Math.min(0.05, elapsed);
+  const realDt = Math.min(1, elapsed);
   before = now;
   input.poll();
   watchStaffPad();
   // Frames stop while the player looks up their username in another app, so that time does not count.
-  if (claim.open && (typingLeft -= dt) <= 0) claim.close();
-  if (booth && staff.open && !document.hidden && (staffLeft -= dt) <= 0) staff.close();
+  if (claim.open && (typingLeft -= realDt) <= 0) claim.close();
+  if (booth && staff.open && !document.hidden && (staffLeft -= realDt) <= 0) staff.close();
   if (!staff.open && !claim.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);

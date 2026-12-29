@@ -886,6 +886,29 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'keyboard, dialog-button, mouse, touch and gamepad activity reset the timeout; hidden time is paused and the visitor clears after the title timer resumes';
   },
 
+  async 'staff settings count elapsed time at sparse frame rates'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => sessionStorage.setItem('unreadable.player.name', 'KAI'));
+    const page = await open(ctx, `${url}/?booth`, true);
+    await settle(page);
+    await page.clock.install();
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    await page.click('#open-staff');
+    await page.evaluate(() => {
+      let first = true;
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), first ? (first = false, 10_000) : 333);
+      window.cancelAnimationFrame = (timer) => window.clearTimeout(timer);
+    });
+    const staffIsOpen = () => page.evaluate(() => (document.getElementById('staff') as HTMLDialogElement).open);
+    await page.clock.runFor(10_000);
+    assert.equal(await staffIsOpen(), true, 'a long gap in frames closed the staff settings immediately');
+    await page.clock.runFor(54_000);
+    assert.equal(await staffIsOpen(), true, 'the staff timeout expired before 60 elapsed seconds');
+    await page.clock.runFor(6_000);
+    assert.equal(await staffIsOpen(), false, 'the staff timeout did not expire after 60 elapsed seconds at about three frames per second');
+    return 'a ten-second frame gap counted as at most one second, then sparse frames closed the settings after 60 elapsed seconds';
+  },
+
   async 'the home cards wait, retry after a failure, and stay first offline'(b) {
     const online = await serveGame(0, boardWithChampions());
     try {
