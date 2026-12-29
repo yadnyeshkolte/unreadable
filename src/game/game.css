@@ -389,6 +389,18 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
   #scribble { font-size: clamp(28px, 9.5vw, 80px); }
   #verdict { font-size: clamp(24px, 7.5vw, 60px); }
 }
+@media (min-width: 700px) and (max-width: 1100px) and (orientation: portrait) {
+  #title .bubble::before { height: 0.9em; }
+}
+@media (min-width: 700px) and (max-width: 899px) and (orientation: portrait) {
+  #title .logo { font-size: min(19vw, 12vh, calc(23vh - 155px)); }
+}
+@media (min-width: 700px) and (max-width: 799px) and (orientation: portrait) {
+  #title .says { font-size: clamp(14px, 2.4vw, 19px); }
+}
+@media (min-width: 800px) and (max-width: 899px) and (orientation: portrait) {
+  #title .says { font-size: clamp(14px, 3.1vw, 27px); }
+}
 @media (min-aspect-ratio: 1/1) and (min-width: 900px) and (max-width: 1100px) {
   #games button { padding-inline: 0.6em; }
 }

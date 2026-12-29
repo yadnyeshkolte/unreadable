@@ -44,6 +44,28 @@ function boardWithChampions() {
   store.world = world;
   return store;
 }
+function titleBoxes(page: Page) {
+  return page.evaluate(() => {
+    const bubble = document.querySelector<HTMLElement>('.says')!, bubbleRect = bubble.getBoundingClientRect();
+    const pseudo = getComputedStyle(bubble, '::before');
+    const rect = (element: Element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const left = bubbleRect.left + parseFloat(pseudo.left), top = bubbleRect.top + parseFloat(pseudo.top);
+    const width = parseFloat(pseudo.width), height = parseFloat(pseudo.height);
+    return {
+      bubble: rect(bubble),
+      tail: { left, right: left + width, top, bottom: top + height },
+      logoFont: parseFloat(getComputedStyle(document.querySelector<HTMLElement>('#title .logo')!).fontSize),
+      logoLines: [...document.querySelectorAll<HTMLElement>('#title .logo > span')].map((line, index) => ({ line: index + 1, ...rect(line) })),
+      heads: [...document.querySelectorAll<HTMLImageElement>('#games .hunter')].map((head) => ({
+        level: head.closest('button')!.dataset.level!,
+        ...rect(head),
+      })).filter(({ left, right, top, bottom }) => right > left && bottom > top),
+    };
+  });
+}
 /** The game appears once its characters have loaded, so it may not be there yet. */
 const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout });
 async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
@@ -1131,6 +1153,82 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
     assert.ok(found, 'the title demo did not dodge any hand');
     return 'title demo dodged after a measured human-like delay';
+  },
+
+  async 'tablet title bubbles stay clear of every chosen hunter'(b) {
+    const online = await serveGame(0, boardWithChampions());
+    const sizes = [[768, 1024], [820, 1180], [834, 1194], [1024, 1366]] as const;
+    const levels = ['castle', 'heist', 'storm'] as const;
+    const failures: string[] = [];
+    const clearances = new Map<number, number[]>();
+    const logoSizes = new Map<number, number>();
+    try {
+      const ctx = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
+      const page = await open(ctx, online.url);
+      await until(page, 'screen === "title"');
+      await page.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((el) => el.textContent?.startsWith('ACE ')));
+      if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-768x1024.png` });
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        if (width === 820 && process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-820x1180.png` });
+        for (const level of levels) {
+          await page.locator(`#games [data-level="${level}"]`).click();
+          await page.waitForTimeout(300);
+          const metrics = await titleBoxes(page), { bubble, tail, heads, logoLines } = metrics;
+          const overlaps = (box: typeof bubble, head: typeof heads[number]) => box.left < head.right && box.right > head.left && box.top < head.bottom && box.bottom > head.top;
+          const overlapsLine = (box: typeof bubble, line: typeof logoLines[number]) => box.left < line.right && box.right > line.left && box.top < line.bottom && box.bottom > line.top;
+          const expectedLogoFont = width < 900 ? Math.min(width * 0.19, height * 0.12, height * 0.23 - 155) : Math.min(width * 0.19, height * 0.12);
+          const minLogoFont = width === 768 ? 78 : width < 900 ? 110 : expectedLogoFont;
+          logoSizes.set(width, metrics.logoFont);
+          if (metrics.logoFont < minLogoFont - 0.1) failures.push(`logo font is too small at ${width}x${height}: ${metrics.logoFont}px (minimum ${minLogoFont}px)`);
+          if (Math.abs(metrics.logoFont - expectedLogoFont) >= 0.1) failures.push(`logo font is wrong at ${width}x${height}: ${metrics.logoFont}px (expected ${expectedLogoFont}px)`);
+          for (const head of heads) {
+            if (overlaps(bubble, head) || overlaps(tail, head)) failures.push(`the ${head.level} hunter touches the speech bubble when ${level} is chosen at ${width}x${height}: ${JSON.stringify(metrics)}`);
+          }
+          for (const line of logoLines) {
+            if (overlapsLine(bubble, line) || overlapsLine(tail, line)) failures.push(`the speech bubble or tail touches logo line ${line.line} when ${level} is chosen at ${width}x${height}: ${JSON.stringify(metrics)}`);
+          }
+          const edge = Math.max(bubble.bottom, tail.bottom);
+          const left = Math.min(bubble.left, tail.left), right = Math.max(bubble.right, tail.right);
+          const under = heads.filter((head) => head.left < right && head.right > left && head.bottom > bubble.top);
+          const gap = under.length ? Math.min(...under.map((head) => head.top)) - edge : Infinity;
+          const measured = clearances.get(width) ?? [];
+          measured.push(gap);
+          clearances.set(width, measured);
+          if (gap < 10) failures.push(`bubble-to-head gap is under 10px at ${width}x${height}: ${gap}px (${JSON.stringify(metrics)})`);
+        }
+      }
+      for (const width of [768, 820, 834]) {
+        const closest = Math.min(...clearances.get(width)!);
+        if (closest > 25) failures.push(`closest bubble-to-head gap exceeds 25px at ${width}px wide: ${closest}px`);
+      }
+      await ctx.close();
+
+      const challengeContext = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
+      const challengePage = await open(challengeContext, `${online.url}/#${challengeCard}`);
+      await until(challengePage, 'screen === "title"');
+      await challengePage.waitForFunction(() => document.querySelector('#games [aria-pressed="true"] .hunter') !== null);
+      await challengePage.waitForTimeout(300);
+      const metrics = await titleBoxes(challengePage), { bubble, tail, heads, logoLines } = metrics;
+      const overlaps = (box: typeof bubble, head: typeof heads[number]) => box.left < head.right && box.right > head.left && box.top < head.bottom && box.bottom > head.top;
+      const overlapsLine = (box: typeof bubble, line: typeof logoLines[number]) => box.left < line.right && box.right > line.left && box.top < line.bottom && box.bottom > line.top;
+      if (metrics.logoFont < 78) failures.push(`logo font is too small on the challenge at 768x1024: ${metrics.logoFont}px`);
+      for (const head of heads) if (overlaps(bubble, head) || overlaps(tail, head)) failures.push(`the challenge bubble touches the ${head.level} hunter at 768x1024: ${JSON.stringify(metrics)}`);
+      for (const line of logoLines) if (overlapsLine(bubble, line) || overlapsLine(tail, line)) failures.push(`the challenge bubble or tail touches logo line ${line.line} at 768x1024: ${JSON.stringify(metrics)}`);
+      await challengeContext.close();
+      if (process.env.CHECK_SCREENSHOTS) {
+        const phoneContext = await b.newContext({ viewport: { width: 390, height: 844 } });
+        const phonePage = await open(phoneContext, online.url);
+        await until(phonePage, 'screen === "title"');
+        await phonePage.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((el) => el.textContent?.startsWith('ACE ')));
+        await phonePage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-390x844.png` });
+        await phoneContext.close();
+      }
+      assert.equal(failures.length, 0, failures.join('\n'));
+      const fontReadings = sizes.map(([width]) => `${width}:${logoSizes.get(width)!.toFixed(1)}px`).join(', ');
+      const gapReadings = sizes.map(([width]) => `${width}:${Math.min(...clearances.get(width)!).toFixed(1)}px`).join(', ');
+      return `three selected hunters at four upright tablet sizes and a friend’s challenge stay clear of the bubble (logo ${fontReadings}; closest gaps ${gapReadings})`;
+    } finally { online.stop(); }
   },
 
   async 'score, clock and bubble stay clear of each other and the gates'(b, url) {
