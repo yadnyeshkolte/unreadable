@@ -479,7 +479,7 @@ function drawGames(): void {
   document.body.dataset.level = level;
   for (const card of cards) {
     const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0];
-    const best = gameBest(here, there, all?.champions[id]);
+    const best = gameBest(here, there, all?.champions[id], world.waiting);
     card.setAttribute('aria-pressed', String(id === level));
     card.toggleAttribute('data-record', best.kind === 'record');
     card.querySelector('.game-name')!.textContent = theme.name;

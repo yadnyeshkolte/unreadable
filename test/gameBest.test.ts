@@ -31,6 +31,20 @@ describe('game card best', () => {
       .toEqual({ kind: 'today', text: 'KAI 21,300' });
   });
 
+  it('shows a local score at once while the world board is waiting', () => {
+    expect(gameBest({ name: 'KAI', points: 21_300 }, null, null, true))
+      .toEqual({ kind: 'today', text: 'KAI 21,300' });
+  });
+
+  it('holds the record label while the world board is waiting', () => {
+    expect(gameBest(null, null, null, true)).toEqual({ kind: 'waiting', text: '…' });
+  });
+
+  it('keeps a known record visible while the world board is waiting for a refresh', () => {
+    expect(gameBest(null, null, { name: 'YAD', points: 48_150 }, true))
+      .toEqual({ kind: 'record', text: 'YAD 48,150' });
+  });
+
   it('cleans names before showing them', () => {
     expect(gameBest({ name: 'fuk', points: 21_300 }, null, null))
       .toEqual({ kind: 'today', text: 'YOU 21,300' });

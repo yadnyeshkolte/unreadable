@@ -3,12 +3,14 @@ import type { Level } from '../engine/types.ts';
 import { proofOf } from './proof.ts';
 import { worldDay, type Network, type World } from './world.ts';
 
-const FRESH = 5 * 60_000, PATIENCE = 6000;
+const FRESH = 5 * 60_000, RETRY = 20_000, PATIENCE = 6000;
 
 /** The world board, seen from the game. Without a network or a server it is simply not there, and nothing waits for it. */
 export class WorldBoard {
   #world: World | null = null;
-  #at = -Infinity;
+  #nextAttempt = -Infinity;
+  #loading = false;
+  #waiting = false;
   readonly #on: boolean;
   private readonly changed: () => void;
 
@@ -23,11 +25,23 @@ export class WorldBoard {
     return w && w.day < worldDay(Date.now()) ? { ...w, today: { castle: [], heist: [], storm: [] } } : w;
   }
 
-  /** Asks again at most every five minutes. */
+  get waiting(): boolean { return this.#waiting; }
+
+  /** Tries again five minutes after success, or twenty seconds after failure. */
   load(): void {
-    if (!this.#on || !navigator.onLine || performance.now() - this.#at < FRESH) return;
-    this.#at = performance.now();
-    void this.ask('/api/scores').then((r) => this.take(r as World | null));
+    if (!this.#on || !navigator.onLine) {
+      if (this.#waiting) { this.#waiting = false; this.changed(); }
+      return;
+    }
+    if (this.#loading || performance.now() < this.#nextAttempt) return;
+    this.#loading = true;
+    this.#waiting = this.#world === null;
+    this.changed();
+    void this.ask('/api/scores').then((r) => {
+      const succeeded = this.take(r as World | null);
+      this.#loading = false;
+      this.#nextAttempt = performance.now() + (succeeded ? FRESH : RETRY);
+    });
   }
 
   /** Sends a run to be played again. When it is the best ever, the answer holds the key to add an account. */
@@ -48,10 +62,16 @@ export class WorldBoard {
     return !!got?.world;
   }
 
-  private take(world: World | null): void {
-    if (!this.#on || typeof world?.rev !== 'number' || !world.today || !world.champions || world.rev < (this.#world?.rev ?? -1)) return;
+  private take(world: World | null): boolean {
+    if (!this.#on) return false;
+    this.#waiting = false;
+    if (typeof world?.rev !== 'number' || !world.today || !world.champions || world.rev < (this.#world?.rev ?? -1)) {
+      this.changed();
+      return false;
+    }
     this.#world = world;
     this.changed();
+    return true;
   }
 
   private async ask(where: string, body?: unknown): Promise<unknown> {

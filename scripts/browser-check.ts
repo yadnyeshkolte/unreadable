@@ -38,6 +38,12 @@ async function open(ctx: BrowserContext, url: string, lesson = false): Promise<P
   return page;
 }
 const game = <T>(page: Page, read: string) => page.evaluate(`unreadable.${read}`) as Promise<T>;
+function boardWithChampions() {
+  const store = memoryStore(), world = emptyWorld(worldDay(Date.now()));
+  for (const [i, level] of LEVEL_IDS.entries()) world.champions[level] = { name: 'ACE', points: 48_000 + i * 100, day: world.day };
+  store.world = world;
+  return store;
+}
 /** The game appears once its characters have loaded, so it may not be there yet. */
 const until = (page: Page, test: string, timeout = 30_000) => page.waitForFunction(`window.unreadable && (unreadable.${test})`, null, { timeout });
 async function assertVerdictFits(page: Page, width: number, surface: string): Promise<void> {
@@ -778,6 +784,62 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await report.click('.home-link');
     await until(report, 'screen === "title"');
     return 'left by key and by button; one name and one report for every game, still there after 38 seconds and after closing the page';
+  },
+
+  async 'the home cards wait, retry after a failure, and stay first offline'(b) {
+    const online = await serveGame(0, boardWithChampions());
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+      let answer!: () => void, requested!: () => void;
+      const held = new Promise<void>((release) => { answer = release; });
+      const sawRequest = new Promise<void>((resolve) => { requested = resolve; });
+      await ctx.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'GET') { requested(); await held; }
+        await route.continue();
+      });
+      const page = await open(ctx, online.url);
+      await sawRequest;
+      await until(page, 'screen === "title"');
+      const best = page.locator('#games .game-best');
+      assert.deepEqual(await best.allTextContents(), ['…', '…', '…'], 'cards claimed there was no record while the board was still waiting');
+      const before = await page.locator('#games button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      answer();
+      await page.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((el) => el.textContent?.startsWith('ACE ')));
+      const after = await page.locator('#games button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+      assert.deepEqual(after.map((height) => Math.round(height * 100)), before.map((height) => Math.round(height * 100)), 'the cards changed height when the world board answered');
+      assert.deepEqual(await best.allTextContents(), ['ACE 48,000', 'ACE 48,100', 'ACE 48,200']);
+      await ctx.close();
+
+      const retryContext = await b.newContext({ viewport: { width: 1280, height: 800 } });
+      let requests = 0;
+      await retryContext.route('**/api/scores', async (route) => {
+        if (route.request().method() === 'GET' && ++requests === 1) await route.fulfill({ status: 200, contentType: 'application/json', body: '{invalid' });
+        else await route.continue();
+      });
+      const retryPage = await open(retryContext, online.url);
+      await until(retryPage, 'screen === "title"');
+      await retryPage.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((el) => el.textContent === 'Be the first'));
+      await retryPage.waitForTimeout(20_050);
+      await retryPage.keyboard.press('ArrowUp');
+      await until(retryPage, 'screen === "play"');
+      await retryPage.keyboard.press('Escape');
+      await until(retryPage, 'screen === "title"');
+      await retryPage.waitForFunction(() => [...document.querySelectorAll('#games .game-best')].every((el) => el.textContent?.startsWith('ACE ')));
+      assert.equal(requests, 2, 'the board did not make its next request after the 20-second failure backoff');
+      await retryContext.close();
+
+      const offlineContext = await b.newContext({ viewport: { width: 1280, height: 800 } });
+      await offlineContext.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+      let offlineRequests = 0;
+      await offlineContext.route('**/api/scores', async (route) => { offlineRequests++; await route.continue(); });
+      const offlinePage = await open(offlineContext, online.url);
+      await until(offlinePage, 'screen === "title"');
+      assert.deepEqual(await offlinePage.locator('#games .game-best').allTextContents(), ['Be the first', 'Be the first', 'Be the first']);
+      assert.equal(offlineRequests, 0, 'the board was contacted while navigator.onLine was false');
+      await offlineContext.close();
+      return 'delayed records reserve card height; a failure retries after 20 seconds; offline cards say Be the first';
+    } finally { online.stop(); }
   },
 
   async 'the world board plays the run again and shows the champion an account box'(b) {
