@@ -233,6 +233,7 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 
 /* Sign */
 #sign { place-content: center; justify-items: center; gap: 2.6vmin; text-align: center; }
+#end:focus, #sign:focus, #report:focus { outline: none; }
 #sign::before, #report::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(rgb(13 12 44 / 0.93), rgb(38 18 66 / 0.86)); }
 #sign-points { font-size: clamp(44px, min(19vmin, 15.5vw), 230px); color: var(--coin); }
 #sign-points.long { font-size: clamp(32px, min(19vmin, 10.5vw), 230px); }

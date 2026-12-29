@@ -179,6 +179,7 @@ function show(next: Screen): void {
   screen = next;
   since = 0;
   document.body.dataset.screen = next;
+  if (next === 'end' || next === 'sign' || next === 'report') $(next).focus({ preventScroll: true });
   if (next === 'lesson' || next === 'play') firstLoad?.started();
   frameTitle();
   // A record that was sent while the next run had already started. A moment later, or the Escape that left the run closes the form too.

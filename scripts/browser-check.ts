@@ -363,6 +363,33 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return readings.filter((line) => line.includes('390x844') || line.includes('360x740')).join('; ');
   },
 
+  async 'focus follows the end, letters and report without scrolling'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await open(ctx, `${url}/?soak&speed=20`);
+    const focus = async (id: string) => {
+      const result = await page.evaluate((sectionId) => {
+        const section = document.getElementById(sectionId)!;
+        return {
+          focused: document.activeElement === section,
+          tabIndex: section.getAttribute('tabindex'),
+          name: section.getAttribute('aria-label') || section.getAttribute('aria-labelledby'),
+          outline: getComputedStyle(section).outlineStyle,
+          scrollY: window.scrollY,
+        };
+      }, id);
+      assert.deepEqual(result, { focused: true, tabIndex: '-1', name: id === 'sign' ? 'sign-place' : id === 'end' ? 'Run results' : 'Your report', outline: 'none', scrollY: 0 }, `focus did not move to #${id} without scrolling`);
+    };
+    await until(page, 'screen === "end"', 30_000);
+    await focus('end');
+    assert.equal(await page.getAttribute('#claim', 'aria-labelledby'), 'claim-title', 'the account box needs its heading as its name');
+    assert.equal(await page.getAttribute('#staff', 'aria-labelledby'), 'staff-title', 'staff settings need their heading as a name');
+    await until(page, 'screen === "sign"', 10_000);
+    await focus('sign');
+    await until(page, 'screen === "report"', 10_000);
+    await focus('report');
+    return 'the end, the letters and the report receive named focus without moving the page';
+  },
+
   async 'how-to-play intro text contrasts with every pixel behind it'(b, url) {
     const sizes = [[1366, 768], [390, 844]] as const;
     const context = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
