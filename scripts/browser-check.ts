@@ -808,6 +808,62 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'left by key and by button; one name and one report for every game, still there after 38 seconds and after closing the page';
   },
 
+  async 'staff settings close after a minute without activity'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => {
+      sessionStorage.setItem('unreadable.player.name', 'KAI');
+      const pad = { index: 0, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      Object.assign(window, { pad });
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    const page = await open(ctx, `${url}/?booth`, true);
+    await settle(page);
+    await page.clock.install();
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/);
+    await page.click('#open-staff');
+    const staffIsOpen = () => page.evaluate(() => (document.getElementById('staff') as HTMLDialogElement).open);
+    await page.clock.runFor(61_000);
+    assert.equal(await staffIsOpen(), false, 'staff settings stayed open after 60 idle seconds');
+    await page.click('#open-staff');
+    const waitsForActivity = async (how: string, act: () => Promise<void>) => {
+      await page.clock.runFor(59_000);
+      assert.equal(await staffIsOpen(), true, `staff settings closed before ${how}`);
+      await act();
+    };
+
+    await waitsForActivity('keyboard activity', () => page.keyboard.press('x'));
+    await waitsForActivity('a settings button', () => page.locator('#staff [data-do="copy"]').evaluate((button) => (button as HTMLButtonElement).click()));
+    await waitsForActivity('mouse movement', async () => {
+      const box = (await page.locator('#staff').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    });
+    await waitsForActivity('a finger moving over the settings', () => page.locator('#staff').dispatchEvent('pointermove', { pointerType: 'touch' }));
+    await waitsForActivity('a gamepad button', async () => {
+      await page.evaluate(() => { (window as unknown as { pad: { buttons: { pressed: boolean }[] } }).pad.buttons[12]!.pressed = true; });
+      await page.clock.runFor(50);
+      await page.evaluate(() => { (window as unknown as { pad: { buttons: { pressed: boolean }[] } }).pad.buttons[12]!.pressed = false; });
+      await page.clock.runFor(50);
+    });
+
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }));
+    await page.clock.runFor(120_000);
+    assert.equal(await staffIsOpen(), true, 'time in a hidden tab closed the staff settings');
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }));
+    await page.clock.runFor(59_000);
+    assert.equal(await staffIsOpen(), true, 'staff settings closed before 60 visible idle seconds');
+    await page.clock.runFor(2_000);
+    assert.equal(await staffIsOpen(), false, 'staff settings stayed open after 60 visible idle seconds');
+    assert.match((await page.textContent('#who'))!, /^Playing as KAI/, 'opening staff settings counted against the visitor title timeout');
+    await page.clock.runFor(86_000);
+    const visitor = await page.evaluate(() => ({ visible: !document.getElementById('who')!.hidden, name: sessionStorage.getItem('unreadable.player.name') }));
+    assert.deepEqual({ visible: visitor.visible, name: visitor.name }, { visible: true, name: 'KAI' }, `the title reset before its usual 90-second timeout: ${JSON.stringify(visitor)}`);
+    await page.clock.runFor(5_000);
+    const cleared = await page.evaluate(() => ({ visible: !document.getElementById('who')!.hidden, name: sessionStorage.getItem('unreadable.player.name') }));
+    assert.deepEqual(cleared, { visible: false, name: null }, 'the stand did not clear the last visitor after its usual title timeout');
+    return 'keyboard, dialog-button, mouse, touch and gamepad activity reset the timeout; hidden time is paused and the visitor clears after the title timer resumes';
+  },
+
   async 'the home cards wait, retry after a failure, and stay first offline'(b) {
     const online = await serveGame(0, boardWithChampions());
     try {
@@ -1586,8 +1642,8 @@ async function check(name: string): Promise<void> {
 }
 const only = process.env.CHECK_ONLY?.split('|');
 const names = Object.keys(checks).filter((name) => !only || only.some((part) => name.includes(part)));
-// The title demo times a reaction with a clock, the music check opens a browser of its own and the lesson check opens three games, so like the frame rate they need a quiet computer.
-const quiet = names.filter((n) => /^(the title demo|music plays|the first-time)/.test(n));
+// The title demo times a reaction with a clock, the music check opens a browser of its own, the lesson opens three games and the staff timeout simulates minutes of frames, so they need a quiet computer.
+const quiet = names.filter((n) => /^(the title demo|music plays|the first-time|staff settings)/.test(n));
 const long = names.filter((n) => /^a (full run|player who)|^(three games|leaving|early, shut|score, clock|the end of|the world board)/.test(n));
 // Four at a time, the long ones first. With more, one graphics chip draws so many games that they all run late.
 const waiting = [...long, ...names.filter((n) => !long.includes(n) && !quiet.includes(n))];

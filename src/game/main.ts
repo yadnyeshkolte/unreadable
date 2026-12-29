@@ -71,6 +71,8 @@ type Screen = 'title' | 'lesson' | 'play' | 'end' | 'sign' | 'report';
 const END_SECONDS = 15;
 const SIGN_SECONDS = 25;
 const REPORT_SECONDS = 35;
+/** Close the booth settings if nobody is using them. */
+const STAFF_SECONDS = 60;
 /** A shared link holds this many runs. More would make it too long for some chat apps. */
 const LINK_RUNS = 10;
 /** Presses are ignored for a moment after a screen appears, so nobody skips it by accident. */
@@ -95,6 +97,7 @@ interface Saved { run: Run; name: string; place: number }
 let saved: Saved | null = null;
 /** Three letters, once somebody has signed, with their runs and records. */
 const player = openPlayer(space, booth);
+let staffLeft = 0;
 /** The run of this player that is open in the report. Null shows all of them together. */
 let opened: number | null = null;
 /** The number this run was built from. With it the world board can play the run again. */
@@ -802,7 +805,8 @@ function onward(): void {
 
 function press(p: Press, at: number, tapped: boolean): void {
   if (claim.open) { waitForTyping(); if (p === 'back') claim.close(); return; }
-  if (staff.open || stage.blind) return;
+  if (staff.open) { if (booth) staffLeft = STAFF_SECONDS; return; }
+  if (stage.blind) return;
   sound.wake();
   if (p === 'back') { if (screen === 'play' || screen === 'lesson' || graceOver()) goBack(); return; }
   if (screen === 'lesson') {
@@ -977,13 +981,38 @@ $('claim-form').addEventListener('submit', async (e) => {
 const staff = $<HTMLDialogElement>('staff');
 const status = $('staff-status');
 const todaysRuns = () => LEVEL_IDS.flatMap((l) => boards[l].day(dayOf(Date.now())));
+function staffActivity(): void {
+  if (booth && staff.open) staffLeft = STAFF_SECONDS;
+}
+let staffPadButtons = new Set<string>();
+function watchStaffPad(): void {
+  if (!booth || !staff.open) { staffPadButtons.clear(); return; }
+  const pressed = new Set<string>();
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    if (!pad) continue;
+    pad.buttons.forEach((button, index) => {
+      if (!button.pressed) return;
+      const id = `${pad.index}:${index}`;
+      if (!staffPadButtons.has(id)) staffActivity();
+      pressed.add(id);
+    });
+  }
+  staffPadButtons = pressed;
+}
 function openStaff(): void {
   const n = todaysRuns().length;
   status.textContent = `${n} ${n === 1 ? 'run' : 'runs'} on today's three boards.${LEVEL_IDS.every((l) => boards[l].storageWorks) ? '' : ' This browser is not saving scores. They will be lost when the page closes.'}`;
+  if (booth) staffLeft = STAFF_SECONDS;
   staff.showModal();
 }
 $('open-staff').hidden = !booth;
 $('open-staff').addEventListener('click', openStaff);
+if (booth) {
+  window.addEventListener('keydown', staffActivity, true);
+  staff.addEventListener('click', staffActivity);
+  staff.addEventListener('pointerdown', staffActivity);
+  staff.addEventListener('pointermove', staffActivity);
+}
 staff.addEventListener('click', async (e) => {
   switch ((e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do) {
     case 'fullscreen':
@@ -1075,8 +1104,10 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000));
   before = now;
   input.poll();
+  watchStaffPad();
   // Frames stop while the player looks up their username in another app, so that time does not count.
   if (claim.open && (typingLeft -= dt) <= 0) claim.close();
+  if (booth && staff.open && !document.hidden && (staffLeft -= dt) <= 0) staff.close();
   if (!staff.open && !claim.open && !stage.blind) for (let i = 0; i < speed; i++) step(dt);
   sound.tick();
   stage.render(dt);
