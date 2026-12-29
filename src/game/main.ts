@@ -686,7 +686,7 @@ function toEnd(run: Run): void {
     ...(LEVELS[level].oneCatch ? [['Walls passed', String(run.rounds.length - Number(run.lost))] as [string, string]] : []),
     ['Hands dodged', met ? `${s.dodged} of ${met}` : 'none came'],
     ['Fastest dodge', Number.isFinite(fastest) ? `${(fastest / 1000).toFixed(2)} s` : 'none yet'],
-    ['Longest streak', String(run.bestStreak)],
+    ['Longest in a row', String(run.bestStreak)],
   ];
   $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
   // After one or two walls the number says nothing.

@@ -2361,7 +2361,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         $('end-points').textContent = '1,144,500'; $('end-points').classList.add('long');
         $('end-best').textContent = 'New best! 104,250 better'; $('end-best').classList.add('new'); $('end-best').style.animation = 'none';
         $('end-habit').textContent = 'I know you now. You moved one gate along, left to middle to right, 14 of 28 times.';
-        $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest streak|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd>${row.split('|')[1]}</dd></div>`).join('');
+        $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest in a row|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd>${row.split('|')[1]}</dd></div>`).join('');
         return ['end-habit', 'end-result', 'end-points', 'end-best', 'end-facts', 'end-again', 'end-sign'].map((id) => {
           const range = document.createRange();
           range.selectNodeContents($(id));
