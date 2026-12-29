@@ -165,7 +165,9 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 |---|---|
 | **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** in three rounds ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
 | **Junie** again | Wrote **the dodge**, the best second of the game: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then most of the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
-| **JetBrains Air**, inside WebStorm | Where Junie was given each task, and where its changes were read before the next one |
+| **Junie as a team** | Separate sessions of Junie Lite search, repair and review, started from the JetBrains Air CLI. [One fault from start to finish](AI_SHOWCASE.md#5-one-junie-becomes-a-team). Its rules and a skill are in [`.junie`](.junie) |
+| **The JetBrains Air bot** | Reviews every [pull request](https://github.com/yadnyeshkolte/unreadable/pulls?q=is%3Apr) before it is merged |
+| **JetBrains Air**, inside WebStorm | Where Junie was given the first tasks, and where its changes were read before the next one |
 | **WebStorm** | The project's editor. Its inspections have been run on every TypeScript, style and page file, and led to small fixes in six of them. Its `.idea` folder is in this repository |
 
 Junie did not write everything. Its token budget ran out during the last step, and other AI coding agents built the first version, the look of the three worlds and the sounds. **[The full story, with what went wrong](AI_SHOWCASE.md).**

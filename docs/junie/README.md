@@ -1,6 +1,6 @@
-# The seven requests to Junie
+# Requests to Junie, word for word
 
-This is what Junie was asked, word for word, in the order it was sent. The first five went to Junie in WebStorm, the last two to Junie in the terminal, with its free model, Junie Lite. An AI assistant drafted the requests and tested the results. A person read them, gave them to Junie, played the game and decided what was not good enough. [What came back, and what went wrong](../../AI_SHOWCASE.md)
+This is what Junie was asked, word for word, in the order it was sent. The first five went to Junie in WebStorm. The others went to its free model, Junie Lite, in the terminal, and from 8 on through the JetBrains Air CLI. An AI assistant drafted the requests and tested the results. Up to 7 a person read each one and gave it to Junie. From 8 on the assistant started the sessions, after the owner had asked for a team and set its limits. [What came back, and what went wrong](../../AI_SHOWCASE.md)
 
 | Request | What it asked for | Where it ended up |
 |---|---|---|
@@ -11,5 +11,10 @@ This is what Junie was asked, word for word, in the order it was sent. The first
 | [5. The dodge on screen](5-dodge-on-screen.md) | The hand, the slow motion, the green gate | [`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a), stopped by an empty budget and finished in the next commit |
 | [6. A record to beat](6-record-to-beat.md) | On a day when nobody has played, each game card shows the all-time record | [`cb77448`](https://github.com/yadnyeshkolte/unreadable/commit/cb77448), with 7 |
 | [7. Two things that went back](7-record-fixes.md) | Long scores ran out of the card on tall screens, and the text on phones was too small | the same commit |
+| [8. A search](8-search-iphone.md) | What goes wrong on an iPhone, by reading the code only | Five points: three repaired, two left as they are |
+| [9. A repair](9-repair-notch.md) | Keep words and buttons clear of a notch | [`6863a52`](https://github.com/yadnyeshkolte/unreadable/commit/6863a52) and [`ab83792`](https://github.com/yadnyeshkolte/unreadable/commit/ab83792), after a correction by hand |
+| [10. A review](10-review-notch.md) | Read that repair with fresh eyes | One point, not followed, for a reason |
+
+Requests 8 to 10 are one example out of many. [How the team worked](../../AI_SHOWCASE.md#5-one-junie-becomes-a-team)
 
 The numbers in requests 4 and 5 are from that day. Some have been tuned since: the ones the game uses now are in [`src/engine/config.ts`](../../src/engine/config.ts).

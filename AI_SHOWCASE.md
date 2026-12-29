@@ -6,7 +6,8 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 
 - Junie wrote two features that players touch, **Challenge a friend** and **the dodge**, and later a small one, **the record to beat**.
 - That took [seven requests, printed here word for word](docs/junie/README.md). The first five fill a little over four hours of screen recordings.
-- An AI assistant tested Junie's work and drafted the requests. A person read them, gave them to Junie, played the game and decided.
+- Later Junie worked [as a team](#5-one-junie-becomes-a-team): some sessions only search, one repairs, another one reviews. The JetBrains Air bot reads every pull request.
+- An AI assistant tested Junie's work and drafted the requests. A person played the game, set the limits and decided.
 - Tests passed after the first request. The feature still went back with seven problems.
 - The dodge exists because a person played the game, with every test green, and said the words in the title.
 
@@ -17,6 +18,8 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 | The dodge: rules | Junie in Air | 18 files, 48 tests passing | One fairness test had become weaker, and simulated scores were off |
 | The dodge: on screen | Junie in Air | The hand, the green gate, the slow motion | The token budget ran out in the middle of an edit |
 | The record to beat | Junie Lite in the terminal | 5 files, 139 tests passing | Text that ran out of its card, which its own check had passed |
+| Searches, repairs, reviews | Junie Lite, most of it started from the JetBrains Air CLI | Four pull requests. 17 of their 23 commits hold code by Junie | Real faults that no test had seen, and several false alarms |
+| Every pull request | The JetBrains Air bot on GitHub | Seven reviews | Four real faults. One wrong note |
 | The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Small fixes in six files, and many false alarms |
 
 ## 1. Challenge a friend: passing is not finished
@@ -68,7 +71,32 @@ The first answer passed every test, its own new one too. Measured with a long na
 
 The second request gave the measurements, dropped the bad rule and said what the check must compare. The new check looks at three cards, three kinds of text and eight screen sizes. Result: [`cb77448`](https://github.com/yadnyeshkolte/unreadable/commit/cb77448).
 
-## 5. WebStorm's inspections
+## 5. One Junie becomes a team
+
+One long session gets used to its own work. So the last round used separate sessions of Junie Lite, each with one job, started from the JetBrains Air CLI:
+
+- **Finders** search one area and may not change a file. One read the code with an iPhone in mind, one walked through the game as a stranger, one compared about 200 statements in our texts with the code.
+- **Builders** get one fault that had been repeated or found in the code first, and a check that has to fail before the repair.
+- **Reviewers** see only the finished change and the questions we were unsure about.
+- **The JetBrains Air bot** then reads the pull request on GitHub. Nothing is merged before it approves.
+
+**One fault, from start to finish.** A [finder](docs/junie/8-search-iphone.md) saw that the page asks a phone for its whole screen, and that no style keeps away from the edges. Measured with an imitated notch, the button that leaves a run was covered completely. A [builder](docs/junie/9-repair-notch.md) moved everything inside the safe area, and its own check was green. But the clock, the "My guess" sign and the flying points are placed by the picture, and they had moved 59 pixels away from it. That was corrected by hand, and the check now measures it. A [reviewer](docs/junie/10-review-notch.md) wanted taps beside the notch to stop counting. We kept them, because the whole side of the screen belongs to a gate. Result: [pull request 4](https://github.com/yadnyeshkolte/unreadable/pull/4).
+
+What the others found, all of it with green tests:
+
+| Who | What |
+|---|---|
+| Reviewer | A run could go on the world board under letters that nobody had chosen, when the time for signing ran out |
+| Finder | At a stand, a friend's challenge stayed on the screen for the next visitor |
+| Finder | On a slow line the start button did nothing at first, and nothing said why |
+| Reviewer | Larger press areas covered the edge of the start button on a phone held sideways |
+| Air bot | On itch.io the link "About the game" could lead to an empty page while the game was loading |
+
+**What was wrong.** A finder called a card "cut off" because its picture was taken in the first tenth of a second of a movement. A reviewer said that a check could not pass, and it passed. A builder wrote a measuring script that never ended. The Air bot once suggested a change that would have put the clock under a notch. That is why every report was checked before anything was repaired. Five of the searches ended with nothing to repair, and that is a good result too.
+
+The rules that came out of this are in [`.junie/rules`](.junie/rules), and the way to search is a skill that any Junie session can load: [`.junie/skills/fault-hunt`](.junie/skills/fault-hunt/SKILL.md).
+
+## 6. WebStorm's inspections
 
 The inspections were run on the drawing code, then on the three games, and finally on every TypeScript, style and page file. In the last pass they found three fields that should have been read-only. Most other messages were false alarms: our helper is called `$`, so WebStorm took it for jQuery. The built game was identical before and after the fixes, which is how we knew nothing had to be played again.
 
