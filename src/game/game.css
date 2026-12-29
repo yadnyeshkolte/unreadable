@@ -58,7 +58,7 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #games button:hover { translate: 0 -0.3em; }
 #games [aria-pressed='true'] { --slip: var(--own); translate: 0 -0.7em; }
 /* The hunter behind the sign, with both hands on its edge. The ones not chosen stand in the shade. */
-#games .hunter { position: absolute; left: 50%; bottom: calc(100% - 0.75em); width: min(9.6em, 78%); translate: -50% 0; filter: brightness(0.62) saturate(0.7); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.2s; }
+#games .hunter { position: absolute; left: 50%; bottom: calc(100% - 0.75em); width: min(9.6em, 78%); height: auto; translate: -50% 0; filter: brightness(0.62) saturate(0.7); transform-origin: 50% 100%; transition: transform 0.25s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.2s; }
 #games button:hover .hunter, #games [aria-pressed='true'] .hunter { filter: none; transform: scale(1.14); }
 #games .game-name { grid-column: 1 / -1; font-size: 1.5em; padding-top: 0.25em; }
 #games .game-hard { font-weight: 900; }

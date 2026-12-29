@@ -777,6 +777,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         return { x: button.offsetLeft, y: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight };
       });
       assert.deepEqual(loading, original, 'the loading button moved or changed size');
+      assert.deepEqual(await page.locator('#games .hunter').evaluateAll((faces) => faces.map((face) => (face as HTMLImageElement).naturalWidth > 0)), [true, true, true], 'the faces wait for the characters');
       if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-loading-${name}.png` });
       await page.waitForTimeout(Math.max(0, 1000 - (Date.now() - charactersDelayedAt)));
       if (name === 'phone') await page.click('#start');
