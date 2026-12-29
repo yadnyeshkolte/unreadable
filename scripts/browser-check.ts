@@ -230,6 +230,67 @@ async function nextHand(page: Page): Promise<{ way: Gate; choice: Gate; rounds: 
 const otherGate = (a: Gate, b: Gate) => (3 - a - b) as Gate;
 
 const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
+  async 'how-to-play intro text contrasts with every pixel behind it'(b, url) {
+    const sizes = [[1366, 768], [390, 844]] as const;
+    const context = await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } });
+    try {
+      const page = await open(context, `${url}/how-to-play.html`);
+      const readings: { area: number[]; darkest: { rgb: number[]; luminance: number }; lightest: { rgb: number[]; luminance: number }; worst: number }[] = [];
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => document.fonts.ready);
+        if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-${width}x${height}.png` });
+        const region = await page.evaluate(() => {
+          const intro = document.querySelectorAll<HTMLElement>('header > p')[1]!;
+          const { x, y, width, height } = intro.getBoundingClientRect();
+          const foreground = getComputedStyle(intro).color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+          intro.style.color = 'transparent';
+          return { x, y, width, height, foreground };
+        });
+        if (process.env.CHECK_SCREENSHOTS) await page.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-${width}x${height}-hidden.png` });
+        const screenshot = await page.screenshot();
+        readings.push(await page.evaluate(async ({ data, box }) => {
+          const image = new Image();
+          await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error('could not read screenshot'));
+            image.src = data;
+          });
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          const x0 = Math.max(0, Math.ceil(box.x)), x1 = Math.min(canvas.width, Math.floor(box.x + box.width));
+          const y0 = Math.max(0, Math.ceil(box.y)), y1 = Math.min(canvas.height, Math.floor(box.y + box.height));
+          const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+          const luminance = (rgb: number[]) => rgb.map((channel) => {
+            const value = channel / 255;
+            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+          }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i]!, 0);
+          let darkest = { rgb: [0, 0, 0], luminance: Infinity }, lightest = { rgb: [0, 0, 0], luminance: -Infinity };
+          for (let i = 0; i < pixels.length; i += 4) {
+            const rgb = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!], value = luminance(rgb);
+            if (value < darkest.luminance) darkest = { rgb, luminance: value };
+            if (value > lightest.luminance) lightest = { rgb, luminance: value };
+          }
+          const ink = luminance(box.foreground);
+          const contrast = (background: number) => (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+          return { area: [x0, y0, x1, y1], darkest, lightest, worst: Math.min(contrast(darkest.luminance), contrast(lightest.luminance)) };
+        }, { data: `data:image/png;base64,${screenshot.toString('base64')}`, box: region }));
+        await page.evaluate(() => { document.querySelector<HTMLElement>('header > p:nth-of-type(2)')!.style.color = ''; });
+      }
+      const describe = ({ area, darkest, lightest, worst }: (typeof readings)[number], [width, height]: readonly [number, number]) => {
+        const hex = (rgb: number[]) => `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+        return `${width}x${height}: area ${area.join(',')}, darkest ${hex(darkest.rgb)} (L ${darkest.luminance.toFixed(3)}), lightest ${hex(lightest.rgb)} (L ${lightest.luminance.toFixed(3)}), contrast ${worst.toFixed(2)}:1`;
+      };
+      assert.ok(readings.every(({ worst }) => worst >= 4.5), `intro text falls below 4.5:1: ${readings.map((reading, i) => describe(reading, sizes[i]!)).join('; ')}`);
+      return readings.map((reading, i) => describe(reading, sizes[i]!)).join('; ');
+    } finally {
+      await context.close();
+    }
+  },
+
   async 'a full run, the crowd screen and a clean reset'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 640, height: 360 } });
     const crowd = await open(ctx, `${url}/crowd.html`);
