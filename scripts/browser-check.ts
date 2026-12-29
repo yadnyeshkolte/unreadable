@@ -956,7 +956,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
     await until(page, 'screen === "title"');
     const best = await page.locator('#games .game-best').allTextContents();
-    assert.equal(best[0], 'No score yet');
+    assert.equal(best[0], 'Be the first');
     assert.match(best[1]!, /^ZOE /);
     assert.match(best[2]!, /^LEO /);
     return `simulated players: the heist went on for ${walls[0]} walls, the storm ended at wall ${walls[1]}`;
@@ -1200,6 +1200,70 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
     assert.deepEqual(covered, [], 'the points card covers the verdict');
     return sizes.map((s) => s.join('x')).join(', ');
+  },
+  async 'game best text fits its cards at every size'(b) {
+    const sizes = [[1366, 768], [1920, 1080], [1024, 768], [768, 1024], [440, 900], [390, 844], [360, 740], [844, 390]] as const;
+    const cases = [
+      { kind: 'record', text: 'WMW 188,888', label: '"Record: "', tallLabel: '"Record"' },
+      { kind: 'today', text: 'WMW 188,888', label: '"Best today: "', tallLabel: '"Best"' },
+      { kind: 'first', text: 'Be the first', label: '"Best today: "', tallLabel: '"Best"' },
+    ] as const;
+    const online = await serveGame(0, memoryStore());
+    try {
+      const page = await open(await b.newContext({ viewport: { width: sizes[0][0], height: sizes[0][1] } }), online.url);
+      await settle(page);
+      for (const scenario of cases) {
+        await page.evaluate(({ kind, text }) => {
+          for (const card of document.querySelectorAll<HTMLElement>('#games button')) {
+            card.toggleAttribute('data-record', kind === 'record');
+            card.querySelector<HTMLElement>('.game-best')!.textContent = text;
+          }
+        }, scenario);
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          const tall = width <= height;
+          const metrics = await page.locator('#games button').evaluateAll((cards) => cards.map((card) => {
+            const best = card.querySelector<HTMLElement>('.game-best')!;
+            const stakes = card.querySelector<HTMLElement>('.game-stakes')!;
+            const range = document.createRange();
+            range.selectNodeContents(best);
+            const cardBox = card.getBoundingClientRect();
+            const cardStyle = getComputedStyle(card);
+            const stakesStyle = getComputedStyle(stakes);
+            return {
+              level: card.dataset.level,
+              text: best.textContent,
+              record: card.hasAttribute('data-record'),
+              label: getComputedStyle(best, '::before').content,
+              labelDisplay: getComputedStyle(best, '::before').display,
+              textRight: range.getBoundingClientRect().right,
+              textEdge: cardBox.right - Number.parseFloat(cardStyle.paddingRight),
+              lines: range.getClientRects().length,
+              cardHeight: cardBox.height,
+              bestFontSize: Number.parseFloat(getComputedStyle(best).fontSize),
+              stakesFontSize: Number.parseFloat(stakesStyle.fontSize),
+              stakesHidden: stakesStyle.display === 'none',
+            };
+          }));
+          for (const score of metrics) {
+            assert.equal(score.text, scenario.text, `${score.level} has the wrong score at ${width}x${height}`);
+            assert.equal(score.record, scenario.kind === 'record', `${score.level} has the wrong record marker at ${width}x${height}`);
+            assert.equal(score.label, tall ? scenario.tallLabel : scenario.label, `${score.level} has the wrong label at ${width}x${height}`);
+            if (tall) assert.equal(score.labelDisplay, 'block', `${score.level} label is not above the score at ${width}x${height}`);
+            assert.equal(score.lines, 1, `${score.level} score wraps at ${width}x${height}: ${JSON.stringify(score)}`);
+            assert.ok(score.textRight <= score.textEdge, `${score.level} score extends beyond the card's padding at ${width}x${height}: ${JSON.stringify(score)}`);
+            if (!score.stakesHidden) assert.ok(score.bestFontSize >= score.stakesFontSize, `${score.level} score font is smaller than its stakes at ${width}x${height}: ${JSON.stringify(score)}`);
+          }
+          if (tall) {
+            const heights = metrics.map((score) => score.cardHeight);
+            assert.ok(Math.max(...heights) - Math.min(...heights) <= 1, `the three cards have different heights at ${width}x${height}: ${JSON.stringify(heights)}`);
+          }
+        }
+      }
+      return sizes.map((size) => size.join('x')).join(', ');
+    } finally {
+      online.stop();
+    }
   },
   async 'nothing is cut off at common sizes'(b, url) {
     const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [360, 740], [844, 390], [640, 360]] as const;

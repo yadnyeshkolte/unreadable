@@ -66,8 +66,9 @@ kbd:nth-child(3) { background: #ff7d3c; }
 #games [data-level='heist'] .pips { --pips: 2; }
 #games [data-level='storm'] .pips { --pips: 3; }
 #games .game-stakes { grid-column: 1 / -1; font-weight: 600; line-height: 1.25; min-height: 2.5em; }
-#games .game-best { grid-column: 1 / -1; font-weight: 900; }
+#games .game-best { grid-column: 1 / -1; font-weight: 900; white-space: nowrap; }
 #games .game-best::before { content: 'Best today: '; font-weight: 600; }
+#games button[data-record] .game-best::before { content: 'Record: '; }
 /* A challenge is about one game, so only that sign stays. */
 #games[data-one] { grid-template-columns: minmax(0, 22em); }
 #games[data-one] button[aria-pressed='false'], #title:has(#games[data-one]) .choose-help { display: none; }
@@ -347,7 +348,9 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
   #games button { padding: 0.95em 0.7em 0.8em; align-content: start; grid-template-columns: 1fr; }
   #games .game-name { font-size: 1.22em; font-stretch: 110%; }
   #games .game-stakes { min-height: 5em; }
-  #games .game-best::before { content: 'Best: '; }
+  #games .game-best { white-space: normal; }
+  #games .game-best::before { content: 'Best'; display: block; }
+  #games button[data-record] .game-best::before { content: 'Record'; }
   .go { grid-row: 5; margin-top: 0; justify-content: center; }
   .start { font-size: clamp(20px, 5.6vw, 48px); }
   .choose-help { display: none; }
@@ -385,6 +388,9 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
   #call { flex-direction: column; text-align: center; bottom: 5%; max-width: calc(100vw - 32px); white-space: normal; }
   #scribble { font-size: clamp(28px, 9.5vw, 80px); }
   #verdict { font-size: clamp(24px, 7.5vw, 60px); }
+}
+@media (min-aspect-ratio: 1/1) and (min-width: 900px) and (max-width: 1100px) {
+  #games button { padding-inline: 0.6em; }
 }
 @media (max-height: 560px) {
   #end { gap: 8px; padding-block: 10px; }

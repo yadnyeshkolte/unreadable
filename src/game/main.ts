@@ -11,6 +11,7 @@ import { boardHtml } from '../shared/boardView.ts';
 import { crowdSender, type CrowdMessage } from '../shared/channel.ts';
 import { challengeProgress, challengeResult, challengeTitle, readChallenge, type ChallengeTarget } from '../shared/challenge.ts';
 import { cardPoints, decodeCard, encodeCard, type Card } from '../shared/codec.ts';
+import { gameBest } from '../shared/gameBest.ts';
 import { lookFor } from '../shared/looks.ts';
 import { cleanName } from '../shared/names.ts';
 import { goOffline } from '../shared/offline.ts';
@@ -477,12 +478,14 @@ function drawGames(): void {
   const today = dayOf(Date.now()), all = world.now;
   document.body.dataset.level = level;
   for (const card of cards) {
-    const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0], top = there && (!here || there.points >= here.points) ? there : here;
+    const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0];
+    const best = gameBest(here, there, all?.champions[id]);
     card.setAttribute('aria-pressed', String(id === level));
+    card.toggleAttribute('data-record', best.kind === 'record');
     card.querySelector('.game-name')!.textContent = theme.name;
     card.querySelector('.game-hard')!.textContent = theme.difficulty;
     card.querySelector('.game-stakes')!.textContent = theme.stakes;
-    card.querySelector('.game-best')!.textContent = top ? `${cleanName(top.name)} ${fmt(top.points)}` : 'No score yet';
+    card.querySelector('.game-best')!.textContent = best.text;
   }
   $('says').textContent = challenge ? challengeTitle(challenge) : THEMES[level].dare;
   $('start-name').textContent = THEMES[level].name;
