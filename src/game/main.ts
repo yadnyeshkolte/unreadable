@@ -1,6 +1,6 @@
 import './game.css';
 import { selfAware } from '../engine/bots.ts';
-import { dodgePrize, GAME, howSure, LESSON, LEVELS, SHOW } from '../engine/config.ts';
+import { dodgePrize, GAME, howSure, LESSON, LEVELS } from '../engine/config.ts';
 import { summarise } from '../engine/habits.ts';
 import { randomSeed } from '../engine/rng.ts';
 import { multiplier, Run, type Hint, type Reveal } from '../engine/run.ts';
@@ -273,7 +273,6 @@ const live: PlayEvents = {
     const lit = Math.round(howSure(sureness) * 10);
     [...sure.children].forEach((el, i) => el.classList.toggle('on', i < lit));
     showPrize(run);
-    if (call.classList.contains('escaped')) call.className = '';
     $('prompt').textContent = run.index < 2 ? 'Pick a gate' : '';
     // The keys are shown until the player has the idea. After that they would only cover the runner.
     $('lanes').classList.toggle('on', run.index < 4);
@@ -297,9 +296,7 @@ const live: PlayEvents = {
     lastReason = detail;
     // About the wall that is over. Of the next guess nothing is ever said before a choice.
     $('guessed').textContent = guessedText(round);
-    if (round.outcome === 'escaped') {
-      if (run.rounds.filter((r) => r.outcome === 'escaped').length <= SHOW.guesses) scrawl('escaped', 'Fooled it!', '', SHOW.seconds);
-    } else scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
+    if (round.outcome !== 'escaped') scrawl(round.outcome, round.outcome === 'dodged' ? 'Dodged!' : round.outcome === 'caught' ? 'Got you!' : 'Too slow!', detail, 1.25);
     if (round.outcome === 'dodged') {
       // The prize shows on the press, not after the roll.
       showGain(round.points, play?.way ?? round.choice!, true);
@@ -433,12 +430,12 @@ function endLesson(): void {
 }
 
 /**
- * The sign "My guess" hangs over the gate that the giant guessed. In a run it appears when the player has chosen, never before.
- * Only the lesson hangs it up earlier, at the walls where the giant shows its guess.
+ * In the lesson the sign "My guess" hangs over the gate that the giant guessed: before the press at the walls where it
+ * shows its guess, and after it everywhere. A real run has no sign.
  */
 function hangSign(): void {
-  const on = screen === 'lesson' ? course : screen === 'play' ? play : null;
-  const guess = on?.guessed ?? (screen === 'lesson' && course?.choosing && course.run.step.shown ? { wall: course.run.index, gate: course.run.step.guess, right: null } : null);
+  const on = screen === 'lesson' ? course : null;
+  const guess = on?.guessed ?? (on?.choosing && on.run.step.shown ? { wall: on.run.index, gate: on.run.step.guess, right: null } : null);
   const at = guess && stage.gateOnScreen(guess.wall, guess.gate), tag = $('tag');
   tag.hidden = !at;
   if (!at) return;

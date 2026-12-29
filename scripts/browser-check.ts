@@ -1134,13 +1134,13 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         const scene = document.getElementById('stage')!;
         let opened = 0, out = 0;
         const look = () => {
+          // The sign belongs to the lesson. A run keeps its own look.
+          if (!document.getElementById('tag')!.hidden) early.push('the sign of the lesson');
           // While the gates are open there is no hand anywhere, and the points number has left for the score.
           if (!api.choosing) opened = 0;
           else {
             opened ||= performance.now();
             if (api.hand) early.push('a hand');
-            // It would give the guess away.
-            if (!document.getElementById('tag')!.hidden) early.push('the sign over the guessed gate');
             if (api.bigStrokes) early.push(`${api.bigStrokes} big drawings`);
             const box = number.getBoundingClientRect();
             if (performance.now() - opened > 200 && Number(getComputedStyle(number).opacity) > 0.1) early.push(`the points number at ${Math.round(box.x)}, ${Math.round(box.y)}`);

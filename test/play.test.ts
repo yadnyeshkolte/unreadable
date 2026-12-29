@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSeconds, GAME, PICTURES, SHOW } from '../src/engine/config.ts';
+import { chooseSeconds, GAME, PICTURES } from '../src/engine/config.ts';
 import { Run } from '../src/engine/run.ts';
 import type { Gate } from '../src/engine/types.ts';
 import { Play, type PlayEvents } from '../src/game/play.ts';
@@ -96,38 +96,18 @@ describe('what the giant guessed', () => {
     expect(told).toBeGreaterThan(10);
   });
 
-  it('is shown slowly the first few times, and that takes nothing off the clock', () => {
-    const play = new Play(new Run(11), blank(), quiet), jumps: { real: number; clock: number }[] = [];
-    while (jumps.length < SHOW.guesses + 2) {
+  it('never slows a run down: every jump past a wrong guess takes the same short time, from the first one on', () => {
+    const play = new Play(new Run(11), blank(), quiet);
+    let jumps = 0;
+    while (jumps < 6) {
       if (play.choosing) play.choose(habit(play.run.index));
       if (play.guessed?.right === false) {
-        const from = play.secondsLeft;
         let frames = 0;
         while (play.guessed) { play.update(FRAME); frames++; }
-        jumps.push({ real: frames * FRAME, clock: from - play.secondsLeft });
+        expect(Math.abs(frames * FRAME - PICTURES.dash)).toBeLessThan(2.5 * FRAME);
+        jumps++;
       } else play.update(FRAME);
     }
-    for (const [i, { real, clock }] of jumps.entries()) {
-      expect(Math.abs(real - (i < SHOW.guesses ? SHOW.seconds : PICTURES.dash))).toBeLessThan(2.5 * FRAME);
-      expect(Math.abs(clock - PICTURES.dash)).toBeLessThan(1.5 * FRAME);
-    }
-  });
-});
-
-describe('a second press during a slow jump', () => {
-  it('does not choose at a wall that nobody can see yet', () => {
-    let tried = 0;
-    for (let seed = 1; seed <= 12; seed++) {
-      const play = new Play(new Run(seed), blank(), quiet);
-      while (!play.choosing) play.update(FRAME);
-      play.choose(1);
-      if (play.guessed?.right !== false) continue;
-      tried++;
-      while (play.guessed) { play.choose(0); play.update(FRAME); }
-      while (!play.choosing) play.update(FRAME);
-      expect(play.run.rounds).toHaveLength(1);
-    }
-    expect(tried).toBeGreaterThan(3);
   });
 });
 

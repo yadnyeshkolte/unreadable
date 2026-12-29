@@ -58,7 +58,7 @@ Press Play. The first time, a lesson of about 15 seconds teaches the game while 
 | Next game | The end screen offers the other two. You sign once. Your three letters and your report stay in your browser, also after you close the page. **Not you?** on the home page lets somebody else play |
 | Your report | **My report** on the home page, or the down arrow. Two big tabs: all your runs in the three games as one report, or one run by itself |
 
-The moment you have chosen, the sign "My guess" shows which gate the giant expected, in red when it was right. The first three wrong guesses of a run play slowly, so you can see its hand grab at nothing, and the clock slows down with them. Before each choice the giant only tells you **its clue**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Both its eyes show it too, as a coin, a heart, a cross, a tick or two arrows, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
+After each wall the giant says which gate it guessed there. Before each choice it only tells you **its clue**: the coins, your favourite gate, what you do after a dodge or a grab, or how you switch gates. Both its eyes show it too, as a coin, a heart, a cross, a tick or two arrows, so nobody has to read. Break that habit and you slip through. Or feed it on purpose, and dodge for the bigger prize.
 
 ## Challenge a friend
 
