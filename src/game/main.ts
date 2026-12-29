@@ -1153,6 +1153,7 @@ fit();
 stage.warm();
 window.addEventListener('hashchange', () => {
   if (screen !== 'title') return;
+  since = 0;
   refreshChallenge();
   void dressStage();
 });

@@ -684,7 +684,52 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       if (process.env.CHECK_SCREENSHOTS) await scriptPage.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-retried-${name}.png` });
       await scriptContext.close();
     }
-    return 'loading, remembered input, font failure, character failure, script retry, and recovery checked at phone and desktop sizes';
+
+    const index = await (await fetch(url)).text();
+    const entryPath = index.match(/<script\b[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+    assert.ok(entryPath, 'the built page has no game entry script');
+    const entryUrl = new URL(entryPath, url).href;
+    const failedEntry = async (address: string, stand: boolean) => {
+      const context = await b.newContext({ serviceWorkers: 'block' });
+      const page = await context.newPage();
+      await page.clock.install();
+      let attempts = 0;
+      await page.route(`**${entryPath}`, async (route) => {
+        attempts++;
+        if (attempts <= (stand ? 2 : 1)) await route.abort('failed');
+        else await route.continue();
+      });
+      await page.goto(address, { waitUntil: 'commit' });
+      await page.locator('#start').waitFor();
+      await page.clock.runFor(350);
+      assert.equal(await page.locator('#start-status').textContent(), 'Try again');
+      if (stand) {
+        for (let expected = 2; expected <= 3; expected++) {
+          const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
+          const settled = expected === 2
+            ? page.waitForEvent('requestfailed', { predicate: (request) => request.url() === entryUrl, timeout: 5000 })
+            : page.waitForEvent('requestfinished', { predicate: (request) => request.url() === entryUrl, timeout: 5000 });
+          await page.clock.runFor(10_000);
+          await Promise.all([retry, settled]);
+          assert.equal(attempts, expected, `${address} did not retry after its ${expected - 1} failure`);
+          if (expected === 2) await page.waitForFunction(() => document.getElementById('start-status')?.textContent === 'Try again');
+        }
+        await page.waitForFunction(() => (window as unknown as { unreadable?: { ready: boolean } }).unreadable?.ready, null, { timeout: 20_000 });
+      } else {
+        await page.clock.runFor(10_000);
+        assert.equal(attempts, 1, 'a personal page retried without a press');
+        const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
+        await page.click('#start');
+        await retry;
+        await page.waitForFunction(() => (window as unknown as { unreadable?: { ready: boolean } }).unreadable?.ready, null, { timeout: 20_000 });
+        assert.equal(attempts, 2, 'Try again did not reload the personal page at once');
+      }
+      await context.close();
+    };
+    await failedEntry(`${url}/?booth`, true);
+    await failedEntry(`${url}/?soak`, true);
+    await failedEntry(url, false);
+    return 'loading, remembered input, font failure, character failure, manual retry, and booth/soak auto-retry checked at phone and desktop sizes';
   },
 
   async 'an early press starts the game named by a friend challenge'(b, url) {
@@ -967,6 +1012,18 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     const timedOut = await game<string>(boothPage, 'level');
     expect(timedOut === 'castle', `an idle title in another game did not reset to Castle: ${timedOut}`);
 
+    await boothPage.keyboard.press('ArrowRight');
+    await until(boothPage, 'level === "heist" && unreadable.ready && !("loading" in document.body.dataset)');
+    await boothPage.clock.runFor(85_000);
+    await boothPage.evaluate((card) => { location.hash = card; }, challengeCard);
+    await boothPage.waitForFunction(() => document.getElementById('games')!.hasAttribute('data-one'));
+    await boothPage.clock.runFor(89_000);
+    const patientChallenge = await boothPage.evaluate(() => ({ hash: location.hash, says: document.getElementById('says')!.textContent }));
+    expect(patientChallenge.hash === `#${challengeCard}` && patientChallenge.says?.startsWith("Can you beat KAI's"), `a newly opened challenge inherited the old title timer: ${JSON.stringify(patientChallenge)}`);
+    await boothPage.clock.runFor(2_000);
+    const expiredChallenge = await boothPage.evaluate(() => ({ hash: location.hash, level: (window as unknown as HarnessWindow & { unreadable: HarnessApi & { level: string } }).unreadable.level }));
+    expect(expiredChallenge.hash === '' && expiredChallenge.level === 'castle', `a challenge did not clear after its own 90 quiet seconds: ${JSON.stringify(expiredChallenge)}`);
+
     const homeChallengeCtx = await b.newContext({ viewport: { width: 640, height: 360 } });
     await homeChallengeCtx.addInitScript(() => localStorage.setItem('unreadable.player.name', 'KAI'));
     const homeChallenge = await open(homeChallengeCtx, `${url}/#${challengeCard}`, true);
@@ -987,7 +1044,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     expect(keptChoice === 'heist', `home's title choice disappeared without input: ${keptChoice}`);
 
     assert.deepEqual(failures, [], failures.join('\n'));
-    return 'booth challenge cleared without changing the query; fresh Castle stayed quiet five minutes; a title press reset the game timeout; home kept its challenge and choice';
+    return 'booth challenge reset the quiet timer and cleared after 90 seconds; fresh Castle stayed quiet five minutes; a title press reset the game timeout; home kept its challenge and choice';
   },
 
   async 'the end of a run starts another with one press, and at a booth moves on by itself'(b, url) {

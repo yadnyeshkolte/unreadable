@@ -171,6 +171,8 @@
     <script type="module" src="/src/game/main.ts"></script>
     <script>
       (() => {
+        const query = new URLSearchParams(location.search);
+        const unattended = query.has('booth') || query.has('soak');
         const button = document.getElementById('start');
         const copy = document.getElementById('start-copy');
         const status = document.getElementById('start-status');
@@ -200,6 +202,7 @@
           if (loaded || failed) return;
           failed = true;
           requested = false;
+          if (unattended) setTimeout(() => location.reload(), 10_000);
           if (performance.now() - born >= 300) label('error', 'Try again', false), error.hidden = false;
         };
         const prevent = (event) => { event.preventDefault(); event.stopImmediatePropagation(); };
