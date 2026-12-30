@@ -459,8 +459,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           const report = document.getElementById('report')!;
           report.scrollTop = report.scrollHeight;
         }, screen);
-        // The red card swings in from a larger size.
-        await page.waitForTimeout(350);
+        // The red card swings in from a larger size. A busy computer needs longer for that, so wait for its end and not for a time.
+        await page.evaluate(async () => {
+          await new Promise((next) => { requestAnimationFrame(() => requestAnimationFrame(next)); });
+          await Promise.all(document.getElementById('call')!.getAnimations({ subtree: true }).map((swing) => swing.finished.catch(() => null)));
+        });
         covered.push(...await page.evaluate(({ where, safe }) => [...document.querySelectorAll<HTMLElement>('main > section :is(button, a, h1, h2, p, dl, #count, #call, #lanes, #champion), #leave')].flatMap((element) => {
           const box = element.getBoundingClientRect();
           if (!box.width || !box.height || element.closest('#report-body')) return [];
