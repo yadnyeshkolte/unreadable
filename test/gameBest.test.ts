@@ -49,4 +49,9 @@ describe('game card best', () => {
     expect(gameBest({ name: 'fuk', points: 21_300 }, null, null))
       .toEqual({ kind: 'today', text: 'YOU 21,300' });
   });
+
+  it('shows the world player when today’s scores are tied', () => {
+    expect(gameBest({ name: 'KAI', points: 21_300 }, { name: 'MIA', points: 21_300 }, null))
+      .toEqual({ kind: 'today', text: 'MIA 21,300' });
+  });
 });

@@ -19,4 +19,13 @@ describe('today’s board', () => {
   it('says when nobody has played today', () => {
     expect(boardHtml([], 5)).toContain('Nobody has played today. The top spot is free.');
   });
+
+  it('marks the visitor’s new run and no other row', () => {
+    const html = boardHtml([
+      { id: 'best', name: 'AAA', points: 9_000 },
+      { id: 'visitor', name: 'KAI', points: 8_000 },
+    ], 2, 'visitor');
+    expect(html).toContain('<li class="new"><span class="place">2</span><span class="who">KAI</span><span>8,000</span></li>');
+    expect(html.match(/class="new"/g)).toHaveLength(1);
+  });
 });
