@@ -28,3 +28,45 @@ test('every look can be drawn', () => {
     expect(scoutFace(look)).not.toContain('NaN');
   }
 });
+
+test('an unsure giant keeps its habit to itself until it is sure', () => {
+  const unsure = lookFor({ sureness: 0.35, watching: 'favourite' }, null);
+  const justSure = lookFor({ sureness: 0.36, watching: 'favourite' }, null);
+
+  expect(unsure).toBe('eye');
+  expect(justSure).toBe('heart');
+  expect(scoutFace(unsure)).not.toBe(scoutFace(justSure));
+});
+
+test('the after habit remembers how the last wall went', () => {
+  const hint = { sureness: 0.8, watching: 'after' } as const;
+  const results = [
+    ['escaped', 'tick'],
+    ['caught', 'cross'],
+    ['dodged', 'cross'],
+  ] as const;
+
+  for (const [last, look] of results) expect(lookFor(hint, last)).toBe(look);
+  expect(scoutFace('tick')).not.toBe(scoutFace('cross'));
+});
+
+test('a giant that caught somebody does not look like one that was fooled', () => {
+  for (const level of ['castle', 'heist', 'storm'] as const) {
+    expect(scoutFace('happy', level)).not.toBe(scoutFace('dizzy', level));
+  }
+});
+
+test('each game draws its own giant', () => {
+  const faces = (['castle', 'heist', 'storm'] as const).map((level) => scoutFace('eye', level));
+  expect(new Set(faces).size).toBe(3);
+});
+
+test('every game draws every face without broken numbers', () => {
+  for (const level of ['castle', 'heist', 'storm'] as const) {
+    for (const look of ['eye', 'coin', 'heart', 'cross', 'tick', 'swap', 'happy', 'dizzy'] as const) {
+      const face = scoutFace(look, level);
+      expect(face, `${level} ${look}`).toMatch(/^<svg.*<\/svg>$/s);
+      expect(face, `${level} ${look}`).not.toMatch(/NaN|undefined/);
+    }
+  }
+});
