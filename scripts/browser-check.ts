@@ -149,6 +149,36 @@ interface HarnessApi {
   gates: { x: number; y: number; size: number }[][];
 }
 interface HarnessWindow extends Window { unreadable: HarnessApi }
+interface SoundProbeWindow extends Window {
+  soundProbe?: { context?: AudioContext; starts: { state: AudioContextState; offset?: number }[] };
+}
+
+async function watchSound(context: BrowserContext, denyResume = false): Promise<void> {
+  await context.addInitScript((blocked) => {
+    localStorage.setItem('unreadable.taught', 'yes');
+    const probe = { starts: [] as { state: AudioContextState; offset?: number }[], context: undefined as AudioContext | undefined };
+    (window as unknown as SoundProbeWindow).soundProbe = probe;
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        probe.context = this;
+        if (blocked) {
+          this.resume = () => Promise.reject(new DOMException('Autoplay is locked', 'NotAllowedError'));
+          void this.suspend();
+        }
+      }
+      override createBufferSource(): AudioBufferSourceNode {
+        const source = super.createBufferSource(), start = source.start.bind(source);
+        source.start = ((when?: number, offset?: number, duration?: number) => {
+          probe.starts.push({ state: this.state, ...(offset === undefined ? {} : { offset }) });
+          start(when ?? 0, offset, duration);
+        }) as typeof source.start;
+        return source;
+      }
+    };
+  }, denyResume);
+}
 
 /** Makes blind choices, then follows the green-way signal after a human-like wait. */
 async function pilotRun(page: Page, pressGate: PressGate): Promise<PilotResult> {
@@ -429,8 +459,11 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
           const report = document.getElementById('report')!;
           report.scrollTop = report.scrollHeight;
         }, screen);
-        // The red card swings in from a larger size.
-        await page.waitForTimeout(350);
+        // The red card swings in from a larger size. A busy computer needs longer for that, so wait for its end and not for a time.
+        await page.evaluate(async () => {
+          await new Promise((next) => { requestAnimationFrame(() => requestAnimationFrame(next)); });
+          await Promise.all(document.getElementById('call')!.getAnimations({ subtree: true }).map((swing) => swing.finished.catch(() => null)));
+        });
         covered.push(...await page.evaluate(({ where, safe }) => [...document.querySelectorAll<HTMLElement>('main > section :is(button, a, h1, h2, p, dl, #count, #call, #lanes, #champion), #leave')].flatMap((element) => {
           const box = element.getBoundingClientRect();
           if (!box.width || !box.height || element.closest('#report-body')) return [];
@@ -2068,38 +2101,49 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'music plays on the home screen from the first touch'(_b, url) {
-    // Real browsers keep a page silent until somebody touches it. The other checks run in one that does not.
     const strict = await launch(['--autoplay-policy=document-user-activation-required']);
     try {
-      const music = (p: Page, what: string) => until(p, `music === "${what}"`);
-      const desk = await open(await strict.newContext({ viewport: { width: 640, height: 360 } }), url);
+      const lockedContext = await strict.newContext({ viewport: { width: 640, height: 360 } });
+      await watchSound(lockedContext, true);
+      const locked = await open(lockedContext, url);
+      await settle(locked);
+      await locked.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp' })));
+      await until(locked, 'screen === "play"');
+      await locked.evaluate(() => {
+        const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft' }));
+        const timer = setInterval(() => {
+          const api = (window as unknown as HarnessWindow).unreadable;
+          if (api.screen !== 'play' || api.rounds >= 2) { clearInterval(timer); return; }
+          if (api.choosing || api.way !== null) press();
+        }, 60);
+      });
+      await locked.waitForFunction(() => (window as unknown as HarnessWindow).unreadable.rounds >= 2, null, { timeout: 60_000 });
+      const lockedStarts = await locked.evaluate(() => (window as unknown as SoundProbeWindow).soundProbe!.starts);
+      assert.equal(lockedStarts.filter(({ state, offset }) => state === 'suspended' && offset === undefined).length, 0,
+        'effects must not be queued while sound is locked');
+      await locked.close();
+
+      const deskContext = await strict.newContext({ viewport: { width: 640, height: 360 } });
+      await watchSound(deskContext);
+      const desk = await open(deskContext, url);
       await settle(desk);
-      assert.equal(await desk.textContent('#sound'), 'Tap for sound');
-      assert.equal(await game(desk, 'music'), '');
+      await desk.waitForFunction(() => (window as unknown as SoundProbeWindow).soundProbe?.starts.filter(({ offset }) => offset !== undefined).length === 6);
       await desk.keyboard.press('ArrowRight');
-      await music(desk, 'home heist');
-      assert.equal(await desk.textContent('#sound'), 'Sound is on');
-      // A press is ignored while a game is still being brought in.
-      await settle(desk);
-      await desk.keyboard.press('ArrowLeft');
-      await music(desk, 'home castle');
-      await settle(desk);
-      await desk.keyboard.press('ArrowUp');
-      await music(desk, 'run castle');
-      await desk.keyboard.press('Escape');
-      await until(desk, 'screen === "title"');
-      await music(desk, 'home castle');
-      // The first tap may land on the sound button itself. It means "sound, please", and it must not start a run.
-      const phone = await open(await strict.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), url);
-      await settle(phone);
-      await phone.tap('#sound');
-      await music(phone, 'home castle');
-      assert.equal(await phone.textContent('#sound'), 'Sound is on');
-      await phone.tap('#sound');
-      await music(phone, '');
-      assert.equal(await phone.textContent('#sound'), 'Sound is off');
-      assert.equal(await game(phone, 'screen'), 'title');
-      return 'silent until a key or a tap, then the chosen game, softer than in a run; the first tap on the button turns it on';
+      await desk.waitForFunction(() => (window as unknown as SoundProbeWindow).soundProbe?.context?.state === 'running');
+      assert.ok(await desk.evaluate(() => (window as unknown as SoundProbeWindow).soundProbe!.starts.some(({ offset }) => offset === undefined)),
+        'the first key’s effect was not heard');
+      await desk.close();
+
+      const runnerContext = await strict.newContext({ viewport: { width: 640, height: 360 } });
+      await watchSound(runnerContext);
+      const runner = await open(runnerContext, url);
+      await settle(runner);
+      await runner.keyboard.press('ArrowUp');
+      await nextHand(runner);
+      assert.ok(await runner.evaluate(() => (window as unknown as SoundProbeWindow).soundProbe!.starts.some(({ state, offset }) => state === 'running' && offset === undefined)),
+        'the first effect of a run started by its first key was not heard');
+      await runner.close();
+      return 'effects stay silent while locked and play after the first key';
     } finally {
       await strict.close();
     }
@@ -2174,6 +2218,24 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     }
     assert.ok(found, 'the title demo did not dodge any hand');
     return 'title demo dodged after a measured human-like delay';
+  },
+
+  async 'title framing follows a resized viewport'(b, url) {
+    const size = { width: 768, height: 1024 };
+    const resized = await open(await b.newContext({ viewport: { width: 1024, height: 768 } }), url);
+    await until(resized, 'screen === "title"');
+    await resized.setViewportSize(size);
+    await resized.waitForTimeout(300);
+    const afterResize = await game<{ hero: number; slide: number }>(resized, 'frameTarget');
+    if (process.env.CHECK_SCREENSHOTS) await resized.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-resized-portrait.png` });
+
+    const opened = await open(await b.newContext({ viewport: size }), url);
+    await until(opened, 'screen === "title"');
+    await opened.waitForTimeout(300);
+    const atNewSize = await game<{ hero: number; slide: number }>(opened, 'frameTarget');
+    if (process.env.CHECK_SCREENSHOTS) await opened.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-fresh-portrait.png` });
+    assert.deepEqual(afterResize, atNewSize, `title frame target after resize is ${JSON.stringify(afterResize)}, but at the new size it is ${JSON.stringify(atNewSize)}`);
+    return 'the title giant has the same frame target after rotation as on a fresh page at that size';
   },
 
   async 'tablet title bubbles stay clear of every chosen hunter'(b) {

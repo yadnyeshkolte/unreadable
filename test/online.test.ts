@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOTS, playTimed, type TimedHands } from '../src/engine/bots.ts';
 import { SIMULATION } from '../src/engine/config.ts';
 import { makeRng } from '../src/engine/rng.ts';
 import { LEVEL_IDS } from '../src/engine/types.ts';
 import { proofOf, replayProof } from '../src/online/proof.ts';
-import { champion, memoryStore, scores } from '../src/online/server.ts';
+import { champion, Conflict, memoryStore, scores } from '../src/online/server.ts';
 import { addScore, cleanHandle, emptyWorld, onDay, SHOWN } from '../src/online/world.ts';
 
 const bot = Object.values(BOTS)[0]!;
@@ -112,6 +112,81 @@ describe('the world board', () => {
     const all = await Promise.all(runs.map(([seed, run]) => scores(post({ proof: proofOf(run, seed), name: 'ABC' }), store, NOW)));
     expect(all.map((r) => r.status)).toEqual(runs.map(() => 200));
     expect(store.world!.today.castle).toHaveLength(runs.length);
+  });
+
+  it('limits each visitor to twenty tries a minute for scores and claims', async () => {
+    const store = memoryStore();
+    for (const [submit, ip] of [[scores, '198.51.100.41'], [champion, '198.51.100.42']] as const) {
+      const attempt = (now: number, from: string = ip) => submit(post({}, { 'x-real-ip': from }), store, now);
+      for (let i = 0; i < 20; i++) expect((await attempt(NOW)).status).toBe(400);
+      expect((await attempt(NOW)).status).toBe(429);
+      expect((await attempt(NOW, '198.51.100.43')).status).toBe(400);
+      expect((await attempt(NOW + 60_000)).status).toBe(429);
+      expect((await attempt(NOW + 60_001)).status).toBe(400);
+    }
+  });
+
+  it('gives up after four saves collide', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = memoryStore(), last = new Conflict();
+      store.save = vi.fn(store.save)
+        .mockRejectedValueOnce(new Conflict())
+        .mockRejectedValueOnce(new Conflict())
+        .mockRejectedValueOnce(new Conflict())
+        .mockRejectedValueOnce(last);
+      const run = timed(12, 'castle');
+      const result = scores(post({ proof: proofOf(run, 12), name: 'KAI' }), store, NOW);
+      await Promise.all([expect(result).rejects.toBe(last), vi.runAllTimersAsync()]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('turns away the wrong methods and is silent without a store', async () => {
+    const store = memoryStore();
+    expect((await scores(new Request('http://x/api/scores', { method: 'PUT' }), store, NOW)).status).toBe(405);
+    expect((await champion(new Request('http://x/api/champion'), store, NOW)).status).toBe(405);
+    expect((await scores(post({}), null, NOW)).status).toBe(204);
+    expect((await champion(post({}), null, NOW)).status).toBe(204);
+  });
+
+  it('turns away a run without proof', async () => {
+    expect((await scores(post({ proof: null, name: 'KAI' }), memoryStore(), NOW)).status).toBe(400);
+  });
+
+  it('leaves scores of zero off the board', () => {
+    expect(addScore(emptyWorld('2026-12-27'), 'castle', 1, 'KAI', 0, 'key')).toBeNull();
+  });
+
+  it('tells a bad claim apart from a claim on a missing record', async () => {
+    const store = memoryStore();
+    const ask = (extra: object) => champion(post({ level: 'castle', key: 'guess', handle: 'KAI', ...extra }), store, NOW);
+    expect((await ask({})).status).toBe(409);
+    expect((await ask({ level: 'park' })).status).toBe(400);
+    expect((await ask({ key: 1 })).status).toBe(400);
+  });
+
+  it('accepts a message of 6000 characters but turns away one more', async () => {
+    const store = memoryStore(), run = timed(12, 'castle');
+    const body = JSON.stringify({ proof: proofOf(run, 12), name: 'KAI' }).padEnd(6000);
+    const send = (text: string) => scores(new Request('http://x/api/scores', {
+      method: 'POST', body: text, headers: { 'content-type': 'application/json' },
+    }), store, NOW);
+    expect((await send(body + ' ')).status).toBe(400);
+    expect((await send(body)).status).toBe(200);
+  });
+
+  it('replaces a bad key with one the champion can use', async () => {
+    const store = memoryStore(), run = timed(12, 'castle');
+    const saved = await (await scores(post({ proof: proofOf(run, 12), name: 'KAI', key: 'bad' }), store, NOW)).json();
+    const ask = (key: string) => champion(post({ level: 'castle', key, network: 'x', handle: 'KAI' }), store, NOW);
+    expect((await ask('bad')).status).toBe(409);
+    const claimed = await ask(saved.key);
+    expect(claimed.status).toBe(200);
+    const named = await claimed.json();
+    expect(named.world.rev).toBeGreaterThan(saved.world.rev);
+    expect(named.world.champions.castle.handle).toBe('KAI');
   });
 
   it('turns away other sites, floods and nonsense, and is silent without a store', async () => {

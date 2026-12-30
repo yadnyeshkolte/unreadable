@@ -42,6 +42,7 @@ export class Sound {
   private under = false;
   private wanted = false;
   private lobby = false;
+  private touched = -Infinity;
   /** Which song is playing, by game. */
   private songOf: Level | null = null;
   /** Called when the browser lets sound through, or stops it. */
@@ -96,7 +97,8 @@ export class Sound {
     this.mix(0.05);
   }
 
-  wake(): void {
+  wake(touched = false): void {
+    if (touched) this.touched = performance.now();
     if (this.ctx) {
       if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume().catch(() => {});
       return;
@@ -227,7 +229,8 @@ export class Sound {
     const t = this.ctx.currentTime;
     for (const l of this.crowd ? [...this.song, this.crowd] : this.song) {
       l.gain.gain.setTargetAtTime(0, t, fade);
-      l.src.stop(t + fade * 6 + 0.02);
+      if (this.ctx.state === 'running') l.src.stop(t + fade * 6 + 0.02);
+      else l.src.stop();
     }
     this.song = [];
     this.songOf = this.crowd = null;
@@ -246,9 +249,11 @@ export class Sound {
     for (const l of this.song) if (Math.abs(l.src.playbackRate.value - rate) > 0.002) l.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.1);
   }
 
+  private get effectsMayBePlanned(): boolean { return this.ctx?.state === 'running' || performance.now() - this.touched < 500; }
+
   private hit(name: Hit, loud = 1, rate = 1, when = 0): void {
     const buffer = this.find(name);
-    if (!this.ctx || !buffer) return;
+    if (!this.ctx || !this.effectsMayBePlanned || !buffer) return;
     const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
     src.buffer = buffer;
     src.playbackRate.value = rate;
@@ -269,6 +274,7 @@ export class Sound {
     this.hit('roar', 0.8, 1 + Math.random() * 0.08, 0.02);
     this.hit('gasp', 0.5, 1, 0.03);
     for (let at = 0.16; at < seconds - 0.05; at += 0.3) this.beats.push(setTimeout(() => this.hit('heart', 0.9), at * 1000));
+    if (!this.effectsMayBePlanned) return;
     const osc = c.createOscillator(), low = c.createBiquadFilter(), gain = this.riser = c.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(130, t);

@@ -8,6 +8,7 @@ import { END, GAP, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
 import { bake, dice, matter, noiseTile, shaded, wrapped, type MatterOptions } from './matter.ts';
 import { Place, type Look } from './place.ts';
 import { block } from './roofs.ts';
+import { stormCheerRise } from './timing.ts';
 
 const FRONT = 24, BACK = END - 4, SPANS = 5;
 const step = THREE.MathUtils.smoothstep;
@@ -782,7 +783,7 @@ export class Storm extends Place {
     this.flock.renderOrder = 5;
     this.root.add(this.spans, this.flock, peaks, bergs, sea(skins.ice), squall(), ...this.bolts);
     this.paint(1);
-    this.slide(0, 0, 0);
+    this.slide(0, 0, 0, 0);
   }
 
   private bridge(skins: ReturnType<typeof rockAndIce>): void {
@@ -824,7 +825,7 @@ export class Storm extends Place {
     this.coals.color.setRGB(1, 0.48, 0.095).multiplyScalar(0.78 + lamp * 0.42);
   }
 
-  protected slide(distance: number, hop: number, dt: number): void {
+  protected slide(distance: number, hop: number, dt: number, real: number): void {
     this.spans.position.z = distance % GAP;
     this.heatOfFire.value = hop;
     const t = air.uTime.value, turn = this.turn;
@@ -839,7 +840,7 @@ export class Storm extends Place {
     this.flock.instanceMatrix.needsUpdate = true;
     // One discharge on the rising part of a cheer, even if the streak stays hot.
     this.since += dt;
-    if (hop > 0.58 && (this.lastHop <= 0.58 || hop - this.lastHop > 0.012) && this.since > 5) {
+    if (stormCheerRise(hop, this.lastHop, real) && this.since > 5) {
       this.since = 0;
       this.bolt = 1 - this.bolt;
     }

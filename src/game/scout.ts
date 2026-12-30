@@ -5,6 +5,7 @@ import { lookFor, type Look } from '../shared/looks.ts';
 import { dressUp, Joints } from './cast.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
+import { jawStep } from './timing.ts';
 
 export type Mouth = 'smirk' | 'laugh' | 'gasp';
 
@@ -187,9 +188,9 @@ export class ScoutHead {
   }
 
   /** `gaze` is where the runner is. `spin` turns the pupils, for a dizzy scout. `chatter` shakes the jaw while it laughs. */
-  pose(gazeX: number, gazeY: number, spin: number, brow: number, chatter = 0): void {
+  pose(gazeX: number, gazeY: number, spin: number, brow: number, chatter = 0, dt = 1 / 60): void {
     this.flare.opacity = 0.18 + this.reach * 0.6;
-    this.open += (JAW[this.mouth] - this.open) * 0.3;
+    this.open = jawStep(this.open, JAW[this.mouth], dt);
     this.jaw.rotation.x = this.open + (this.mouth === 'laugh' ? chatter * 0.1 : 0);
     for (const [i, p] of this.pupils.entries()) {
       p.scale.setScalar(1 + this.reach * 0.1);
@@ -412,7 +413,7 @@ export class Giant {
     this.head.say(this.holding ? 'laugh' : 'smirk');
   }
 
-  pose(dt: number, clock: number, lane: number, still: boolean): void {
+  pose(dt: number, clock: number, lane: number, still: boolean, real = dt): void {
     if (this.moodFor > 0 && (this.moodFor -= dt) <= 0) this.watch();
     const k = Math.min(1, dt * 5);
     this.sure += (this.wanted - this.sure) * k;
@@ -434,6 +435,6 @@ export class Giant {
       g.visible = gone < 0.97;
     });
     this.shoulders.rotation.z = (this.gone[0]! - this.gone[1]!) * 0.09;
-    this.head.pose(this.gaze, -0.55, this.spin, this.mood === 'shock' ? -1.2 : 0.25 + this.sure * 0.85, Math.sin(clock * 34) * move);
+    this.head.pose(this.gaze, -0.55, this.spin, this.mood === 'shock' ? -1.2 : 0.25 + this.sure * 0.85, Math.sin(clock * 34) * move, real);
   }
 }

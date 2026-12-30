@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import jsQR from 'jsqr';
 import { qrSvg } from '../src/shared/qr.ts';
 import { BOTS, playBot } from '../src/engine/bots.ts';
 import { makeRng } from '../src/engine/rng.ts';
 import { watchingText } from '../src/engine/words.ts';
-import { Board, dayOf, type Entry, type Shelf } from '../src/shared/board.ts';
+import { Board, dayOf, openBoard, type Entry, type Shelf } from '../src/shared/board.ts';
+import { crowdSender, onCrowdMessage } from '../src/shared/channel.ts';
 import { decodeCard, encodeCard, replay } from '../src/shared/codec.ts';
 import { cleanName } from '../src/shared/names.ts';
 
@@ -22,6 +23,8 @@ function shelf(full = false): Shelf & { map: Map<string, string> } {
 const at = new Date(2027, 0, 5, 12).getTime();
 const entry = (id: string, points: number, more: Partial<Entry> = {}): Entry =>
   ({ id, name: 'ABC', points, caught: 10, choices: 45, bestStreak: 4, at, ...more });
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('card', () => {
   it('survives the trip through a QR code', () => {
@@ -87,6 +90,15 @@ describe('card', () => {
     expect(decodeCard('2KAI20230229AA')).toBeNull();
     expect(decodeCard('2KAI20240229AA')?.day).toBe('2024-02-29');
   });
+
+  it('accepts a grab only at the end of a storm run', () => {
+    const card = { level: 'storm' as const, name: 'KAI', day: '2027-01-05' };
+    const grab = { choice: 0, guess: 0, coin: 1, big: false } as const;
+    const escape = { choice: 1, guess: 2, coin: 0, big: false } as const;
+    const valid = { ...card, rounds: replay([escape, grab]) };
+    expect(decodeCard(encodeCard(valid))).toEqual(valid);
+    expect(decodeCard(encodeCard({ ...card, rounds: replay([grab, escape]) }))).toBeNull();
+  });
 });
 
 describe('board', () => {
@@ -99,6 +111,12 @@ describe('board', () => {
     expect(board.add(entry('c', 500, { at: at + 1 }))).toBe(3);
     expect(board.day(dayOf(at)).map((e) => e.id)).toEqual(['b', 'a', 'c']);
     expect(board.placeFor(500, dayOf(at))).toBe(4);
+  });
+
+  it('puts the earlier run first in a tie even if it was saved last', () => {
+    board.add(entry('late', 500, { at: at + 1000 }));
+    expect(board.add(entry('early', 500))).toBe(1);
+    expect(board.day(dayOf(at)).map((e) => e.id)).toEqual(['early', 'late']);
   });
 
   it('starts empty the next day', () => {
@@ -120,11 +138,71 @@ describe('board', () => {
     expect(b.day(dayOf(at)).map((e) => e.id)).toEqual(['b', 'a']);
   });
 
+  it('keeps scores for this visit when the browser blocks storage', () => {
+    vi.stubGlobal('window', { get localStorage() { throw new Error('Storage blocked'); } });
+    const b = openBoard();
+    b.add(entry('a', 500));
+    b.add(entry('b', 900));
+    expect(b.storageWorks).toBe(false);
+    expect(b.day(dayOf(at)).map((e) => e.id)).toEqual(['b', 'a']);
+  });
+
+  it('keeps each game on its own board after reopening', () => {
+    vi.stubGlobal('window', { localStorage: s });
+    const castle = openBoard('', 'castle');
+    castle.add(entry('a', 500));
+    expect(castle.storageWorks).toBe(true);
+    openBoard('', 'heist').add(entry('b', 900));
+    openBoard('', 'storm').add(entry('c', 700));
+    expect(openBoard('', 'castle').day(dayOf(at)).map((e) => e.id)).toEqual(['a']);
+    expect(openBoard('', 'heist').day(dayOf(at)).map((e) => e.id)).toEqual(['b']);
+    expect(openBoard('', 'storm').day(dayOf(at)).map((e) => e.id)).toEqual(['c']);
+  });
+
   it('forgets old days and does not touch other keys', () => {
     s.map.set('something.else', 'x');
     for (let d = 0; d < 30; d++) board.add(entry(`e${d}`, d, { at: at + d * 86_400_000 }));
     expect([...s.map.keys()].filter((k) => k.startsWith('unreadable'))).toHaveLength(14);
     expect(s.map.get('something.else')).toBe('x');
+  });
+});
+
+describe('crowd messages', () => {
+  it('reaches both crowd screens and keeps automatic runs separate', () => {
+    const channels: Channel[] = [];
+    class Channel {
+      name: string;
+      onmessage?: (event: { data: unknown }) => void;
+
+      constructor(name: string) {
+        this.name = name;
+        channels.push(this);
+      }
+
+      postMessage(data: unknown) {
+        for (const other of channels) {
+          if (other !== this && other.name === this.name) other.onmessage?.({ data });
+        }
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', Channel);
+    const first = vi.fn(), second = vi.fn(), soak = vi.fn();
+    onCrowdMessage(first);
+    onCrowdMessage(second);
+    onCrowdMessage(soak, 'soak.');
+    crowdSender()({ type: 'board', level: 'heist' });
+    crowdSender('soak.')({ type: 'start', level: 'storm' });
+    expect(first).toHaveBeenCalledExactlyOnceWith({ type: 'board', level: 'heist' });
+    expect(second).toHaveBeenCalledExactlyOnceWith({ type: 'board', level: 'heist' });
+    expect(soak).toHaveBeenCalledExactlyOnceWith({ type: 'start', level: 'storm' });
+  });
+
+  it('does nothing when the browser has no broadcast channel', () => {
+    // Let Vitest restore the original property after we remove it.
+    vi.stubGlobal('BroadcastChannel', undefined);
+    Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    expect(() => crowdSender()({ type: 'board', level: 'castle' })).not.toThrow();
+    expect(() => onCrowdMessage(() => {})).not.toThrow();
   });
 });
 

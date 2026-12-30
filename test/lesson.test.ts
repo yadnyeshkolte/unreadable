@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LESSON } from '../src/engine/config.ts';
 import { Run } from '../src/engine/run.ts';
 import { GATES, type Gate, type Round } from '../src/engine/types.ts';
@@ -12,10 +12,17 @@ const blank = () => new Proxy({ distance: 0, lane: 0, leap: 0, lift: 0, flip: 0,
   get: (at, key: string) => (key in at ? at[key] : () => {}),
 }) as unknown as Stage;
 
-function start() {
-  const seen = { wrong: 0, hands: 0, done: 0, outcomes: [] as string[] };
-  const on: PlayEvents<Lesson> = { open() {}, hand() { seen.hands++; }, settle(_run, { round }) { seen.outcomes.push(round.outcome); }, impact() {}, done() { seen.done++; }, abandoned() {} };
-  const run = new Lesson('storm', () => { seen.wrong++; }), play = new Play(run, blank(), on, run);
+function start(stage = blank()) {
+  const seen = { wrong: 0, hands: 0, opened: 0, impacts: 0, done: 0, outcomes: [] as string[] };
+  const on: PlayEvents<Lesson> = {
+    open() { seen.opened++; },
+    hand() { seen.hands++; },
+    settle(_run, { round }) { seen.outcomes.push(round.outcome); },
+    impact() { seen.impacts++; },
+    done() { seen.done++; },
+    abandoned() {},
+  };
+  const run = new Lesson('storm', () => { seen.wrong++; }), play = new Play(run, stage, on, run);
   const wait = (seconds: number) => { for (let t = 0; t < seconds; t += FRAME) play.update(FRAME); };
   const until = (stop: () => boolean) => { for (let i = 0; i < 900 && !stop(); i++) play.update(FRAME); expect(stop()).toBe(true); };
   return { seen, run, play, wait, until };
@@ -61,7 +68,9 @@ describe('the first-time lesson', () => {
   });
 
   it('waits for as long as it takes, and a wrong press only points again', () => {
-    const { seen, run, play, wait, until } = start();
+    const stage = blank();
+    stage.reach = vi.fn();
+    const { seen, run, play, wait, until } = start(stage);
     until(() => play.choosing);
     wait(120);
     expect([play.choosing, run.rounds.length, play.secondsLeft]).toEqual([true, 0, 60]);
@@ -73,11 +82,65 @@ describe('the first-time lesson', () => {
     for (const gate of GATES) play.choose(gate);
     expect(run.rounds).toHaveLength(1);
     wait(60);
+    expect(stage.reach).toHaveBeenLastCalledWith(1, LESSON.handStops, false);
+    expect(play.secondsLeft).toBe(60);
     const way = play.way!;
     for (const gate of GATES) if (gate !== way) play.choose(gate);
     expect([play.way, run.rounds.length]).toEqual([way, 1]);
     play.choose(way);
     expect(run.rounds).toHaveLength(2);
+    expect(seen.outcomes).toEqual(['escaped', 'dodged']);
+  });
+
+  it('waits for each question and slows down both jumps past the giant', () => {
+    const stage = blank();
+    const { play, run, until, seen } = start(stage);
+    for (const [wall, step] of STEPS.entries()) {
+      until(() => seen.opened === wall + 1);
+      play.update(LESSON.reply - FRAME);
+      expect(play.choosing).toBe(false);
+      play.choose(step.takes[0]);
+      expect(run.rounds).toHaveLength(wall);
+      expect(play.way).toBeNull();
+
+      play.update(FRAME);
+      expect(play.choosing).toBe(true);
+      play.choose(step.takes[0]);
+      if (step.way !== undefined) {
+        play.update(LESSON.handReply);
+        play.choose(step.way);
+      } else {
+        play.update(LESSON.dash - FRAME);
+        expect(stage.slow).toBe(true);
+        expect(seen.impacts).toBe(wall);
+        play.update(FRAME);
+        expect(stage.slow).toBe(false);
+        expect(seen.impacts).toBe(wall + 1);
+      }
+    }
+    until(() => seen.done === 1);
+    expect(run.rounds.map(({ coin, big }) => [coin, big])).toEqual([[0, false], [2, false], [0, true]]);
+    expect(play.secondsLeft).toBe(60);
+  });
+
+  it('ignores an early dodge and points out the green gate again after a wrong press', () => {
+    const { play, seen, until } = start();
+    until(() => play.choosing);
+    play.choose(0);
+    until(() => play.choosing);
+    play.choose(2);
+    play.update(LESSON.handReply - FRAME);
+    play.choose(1);
+    play.choose(0);
+    expect(seen.wrong).toBe(0);
+    expect(play.way).toBe(1);
+
+    play.update(FRAME);
+    play.choose(0);
+    expect(seen.wrong).toBe(1);
+    expect(seen.outcomes).toEqual(['escaped']);
+    play.choose(1);
+    expect(seen.outcomes).toEqual(['escaped', 'dodged']);
   });
 });
 

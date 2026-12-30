@@ -974,7 +974,8 @@ sound.changed = soundLabel;
 // Browsers keep a page silent until somebody touches it, so any first touch or key starts the music.
 let heard = false;
 for (const first of ['pointerdown', 'keydown']) window.addEventListener(first, () => { heard = sound.live; }, true);
-for (const touched of ['pointerup', 'keydown', 'click']) window.addEventListener(touched, () => sound.wake(), true);
+// A gate is chosen when the finger lands, so that moment has to count for the sound too.
+for (const touched of ['pointerdown', 'pointerup', 'keydown', 'click']) window.addEventListener(touched, (event) => sound.wake(event.isTrusted), true);
 document.addEventListener('visibilitychange', () => sound.hush(document.hidden));
 $('sound').addEventListener('click', () => {
   // That tap has just started the music. It must not switch it off again.
@@ -1169,6 +1170,7 @@ function frame(now: number): void {
 
 function fit(): void {
   stage.resize();
+  frameTitle();
   // The clock sits beside the giant's face, never on it.
   document.documentElement.style.setProperty('--face', `${Math.round(stage.faceLeft)}px`);
 }
@@ -1210,6 +1212,7 @@ Object.assign(window, { unreadable: {
   get rounds() { return (course ?? play)?.run.rounds.length ?? finished?.rounds.length ?? 0; },
   get hand() { return stage.handOnScreen; },
   get face() { return stage.faceOnScreen; },
+  get frameTarget() { return stage.frameTarget; },
   get eyes() { return stage.eyesOnScreen; },
   get bigStrokes() { return stage.bigStrokes; },
   get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); },

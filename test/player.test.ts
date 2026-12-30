@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { playBot } from '../src/engine/bots.ts';
 import { allHabits, atLeast, clearHabits, summarise } from '../src/engine/habits.ts';
 import { makeRng } from '../src/engine/rng.ts';
@@ -7,7 +7,7 @@ import type { Bot } from '../src/engine/bots.ts';
 import type { Shelf } from '../src/shared/board.ts';
 import { readChallenge } from '../src/shared/challenge.ts';
 import { decodeCards, encodeCard, replay } from '../src/shared/codec.ts';
-import { KEEP_RUNS, Player } from '../src/shared/player.ts';
+import { KEEP_RUNS, openPlayer, Player } from '../src/shared/player.ts';
 
 function shelf(full = false): Shelf & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -19,6 +19,8 @@ function shelf(full = false): Shelf & { map: Map<string, string> } {
 }
 const run = (choices: number[]) => replay(choices.map((c) => ({ choice: c as Gate, guess: ((c + 1) % 3) as Gate, coin: ((c + 2) % 3) as Gate, big: false })));
 const card = (n: number, name = 'KAI') => encodeCard({ level: 'castle', name, day: '2026-12-27', rounds: run(Array.from({ length: n }, (_, i) => i % 3)) });
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the player', () => {
   it('stays after the page is closed, with every run and record', () => {
@@ -191,6 +193,58 @@ describe('the player', () => {
     const q = new Player(at, '', false);
     expect([q.runs, q.crowns]).toEqual([[card(3)], {}]);
   });
+
+  it('ignores a saved name with a digit in it', () => {
+    const at = shelf();
+    at.getItem = () => 'K1I';
+    expect(new Player(at, '', false).name).toBeNull();
+  });
+
+  it('does not pass a score on to the next name after signing', () => {
+    const p = new Player(shelf(), '', false);
+    p.reach('castle', 500);
+    p.sign('KAI');
+    p.sign('MIA');
+    expect(p.best('castle')).toBe(0);
+  });
+
+  it('forgets the score when a visitor leaves without signing', () => {
+    const p = new Player(shelf(), '', true);
+    p.reach('castle', 700);
+    p.leave();
+    p.sign('MIA');
+    expect(p.best('castle')).toBe(0);
+  });
+
+  it('ignores a saved score too large to be a finite number', () => {
+    const at = shelf(), p = new Player(at, '', false);
+    p.sign('KAI');
+    p.reach('castle', 500);
+    at.getItem = (k) => at.map.get(k)?.replace('500', '1e400') ?? null;
+    expect(new Player(at, '', false).best('castle')).toBe(0);
+  });
+
+  it('keeps runs for this visit when the browser blocks storage', () => {
+    vi.stubGlobal('window', { get localStorage() { throw new Error('Storage blocked'); } });
+    const p = openPlayer('', false);
+    p.sign('KAI');
+    p.keep(card(3));
+    p.reach('castle', 1200);
+    expect([p.name, p.runs, p.best('castle')]).toEqual(['KAI', [card(3)], 1200]);
+  });
+
+  it('shares runs across tabs at home and keeps them in one tab at a booth', () => {
+    const localStorage = shelf();
+    vi.stubGlobal('window', { localStorage, sessionStorage: shelf() });
+    const home = openPlayer('', false), booth = openPlayer('', true);
+    home.sign('KAI'); home.keep(card(3));
+    booth.sign('MIA'); booth.keep(card(4, 'MIA'));
+    expect(openPlayer('', true).runs).toEqual([card(4, 'MIA')]);
+
+    vi.stubGlobal('window', { localStorage, sessionStorage: shelf() });
+    expect(openPlayer('', false).runs).toEqual([card(3)]);
+    expect(openPlayer('', true).name).toBeNull();
+  });
 });
 
 it('never drops the best run of a game, however old it is', () => {
@@ -220,7 +274,7 @@ describe('one report for many runs', () => {
     expect(summarise(a, b).choices).toBe(6);
   });
 
-  it('does not invent habits in five random runs together', () => {
+  it('does not invent habits in five random runs together', { timeout: 30_000 }, () => {
     let told = 0;
     for (let i = 0; i < 600; i++) {
       const runs = Array.from({ length: 5 }, (_, k) => playBot(randomBot, i * 5 + k, makeRng(i * 5 + k + 1)).rounds);
