@@ -750,6 +750,37 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       await phone.click('#share');
       await phone.waitForFunction(() => !(document.getElementById('share-url') as HTMLTextAreaElement).hidden);
       assert.equal(await phone.locator('#share-url').inputValue(), `${url}/report.html#${challengeCard}`);
+
+      const allRunsUrl = `${url}/report.html?source=booth#${challengeCard}.${heistChallengeCard}`;
+      const report = await open(ctx, allRunsUrl);
+      await report.click('#share');
+      await report.waitForFunction(() => document.getElementById('share-status')?.textContent === 'Link copied');
+      assert.equal(await report.evaluate(() => (window as Window & { copied?: string }).copied), `${url}/report.html#${challengeCard}.${heistChallengeCard}`);
+      assert.equal(report.url(), allRunsUrl, 'sharing changed the report page');
+
+      await report.click('[data-run="1"]');
+      assert.match((await report.textContent('.who'))!, /The Heist/, 'the older run tab did not open');
+      await report.click('#share');
+      await report.waitForFunction(() => document.getElementById('share-status')?.textContent === 'Link copied');
+      const olderRunUrl = `${url}/report.html#${heistChallengeCard}`;
+      assert.equal(await report.evaluate(() => (window as Window & { copied?: string }).copied), olderRunUrl, 'the copied link still has every run instead of the selected run');
+      assert.equal(report.url(), allRunsUrl, 'sharing changed the report page');
+
+      await report.evaluate(() => { (window as Window & { blockCopy?: boolean }).blockCopy = true; });
+      await report.click('#share');
+      await report.waitForFunction(() => !(document.getElementById('share-url') as HTMLTextAreaElement).hidden);
+      assert.equal(await report.locator('#share-url').inputValue(), olderRunUrl);
+      await report.evaluate(() => {
+        const app = window as Window & { shared?: ShareData };
+        Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: ShareData) => { app.shared = data; } });
+      });
+      await report.click('#share');
+      const shared = await report.evaluate(() => (window as Window & { shared?: ShareData }).shared);
+      assert.equal(shared?.url, olderRunUrl);
+      assert.match(shared?.text ?? '', /The Heist/);
+      assert.equal(report.url(), allRunsUrl, 'sharing changed the report page');
+      await report.close();
+
       await phone.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { throw new DOMException('closed', 'AbortError'); } }));
       await phone.click('#share');
       assert.equal(await phone.locator('#share-status').isVisible(), false, 'closing the share sheet is not shown as an error');

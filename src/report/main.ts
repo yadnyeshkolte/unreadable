@@ -2,6 +2,7 @@ import './phone.css';
 import { cardPoints, decodeCards, encodeCard } from '../shared/codec.ts';
 import { readChallenge } from '../shared/challenge.ts';
 import { goOffline } from '../shared/offline.ts';
+import { reportShareUrl } from '../shared/reportLink.ts';
 import { allRunsHtml, fmt, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 
@@ -36,9 +37,7 @@ function draw(): void {
     status.textContent = '';
     field.hidden = true;
     field.value = '';
-    const reportUrl = new URL(location.href);
-    reportUrl.search = '';
-    const url = reportUrl.href;
+    const url = reportShareUrl(location.href, open === null ? undefined : target.card);
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: `Unreadable report for ${card.name}`, text: `Can you beat ${card.name}'s ${fmt(target.points)} points in ${THEMES[card.level].name}?`, url });
