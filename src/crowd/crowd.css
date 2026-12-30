@@ -78,4 +78,9 @@ body.finished #headline { font-size: min(5vw, calc(104cqi / var(--n, 6))); color
   html, body { overflow: auto; }
   main { grid-template-columns: 1fr; height: auto; }
 }
+@media (min-width: 801px) and (max-height: 500px) {
+  html, body { height: auto; min-height: 100%; overflow-y: auto; }
+  main { height: auto; min-height: 100vh; }
+  #today { padding-bottom: calc(5vh + 56px); }
+}
 @media (prefers-reduced-motion: reduce) { #face, .gate img { animation: none !important; } }

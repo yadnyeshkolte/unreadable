@@ -21,7 +21,7 @@ import { PORTAL } from '../shared/site.ts';
 import { allRunsHtml, fmt, ordinal, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
-import { Input, type Press } from './input.ts';
+import { Input, readGamepads, type Press } from './input.ts';
 import { CAUGHT_YOU, Lesson, STEPS, type Says } from './lesson.ts';
 import { Play, type PlayEvents } from './play.ts';
 import { Sound } from './sound.ts';
@@ -480,6 +480,7 @@ function refreshChallenge(): void {
 }
 
 const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')];
+let titleDay = dayOf(Date.now());
 
 /** The three games side by side: how hard, what a grab costs, and the score to beat today. */
 /** The three hunters, photographed for the crowd screen. On the title index.html shows them at once, each one leaning over its own sign. */
@@ -488,6 +489,7 @@ const hunterOf = (l: Level) => HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!
 
 function drawGames(): void {
   const today = dayOf(Date.now()), all = world.now;
+  titleDay = today;
   document.body.dataset.level = level;
   for (const card of cards) {
     const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0];
@@ -510,13 +512,24 @@ function drawGames(): void {
   $('champion-name').textContent = best ? `by ${cleanName(best.name)}` : 'Play to be the first.';
   // Checked here as well, so a link can only ever go to that network.
   const handle = best && cleanHandle(best.network, best.handle);
-  link.hidden = !handle;
-  link.textContent = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
-  if (handle) link.href = NETWORKS[best!.network!].at + handle;
+  const account = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
+  link.hidden = booth || !handle;
+  link.textContent = account;
+  if (handle && !booth) link.href = NETWORKS[best!.network!].at + handle;
   else link.removeAttribute('href');
+  const plainAccount = $('champion-account');
+  plainAccount.hidden = !handle || !booth;
+  plainAccount.textContent = account;
   $('champion-edit').hidden = !crownOf(level);
   $('champion-edit').textContent = handle ? 'Change' : 'Add your account';
 }
+
+// A stand that nobody touches over midnight must not go on showing yesterday's best as today's.
+setInterval(() => {
+  if (screen !== 'title') return;
+  const today = dayOf(Date.now());
+  if (today !== titleDay) drawGames();
+}, 60_000);
 
 function pickGame(next: Level): void {
   if (challenge || next === level) return;
@@ -748,9 +761,13 @@ function drawLetters(): void {
 function turn(i: number, by: number): void {
   spot = i;
   letters[i] = (letters[i]! + by + 26) % 26;
-  since = Math.min(since, 5);
+  signActivity();
   sound.letter();
   drawLetters();
+}
+
+function signActivity(): void {
+  since = Math.min(since, 5);
 }
 
 function sign(byHand = true): void {
@@ -802,8 +819,8 @@ function drawReport(): void {
   verdict.textContent = answered?.text ?? '';
   // One run fits in a code that a phone can read. A link has room for more.
   const one = encodeCard(card), link = reportLink(opened === null ? player.runs.slice(0, LINK_RUNS).join('.') : one);
-  // The code is no use on the phone that shows it. A booth screen has no use for the button, except to answer a friend.
-  const send = $<HTMLAnchorElement>('challenge-return'), offer = !!answered || !booth || touch.matches;
+  // A booth visitor uses the QR code on the stand, so never send them to a report page on this device.
+  const send = $<HTMLAnchorElement>('challenge-return'), offer = !booth;
   send.hidden = !offer;
   send.textContent = answered ? 'Send your report back' : 'Share my report';
   send.href = offer ? link : '';
@@ -864,9 +881,9 @@ function press(p: Press, at: number, tapped: boolean): void {
   else if (screen === 'sign') {
     if (p === 'up') turn(spot, 1);
     else if (p === 'down') turn(spot, -1);
-    else if (p === 'left') { spot = Math.max(0, spot - 1); drawLetters(); }
+    else if (p === 'left') { signActivity(); spot = Math.max(0, spot - 1); drawLetters(); }
     else if (spot === 2) sign();
-    else { spot++; drawLetters(); }
+    else { signActivity(); spot++; drawLetters(); }
   } else if (p === 'up') startRun();
   else if (p === 'left') { if (booth) nextPlayer(); else goHome(); }
   else if (p === 'right') choose(nextGame(level));
@@ -893,10 +910,17 @@ window.addEventListener('keydown', (e) => {
       if (n >= 0 && n < 26) {
         letters[spot] = n;
         spot = Math.min(2, spot + 1);
+        signActivity();
         drawLetters();
         sound.letter();
       }
-    } else if (e.code === 'Enter' && !e.repeat) { e.preventDefault(); sign(); }
+    } else if (e.code === 'Enter' && !e.repeat) {
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (!button || button.matches('#letters button, #sign-done')) {
+        e.preventDefault();
+        sign();
+      }
+    }
   } else if (e.shiftKey && e.code === 'KeyS' && screen === 'title' && booth) openStaff();
 }, true);
 
@@ -1015,7 +1039,7 @@ let staffPadButtons = new Set<string>();
 function watchStaffPad(): void {
   if (!booth || !staff.open) { staffPadButtons.clear(); return; }
   const pressed = new Set<string>();
-  for (const pad of navigator.getGamepads?.() ?? []) {
+  for (const pad of readGamepads()) {
     if (!pad) continue;
     pad.buttons.forEach((button, index) => {
       if (!button.pressed) return;
@@ -1113,7 +1137,7 @@ function step(dt: number): void {
   if (booth && screen === 'title' && (player.name || taught || challenge || level !== 'castle') && !soak && since > AWAY_SECONDS) nextPlayer();
   if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
-    if (runChallenge || !booth) $('reset-in').textContent = '';
+    if (!booth) $('reset-in').textContent = '';
     else {
       const left = (soak ? 1 : REPORT_SECONDS) - since;
       if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;

@@ -1,6 +1,6 @@
 # Request 2: seven things that went back
 
-This is the text that Junie was given, unchanged. [All seven requests](README.md)
+This is the text that Junie was given, unchanged. [All requests on this page](README.md)
 
 ---
 

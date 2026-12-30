@@ -86,6 +86,7 @@
 }
 @media (max-width: 720px) and (pointer: coarse) {
   .qr, .qr + p { display: none; }
+  body[data-booth] .qr, body[data-booth] .qr + p { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dizzy .lens-a, .dizzy .lens-b { animation: none; }
