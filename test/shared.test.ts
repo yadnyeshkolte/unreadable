@@ -144,6 +144,28 @@ describe('board', () => {
     expect(b.day(dayOf(at)).map((e) => e.id)).toEqual(['b', 'a']);
   });
 
+  it('keeps the board when storage fails, then saves again when it recovers', () => {
+    const recovering = shelf();
+    const save = recovering.setItem;
+    let refuses = true;
+    recovering.setItem = (key, value) => {
+      if (refuses) throw new Error('Storage blocked');
+      save(key, value);
+    };
+    const b = new Board(recovering);
+
+    expect(b.storageWorks).toBe(true);
+    b.add(entry('old', 500));
+    expect(b.storageWorks).toBe(false);
+    expect(b.day(dayOf(at)).map((e) => e.id)).toEqual(['old']);
+
+    refuses = false;
+    b.add(entry('new', 900));
+    expect(b.storageWorks).toBe(true);
+    expect(b.day(dayOf(at)).map((e) => e.id)).toEqual(['new', 'old']);
+    expect(new Board(recovering).day(dayOf(at)).map((e) => e.id)).toEqual(['new', 'old']);
+  });
+
   it('keeps scores for this visit when the browser blocks storage', () => {
     vi.stubGlobal('window', { get localStorage() { throw new Error('Storage blocked'); } });
     const b = openBoard();

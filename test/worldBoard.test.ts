@@ -33,6 +33,19 @@ describe('world board refresh', () => {
     await vi.advanceTimersByTimeAsync(0);
   });
 
+  it('tells the screen when the first board arrives', async () => {
+    startOnline();
+    const world = visible(emptyWorld('2026-12-27'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(world)));
+    const changed = vi.fn(), board = new WorldBoard(true, changed);
+
+    board.load();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(board.now).toEqual(world);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
   it('does not ask for the board while offline or when switched off', () => {
     startOnline();
     const fetcher = vi.fn();
