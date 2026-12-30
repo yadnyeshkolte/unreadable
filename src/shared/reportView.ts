@@ -62,7 +62,7 @@ export interface ReportData {
   index?: number;
 }
 
-/** "27 December", from a card's day. */
+/** "December 27", from a card's day. */
 const dayText = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' });
 /** For the points card of a run that was not just played. */
 export const playedOn = (card: Card) => `played ${dayText(card.day)}`;
