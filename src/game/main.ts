@@ -21,7 +21,7 @@ import { PORTAL } from '../shared/site.ts';
 import { allRunsHtml, fmt, ordinal, playedOn, reportHtml } from '../shared/reportView.ts';
 import { THEMES } from '../shared/themes.ts';
 import { loadCast } from './cast.ts';
-import { Input, type Press } from './input.ts';
+import { Input, readGamepads, type Press } from './input.ts';
 import { CAUGHT_YOU, Lesson, STEPS, type Says } from './lesson.ts';
 import { Play, type PlayEvents } from './play.ts';
 import { Sound } from './sound.ts';
@@ -1020,7 +1020,7 @@ let staffPadButtons = new Set<string>();
 function watchStaffPad(): void {
   if (!booth || !staff.open) { staffPadButtons.clear(); return; }
   const pressed = new Set<string>();
-  for (const pad of navigator.getGamepads?.() ?? []) {
+  for (const pad of readGamepads()) {
     if (!pad) continue;
     pad.buttons.forEach((button, index) => {
       if (!button.pressed) return;
