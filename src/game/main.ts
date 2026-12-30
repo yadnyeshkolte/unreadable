@@ -1169,6 +1169,7 @@ function frame(now: number): void {
 
 function fit(): void {
   stage.resize();
+  frameTitle();
   // The clock sits beside the giant's face, never on it.
   document.documentElement.style.setProperty('--face', `${Math.round(stage.faceLeft)}px`);
 }
@@ -1210,6 +1211,7 @@ Object.assign(window, { unreadable: {
   get rounds() { return (course ?? play)?.run.rounds.length ?? finished?.rounds.length ?? 0; },
   get hand() { return stage.handOnScreen; },
   get face() { return stage.faceOnScreen; },
+  get frameTarget() { return stage.frameTarget; },
   get eyes() { return stage.eyesOnScreen; },
   get bigStrokes() { return stage.bigStrokes; },
   get gates() { return Array.from({ length: GAME.rounds }, (_, i) => [0, 1, 2].map((gate) => stage.gateOnScreen(i, gate as Gate)).filter((at) => at !== null)); },

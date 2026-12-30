@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIR, air, floor, setHour, type Hour } from './air.ts';
 import { NOISE, press } from './ink.ts';
+import { resetCrowd, type CrowdState } from './timing.ts';
 
 const MOTES = 150;
 /**
@@ -36,9 +37,7 @@ export abstract class Place {
   private from: Hour;
   private to: Hour;
   private blend = 1;
-  private excited = 0;
-  /** A cheer that is dying down. */
-  private burst = 0;
+  private readonly crowd: CrowdState = { burst: 0, excited: 0 };
   private readonly shade = new THREE.Color();
 
   protected constructor(look: Look) {
@@ -60,7 +59,7 @@ export abstract class Place {
   /** The lamps have changed: 0 is day, 1 is when they are the main light. */
   protected abstract lamps(lamp: number): void;
   /** Moves what repeats along the walkway. `hop` is how excited everybody is right now, 0 when nothing may move. */
-  protected abstract slide(distance: number, hop: number, dt: number): void;
+  protected abstract slide(distance: number, hop: number, dt: number, real: number): void;
   /** The light has settled, or the graphics chip lost its pictures: draw again what was drawn ahead of time. */
   protected relight(): void {}
   /** What has to be drawn before the picture itself. */
@@ -163,9 +162,9 @@ export abstract class Place {
       if (this.blend === 1) this.relight();
     }
     // Arms fly up fast, but not in one picture, and sink slowly.
-    this.burst = Math.max(0, this.burst - real * 0.8);
-    const want = Math.max(this.heat, Math.min(1, this.burst));
-    this.excited += (want - this.excited) * Math.min(1, real * (this.excited > want ? 1.6 : 9));
+    this.crowd.burst = Math.max(0, this.crowd.burst - real * 0.8);
+    const want = Math.max(this.heat, Math.min(1, this.crowd.burst));
+    this.crowd.excited += (want - this.crowd.excited) * Math.min(1, real * (this.crowd.excited > want ? 1.6 : 9));
     this.cloud.visible = !still;
     if (!still) air.uTime.value += dt;
     // Added up bit by bit. Time multiplied by a changing speed would make every leaf jump when the hour changes.
@@ -174,13 +173,17 @@ export abstract class Place {
     // Every sliding pattern repeats within this distance, so the number can stay small and exact.
     air.uAlong.value = distance % 27540;
     this.motes.uAlong.value = distance * 0.6;
-    this.slide(distance, still ? 0 : this.excited, still ? 0 : dt);
+    this.slide(distance, still ? 0 : this.crowd.excited, still ? 0 : dt, still ? 0 : real);
+  }
+
+  freshRun(): void {
+    resetCrowd(this.crowd);
   }
 
   /** Everybody cheers at once, and then calms down again. */
   cheer(): void {
     // More than a full cheer, so the arms stay up for a moment.
-    this.burst = 1.4;
+    this.crowd.burst = 1.4;
   }
 
   /** The graphics chip was taken away and given back, so everything drawn earlier is gone. */

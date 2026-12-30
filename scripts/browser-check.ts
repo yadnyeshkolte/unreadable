@@ -2176,6 +2176,24 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     return 'title demo dodged after a measured human-like delay';
   },
 
+  async 'title framing follows a resized viewport'(b, url) {
+    const size = { width: 768, height: 1024 };
+    const resized = await open(await b.newContext({ viewport: { width: 1024, height: 768 } }), url);
+    await until(resized, 'screen === "title"');
+    await resized.setViewportSize(size);
+    await resized.waitForTimeout(300);
+    const afterResize = await game<{ hero: number; slide: number }>(resized, 'frameTarget');
+    if (process.env.CHECK_SCREENSHOTS) await resized.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-resized-portrait.png` });
+
+    const opened = await open(await b.newContext({ viewport: size }), url);
+    await until(opened, 'screen === "title"');
+    await opened.waitForTimeout(300);
+    const atNewSize = await game<{ hero: number; slide: number }>(opened, 'frameTarget');
+    if (process.env.CHECK_SCREENSHOTS) await opened.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-fresh-portrait.png` });
+    assert.deepEqual(afterResize, atNewSize, `title frame target after resize is ${JSON.stringify(afterResize)}, but at the new size it is ${JSON.stringify(atNewSize)}`);
+    return 'the title giant has the same frame target after rotation as on a fresh page at that size';
+  },
+
   async 'tablet title bubbles stay clear of every chosen hunter'(b) {
     const online = await serveGame(0, boardWithChampions());
     const sizes = [[768, 1024], [820, 1180], [834, 1194], [1024, 1366]] as const;

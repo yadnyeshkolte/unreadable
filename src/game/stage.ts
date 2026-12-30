@@ -355,6 +355,7 @@ export class Stage {
     for (const b of this.bits) b.life = 0;
     this.strokes.clear(true);
     this.sets.forEach((s, i) => this.dress(s, i));
+    this.world.freshRun();
     this.world.mood(0, true);
     this.world.heat = 0.15;
     this.giant.calmDown();
@@ -694,6 +695,10 @@ export class Stage {
     this.wantSlide = slide;
   }
 
+  get frameTarget(): { hero: number; slide: number } {
+    return { hero: this.wantHero, slide: this.wantSlide };
+  }
+
   private frame(): void {
     const s = this.slide * this.width;
     // On a tall phone the words are at the top, so everything moves down: past the logo, or until the horns show under the bubble.
@@ -873,7 +878,7 @@ export class Stage {
     this.giant.root.position.y = GIANT_AT - h * 1.1;
     this.giant.holding = this.held;
     this.giant.reach(dt);
-    this.giant.pose(slowed, this.worldClock, this.lane, this.calm);
+    this.giant.pose(slowed, this.worldClock, this.lane, this.calm, dt);
 
     this.world.seenFrom(this.camera.position, this.height * this.renderer.getPixelRatio());
 
