@@ -1019,6 +1019,7 @@ export class Heist extends Place {
     fog(this.root);
     this.beams = searchlights(this.root);
     this.kit = vault(skins);
+    this.buildRampart(skins);
     this.paint(1);
   }
 
@@ -1041,6 +1042,20 @@ export class Heist extends Place {
     this.beams.left.rotation.z = 0.52 + 0.43 * Math.sin(this.time * 0.54);
     this.beams.right.rotation.z = -0.43 + 0.36 * Math.sin(this.time * 0.47 + 1.2);
     this.beams.cross.rotation.z = 0.59 + 0.25 * Math.sin(this.time * 0.69 + 2.8);
+  }
+
+  /** Stone coping above two bands of riveted iron. */
+  private buildRampart(skins: Skins): void {
+    const brick = block(100, 30, 3.2, 0, -15.5, -2, 0.5, 0.72);
+    const stone = [box(100, 0.38, 3.7, 0, -0.76, -2, 0.78)];
+    for (let i = -12; i <= 12; i++) stone.push(box(3.96, 0.59, 4, i * 4, -0.295, -2));
+    this.rampart.masonry(matter(skins.brick, { scale: [0.14, 0.14], stain: 0xb5b8cc, baked: true }), brick, stone);
+    const iron: Pieces = [];
+    for (const y of [-1.32, -10.5]) {
+      iron.push(box(100, 0.51, 0.3, 0, y, -0.33));
+      for (let x = -24; x <= 24; x += 3) iron.push(solid(new THREE.CylinderGeometry(0.09, 0.14, 0.13, 6).rotateX(HALF).translate(x, y, -0.13)));
+    }
+    this.rampart.layer(this.kit[1]!.material, iron);
   }
 
   wall(): THREE.Object3D[] {

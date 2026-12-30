@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIR, air, floor, setHour, type Hour } from './air.ts';
 import { NOISE, press } from './ink.ts';
+import { Rampart } from './rampart.ts';
 import { resetCrowd, type CrowdState } from './timing.ts';
 
 const MOTES = 150;
@@ -28,6 +29,7 @@ export interface Look {
  */
 export abstract class Place {
   readonly root = new THREE.Group();
+  readonly rampart = new Rampart();
   /** 0 to 1: how excited everybody is. */
   heat = 0;
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
@@ -177,6 +179,7 @@ export abstract class Place {
   }
 
   freshRun(): void {
+    this.rampart.visible = false;
     resetCrowd(this.crowd);
   }
 

@@ -12,6 +12,8 @@ import { stormCheerRise } from './timing.ts';
 
 const FRONT = 24, BACK = END - 4, SPANS = 5;
 const step = THREE.MathUtils.smoothstep;
+/** The banks open out around the giant. Measure each whole bank at its tallest columns. */
+export const BANKS = { left: 7.5, right: 14.4, start: 25, full: 72, out: 32 };
 type Point = [number, number, number];
 type Parts = THREE.BufferGeometry[];
 
@@ -250,7 +252,7 @@ function stacks(rock: Parts, ice: Parts, side: number, center: number, tall: num
 function pass(rock: Parts, ice: Parts): void {
   const roll = dice(213);
   for (const s of [-1, 1]) {
-    const left = s < 0, pillar = left ? -7.5 : -14.4, face = left ? -12 : -18.5, tall = left ? 12.5 : 10.2;
+    const left = s < 0, pillar = left ? -BANKS.left : -BANKS.right, face = left ? -12 : -18.5, tall = left ? 12.5 : 10.2;
     stacks(rock, ice, s, pillar, tall);
     const lip = left ? 2.9 : 1.3;
     rock.push(crag(roll, s * 25, face, 5.6, 4.8, -s * 0.8, 1.5, [[-21, 0.94], [-3, 0.72], [lip, 0.91]]));
@@ -348,7 +350,9 @@ function floes(ice: Parts): void {
     // The smaller pieces have broken off the seaward face.
     for (let i = 0; i < 15; i++) {
       const x = s * (22 + roll() * 76), z = -81 - roll() * 48, r = 2 + roll() * 8, h = -11 + r * (1.04 + roll() * 0.87);
-      ice.push(crag(roll, x, z, r, r * 0.84, s * (roll() - 0.58) * r, r * 0.63, [[-31, 1.3], [h - 6, 1], [h, 0.62]]));
+      // Keep even the widest floe behind the shoulders.
+      const back = Math.abs(x) > 42 + r * 2 ? z : Math.min(z, END - 30 - r * 1.4);
+      ice.push(crag(roll, x, back, r, r * 0.84, s * (roll() - 0.58) * r, r * 0.63, [[-31, 1.3], [h - 6, 1], [h, 0.62]]));
     }
   }
 }
@@ -422,10 +426,16 @@ function repeat(parts: Parts, m: THREE.Material, order: number): THREE.Instanced
 }
 
 function sliding(skin: ReturnType<typeof bake>, options: MatterOptions, coat = '', bounce = ''): THREE.Material {
+  // Both rock and hanging ice travel as one piece. The rails keep their old path.
+  const move = options.far ? sink + `
+    float bank = position.x < 0.0 ? ${BANKS.left} : ${BANKS.right};
+    float along = bank - modelMatrix[3].z - instanceMatrix[3].z;
+    transformed.x += sign(position.x) * ${BANKS.out.toFixed(1)} * smoothstep(${BANKS.start.toFixed(1)}, ${BANKS.full.toFixed(1)}, along);
+  ` : sink;
   const m = matter(skin, { ...options, baked: true }), compile = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     compile.call(m, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + move);
     shader.fragmentShader = shader.fragmentShader
       .replace('vec3 around =', coat + '\nvec3 around =')
       .replace('outgoingLight = film(', bounce + '\noutgoingLight = film(');
@@ -763,6 +773,7 @@ export class Storm extends Place {
     const cloud = this.root.children.find((child) => child instanceof THREE.Points);
     if (cloud) rain(cloud, this.look.motes);
     this.bridge(skins);
+    this.buildRampart();
     const ice: Parts = [], cliffs: Parts = [], glacier: Parts = [];
     pass(cliffs, glacier);
     this.spans.add(repeat(cliffs, basalt(skins.cliff), 5),
@@ -809,6 +820,35 @@ export class Storm extends Place {
     const hot = this.coals;
     hot.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink); };
     this.spans.add(posts, rail, repeat(coals, hot, 4), repeat(flames, fire(this.heatOfFire), 12), tussocks());
+  }
+
+  /** Two courses of black stone. The broken ice lies flat only under the palms. */
+  private buildRampart(): void {
+    const roll = dice(492), ice: Parts = [];
+    const rock = [block(112, 24, 3, 0, -13, -2.5, 0.32, 0.42)];
+    for (let i = -5; i < 5; i++) {
+      const x = (i + 0.5) * 10.2;
+      for (let j = 0; j < 2; j++) {
+        rock.push(cutStone(roll, 10.12, 4.9, 1.8, x + j * 4.7, -4 - j * 5, -1.04 - roll() * 0.22));
+      }
+      const seat = Math.abs(x) > 10 && Math.abs(x) < 20;
+      const h = seat ? 1.75 : 1.9 + roll() * (Math.abs(x) < 10 ? 0.55 : 1.9);
+      ice.push(cutStone(roll, 10.22, h, 4.3, 0, h / 2, 0)
+        .rotateZ(seat ? 0 : (roll() - 0.5) * 0.22).translate(x, -1.75, -1.94));
+      // A long tooth with shorter ones frozen to it. Leave gaps between clusters.
+      const start = x - 3.7 + roll() * 4.6;
+      for (let j = 0; j < 4; j++) {
+        ice.push(icicle(start + j * 0.94, -1.05, 0.05, 0.36 + roll() * 0.29, j === 1 ? 3.8 + roll() * 2 : 1.2 + roll() * 2));
+      }
+    }
+    // The ends stay bedded in rock even when the gap between two banks goes by.
+    for (const s of [-1, 1]) {
+      rock.push(crag(roll, s * 56, -2, 8, 5, s * 1.5, 1.8, [[-26, 1.6], [-4, 1], [3, 0.82]]));
+      ice.push(crag(roll, s * 59, -1, 3, 3, s * 2, 1.5, [[-9, 1.2], [2, 0.95], [6, 0.43]]));
+    }
+    this.rampart.below = 16; // Even the highest ice starts under the waves.
+    this.rampart.layer(this.surfaces[0]!, rock);
+    this.rampart.layer(this.surfaces[2]!, ice);
   }
 
   wall(): THREE.Object3D[] {

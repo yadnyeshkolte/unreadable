@@ -413,7 +413,7 @@ export class Play<R extends Course = Run> {
   }
 
   private finish(): void {
-    this.stage.finish();
+    this.stage.finish(!!this.teacher);
     this.go('over');
     this.on.done(this.run);
   }

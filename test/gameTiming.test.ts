@@ -37,7 +37,7 @@ describe('frame-rate independent picture timing', () => {
   it('starts the crowd at the same excitement as a fresh world', () => {
     const crowd = { burst: 1.4, excited: 0.8 };
     // The real reset of a place, without its pictures.
-    const world = Object.assign(Object.create(Place.prototype), { crowd, heat: 0, mood() {} });
+    const world = Object.assign(Object.create(Place.prototype), { crowd, rampart: { visible: true }, heat: 0, mood() {} });
     const stage = Object.assign(Object.create(Stage.prototype), {
       world, runner: { wear() {} }, hand: { root: { visible: true } },
       giant: { use() {}, calmDown() {} }, cracks: { visible: true }, ring: { visible: true },
@@ -47,5 +47,6 @@ describe('frame-rate independent picture timing', () => {
     stage.reset([]);
 
     expect(crowd).toEqual({ burst: 0, excited: 0 });
+    expect(world.rampart.visible, 'the wall of the last run is still there').toBe(false);
   });
 });
