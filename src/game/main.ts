@@ -974,7 +974,8 @@ sound.changed = soundLabel;
 // Browsers keep a page silent until somebody touches it, so any first touch or key starts the music.
 let heard = false;
 for (const first of ['pointerdown', 'keydown']) window.addEventListener(first, () => { heard = sound.live; }, true);
-for (const touched of ['pointerup', 'keydown', 'click']) window.addEventListener(touched, () => sound.wake(), true);
+// A gate is chosen when the finger lands, so that moment has to count for the sound too.
+for (const touched of ['pointerdown', 'pointerup', 'keydown', 'click']) window.addEventListener(touched, (event) => sound.wake(event.isTrusted), true);
 document.addEventListener('visibilitychange', () => sound.hush(document.hidden));
 $('sound').addEventListener('click', () => {
   // That tap has just started the music. It must not switch it off again.
