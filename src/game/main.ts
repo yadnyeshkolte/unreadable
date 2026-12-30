@@ -748,9 +748,13 @@ function drawLetters(): void {
 function turn(i: number, by: number): void {
   spot = i;
   letters[i] = (letters[i]! + by + 26) % 26;
-  since = Math.min(since, 5);
+  signActivity();
   sound.letter();
   drawLetters();
+}
+
+function signActivity(): void {
+  since = Math.min(since, 5);
 }
 
 function sign(byHand = true): void {
@@ -802,8 +806,8 @@ function drawReport(): void {
   verdict.textContent = answered?.text ?? '';
   // One run fits in a code that a phone can read. A link has room for more.
   const one = encodeCard(card), link = reportLink(opened === null ? player.runs.slice(0, LINK_RUNS).join('.') : one);
-  // The code is no use on the phone that shows it. A booth screen has no use for the button, except to answer a friend.
-  const send = $<HTMLAnchorElement>('challenge-return'), offer = !!answered || !booth || touch.matches;
+  // A booth visitor uses the QR code on the stand, so never send them to a report page on this device.
+  const send = $<HTMLAnchorElement>('challenge-return'), offer = !booth;
   send.hidden = !offer;
   send.textContent = answered ? 'Send your report back' : 'Share my report';
   send.href = offer ? link : '';
@@ -864,9 +868,9 @@ function press(p: Press, at: number, tapped: boolean): void {
   else if (screen === 'sign') {
     if (p === 'up') turn(spot, 1);
     else if (p === 'down') turn(spot, -1);
-    else if (p === 'left') { spot = Math.max(0, spot - 1); drawLetters(); }
+    else if (p === 'left') { signActivity(); spot = Math.max(0, spot - 1); drawLetters(); }
     else if (spot === 2) sign();
-    else { spot++; drawLetters(); }
+    else { signActivity(); spot++; drawLetters(); }
   } else if (p === 'up') startRun();
   else if (p === 'left') { if (booth) nextPlayer(); else goHome(); }
   else if (p === 'right') choose(nextGame(level));
@@ -893,10 +897,11 @@ window.addEventListener('keydown', (e) => {
       if (n >= 0 && n < 26) {
         letters[spot] = n;
         spot = Math.min(2, spot + 1);
+        signActivity();
         drawLetters();
         sound.letter();
       }
-    } else if (e.code === 'Enter' && !e.repeat) { e.preventDefault(); sign(); }
+    } else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof Element && e.target.closest('#sign-skip'))) { e.preventDefault(); sign(); }
   } else if (e.shiftKey && e.code === 'KeyS' && screen === 'title' && booth) openStaff();
 }, true);
 
@@ -1113,7 +1118,7 @@ function step(dt: number): void {
   if (booth && screen === 'title' && (player.name || taught || challenge || level !== 'castle') && !soak && since > AWAY_SECONDS) nextPlayer();
   if (booth && screen === 'sign' && since > (soak ? 1 : SIGN_SECONDS)) sign(false);
   if (screen === 'report') {
-    if (runChallenge || !booth) $('reset-in').textContent = '';
+    if (!booth) $('reset-in').textContent = '';
     else {
       const left = (soak ? 1 : REPORT_SECONDS) - since;
       if (left <= 10) $('reset-in').textContent = `Next player in ${Math.max(0, Math.ceil(left))}`;

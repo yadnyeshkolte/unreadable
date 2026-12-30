@@ -575,6 +575,9 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await until(page, 'screen === "sign"');
     await settle(page);
     await page.keyboard.type('KAI');
+    await page.click('#letters button[data-turn="0,1"]');
+    await page.click('#letters button[data-turn="0,-1"]');
+    await page.locator('#letters button[data-turn="0,-1"]').focus();
     await page.keyboard.press('Enter');
     await until(page, 'screen === "report"');
 
@@ -618,6 +621,70 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.equal(await page.textContent('#points'), '0');
     assert.equal(await page.textContent('#multiplier'), '');
     return `simulated pilot dodged ${pilot.dodged}/${pilot.hands} hands; ${points} points matched both screens and the scanned QR code`;
+  },
+
+  async 'Enter on the sign skip button refuses the run'(b, url) {
+    const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), `${url}/?booth`);
+    await settle(page);
+    await page.keyboard.press('ArrowUp');
+    await until(page, 'screen === "play"');
+    await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+    await until(page, 'screen === "end"');
+    await settle(page);
+    await page.click('#end-sign');
+    await until(page, 'screen === "sign"');
+    await settle(page);
+    await page.locator('#sign-skip').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => ['title', 'report'].includes((window as unknown as HarnessWindow).unreadable?.screen));
+    assert.equal(await game(page, 'screen'), 'title', 'Enter on “Don’t save it” signed and saved the run');
+    return 'Enter on the focused refusal button leaves the score unsigned';
+  },
+
+  async 'typing and moving on the sign extends its booth timer'(b, url) {
+    const page = await open(await b.newContext({ viewport: { width: 640, height: 360 } }), `${url}/?booth`);
+    await settle(page);
+    await page.keyboard.press('ArrowUp');
+    await until(page, 'screen === "play"');
+    await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+    await until(page, 'screen === "end"');
+    await settle(page);
+    await page.click('#end-sign');
+    await until(page, 'screen === "sign"');
+    await settle(page);
+    await page.waitForTimeout(20_000);
+    await page.keyboard.press('k');
+    await page.waitForTimeout(6_000);
+    assert.equal(await game(page, 'screen'), 'sign', 'typing a letter did not extend the sign timer');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(16_000);
+    assert.equal(await game(page, 'screen'), 'sign', 'moving to the next letter did not extend the sign timer');
+    return 'typing and moving on the sign keep the booth open';
+  },
+
+  async 'a challenge report resets at a touch-screen booth'(b, url) {
+    const page = await open(await b.newContext({ viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }), `${url}/?booth#${challengeCard}`);
+    await settle(page);
+    await page.keyboard.press('ArrowUp');
+    await until(page, 'screen === "play"');
+    await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
+    await until(page, 'screen === "end"');
+    await settle(page);
+    await page.click('#end-sign');
+    await until(page, 'screen === "sign"');
+    await settle(page);
+    await page.click('#sign-done');
+    await until(page, 'screen === "report"');
+    const problems: string[] = [];
+    if (await page.locator('#challenge-return').isVisible()) problems.push('the stand offers a report link instead of using its QR code');
+    const qr = page.locator('#report svg.qr'), qrVisible = await qr.isVisible(), qrBox = qrVisible ? await qr.boundingBox() : null;
+    if (!qrBox || qrBox.width < 96 || qrBox.height < 96 || qrBox.x < 0 || qrBox.y < 0 || qrBox.x + qrBox.width > 768 || qrBox.y + qrBox.height > 1024) problems.push(`the report QR is not visible on the tablet: ${JSON.stringify(qrBox)}`);
+    await page.waitForTimeout(28_000);
+    if (!(await page.textContent('#reset-in'))?.startsWith('Next player in')) problems.push('the challenge report has no booth countdown');
+    await page.waitForTimeout(12_000);
+    if (await game(page, 'screen') !== 'title') problems.push('the challenge report did not reset for the next visitor');
+    assert.equal(problems.length, 0, problems.join('; '));
+    return 'challenge report link, tablet QR, stand countdown and visitor reset checked';
   },
 
   async 'a full run with only a gamepad and reduced motion'(b, url) {
