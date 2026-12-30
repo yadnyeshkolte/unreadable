@@ -65,6 +65,12 @@ describe('card', () => {
     expect(readQr(qrSvg(text))).toBe(text);
   });
 
+  it('does not add double points to an ordinary escape', () => {
+    expect(replay([{ choice: 0, guess: 1, coin: 2, big: false }])).toEqual([
+      { choice: 0, guess: 1, coin: 2, big: false, doubled: false, prize: 0, outcome: 'escaped', points: 100 },
+    ]);
+  });
+
   it('rejects damaged, old, out-of-range and impossible links', () => {
     for (const bad of ['', '2', 'hello', '2KAI20270105', `2KAI20270105${'_'.repeat(222)}`, '<script>', '1KAI20270105AA', '2KAI20270105tA'])
       expect(decodeCard(bad)).toBeNull();
