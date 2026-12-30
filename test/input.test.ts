@@ -158,10 +158,16 @@ describe('gamepad input', () => {
     expect(presses).toEqual(['left', 'back']);
   });
 
-  it('does not stop polling when the browser denies access to gamepads', () => {
-    vi.stubGlobal('navigator', { getGamepads: () => { throw new DOMException('Denied', 'SecurityError'); } });
+  it('goes on without a pad while the browser denies access, and hears it once that is over', () => {
+    let denied = true;
+    vi.stubGlobal('navigator', { getGamepads: () => { if (denied) throw new DOMException('Denied', 'SecurityError'); return pads; } });
+    pads = [pad({ index: 0, buttons: [14] })];
 
     expect(() => input.poll()).not.toThrow();
     expect(presses).toEqual([]);
+    denied = false;
+    input.poll();
+
+    expect(presses).toEqual(['left']);
   });
 });

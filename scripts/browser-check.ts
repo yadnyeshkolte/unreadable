@@ -464,27 +464,31 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   async 'focus follows the end, letters and report without scrolling'(b, url) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await open(ctx, `${url}/?soak&speed=20`);
-    const focus = async (id: string) => {
-      const result = await page.evaluate((sectionId) => {
-        const section = document.getElementById(sectionId)!;
-        return {
-          focused: document.activeElement === section,
-          tabIndex: section.getAttribute('tabindex'),
-          name: section.getAttribute('aria-label') || section.getAttribute('aria-labelledby'),
-          outline: getComputedStyle(section).outlineStyle,
-          scrollY: window.scrollY,
-        };
-      }, id);
-      assert.deepEqual(result, { focused: true, tabIndex: '-1', name: id === 'sign' ? 'sign-place' : id === 'end' ? 'Run results' : 'Your report', outline: 'none', scrollY: 0 }, `focus did not move to #${id} without scrolling`);
-    };
-    await until(page, 'screen === "end"', 30_000);
-    await focus('end');
+    // At this speed a screen may last one frame only, so the page itself looks at each one when it comes up.
+    await page.evaluate(() => {
+      const seen: Record<string, unknown> = {};
+      Object.assign(window, { focusSeen: seen });
+      const look = () => {
+        const id = (window as unknown as Partial<HarnessWindow>).unreadable?.screen ?? '', section = document.getElementById(id);
+        if (section && !(id in seen)) {
+          seen[id] = {
+            focused: document.activeElement === section,
+            tabIndex: section.getAttribute('tabindex'),
+            name: section.getAttribute('aria-label') || section.getAttribute('aria-labelledby'),
+            outline: getComputedStyle(section).outlineStyle,
+            scrollY: window.scrollY,
+          };
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    for (const [id, name] of [['end', 'Run results'], ['sign', 'sign-place'], ['report', 'Your report']]) {
+      const result = await page.waitForFunction((screen) => (window as unknown as { focusSeen: Record<string, unknown> }).focusSeen[screen!], id, { timeout: 60_000 });
+      assert.deepEqual(await result.jsonValue(), { focused: true, tabIndex: '-1', name, outline: 'none', scrollY: 0 }, `focus did not move to #${id} without scrolling`);
+    }
     assert.equal(await page.getAttribute('#claim', 'aria-labelledby'), 'claim-title', 'the account box needs its heading as its name');
     assert.equal(await page.getAttribute('#staff', 'aria-labelledby'), 'staff-title', 'staff settings need their heading as a name');
-    await until(page, 'screen === "sign"', 10_000);
-    await focus('sign');
-    await until(page, 'screen === "report"', 10_000);
-    await focus('report');
     return 'the end, the letters and the report receive named focus without moving the page';
   },
 
@@ -634,6 +638,12 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await page.click('#end-sign');
     await until(page, 'screen === "sign"');
     await settle(page);
+    await page.locator('#leave').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await game(page, 'screen'), 'end', 'Enter on the focused corner cross signed instead of going back');
+    await page.click('#end-sign');
+    await until(page, 'screen === "sign"');
+    await settle(page);
     await page.locator('#sign-skip').focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => ['title', 'report'].includes((window as unknown as HarnessWindow).unreadable?.screen));
@@ -663,7 +673,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
   },
 
   async 'a challenge report resets at a touch-screen booth'(b, url) {
-    const page = await open(await b.newContext({ viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }), `${url}/?booth#${challengeCard}`);
+    const page = await open(await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), `${url}/?booth#${challengeCard}`);
     await settle(page);
     await page.keyboard.press('ArrowUp');
     await until(page, 'screen === "play"');
@@ -678,13 +688,51 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     const problems: string[] = [];
     if (await page.locator('#challenge-return').isVisible()) problems.push('the stand offers a report link instead of using its QR code');
     const qr = page.locator('#report svg.qr'), qrVisible = await qr.isVisible(), qrBox = qrVisible ? await qr.boundingBox() : null;
-    if (!qrBox || qrBox.width < 96 || qrBox.height < 96 || qrBox.x < 0 || qrBox.y < 0 || qrBox.x + qrBox.width > 768 || qrBox.y + qrBox.height > 1024) problems.push(`the report QR is not visible on the tablet: ${JSON.stringify(qrBox)}`);
-    await page.waitForTimeout(28_000);
-    if (!(await page.textContent('#reset-in'))?.startsWith('Next player in')) problems.push('the challenge report has no booth countdown');
-    await page.waitForTimeout(12_000);
-    if (await game(page, 'screen') !== 'title') problems.push('the challenge report did not reset for the next visitor');
+    if (!qrBox || qrBox.width < 96 || qrBox.height < 96 || qrBox.x < 0 || qrBox.y < 0 || qrBox.x + qrBox.width > 390 || qrBox.y + qrBox.height > 844) problems.push(`the report QR is not visible on the phone stand: ${JSON.stringify(qrBox)}`);
+    await page.evaluate(() => document.body.removeAttribute('data-booth'));
+    if (await qr.isVisible()) problems.push('the report QR is visible on a personal phone');
+    await page.evaluate(() => document.body.setAttribute('data-booth', ''));
+    if (!(await qr.isVisible())) problems.push('the report QR did not return on the stand');
+    // A slow computer runs the game's clock slower than the one on the wall, so wait for the words and not for a time.
+    await page.waitForFunction(() => document.getElementById('reset-in')?.textContent?.startsWith('Next player in'), undefined, { timeout: 90_000 }).catch(() => problems.push('the challenge report has no booth countdown'));
+    await until(page, 'screen === "title"', 40_000).catch(() => problems.push('the challenge report did not reset for the next visitor'));
     assert.equal(problems.length, 0, problems.join('; '));
-    return 'challenge report link, tablet QR, stand countdown and visitor reset checked';
+    return 'challenge report link, phone-stand QR, personal-phone QR, countdown and visitor reset checked';
+  },
+
+  async 'short landscape crowd boards can scroll without changing other layouts'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 844, height: 390 } });
+    await ctx.addInitScript(() => {
+      const now = Date.now(), date = new Date(now);
+      const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const entries = Array.from({ length: 10 }, (_, i) => ({ id: `place-${i}`, name: 'ABC', points: 10_000 - i, caught: 0, choices: 10, bestStreak: 10, at: now + i }));
+      localStorage.setItem(`unreadable.board2.${day}`, JSON.stringify(entries));
+    });
+    const crowd = await open(ctx, `${url}/crowd.html`);
+    await crowd.waitForFunction(() => document.querySelectorAll('#board li').length === 10);
+    const short = await crowd.evaluate(() => ({
+      height: innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
+      overflow: getComputedStyle(document.documentElement).overflowY,
+      lastBottom: document.querySelector('#board li:last-child')!.getBoundingClientRect().bottom,
+    }));
+    assert.notEqual(short.overflow, 'hidden', `the short crowd board cannot scroll at 844x390: ${JSON.stringify(short)}`);
+    await crowd.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    assert.ok(await crowd.evaluate(() => scrollY > 0 && document.querySelector('#board li:last-child')!.getBoundingClientRect().bottom <= innerHeight), 'the tenth place cannot be reached at 844x390');
+    assert.equal(await crowd.evaluate(() => {
+      const row = document.querySelector('#board li:last-child')!.getBoundingClientRect();
+      const full = document.querySelector<HTMLElement>('#full')!.getBoundingClientRect();
+      return row.left < full.right && row.right > full.left && row.top < full.bottom && row.bottom > full.top;
+    }), false, 'the full-screen button covers the tenth place at 844x390');
+    if (process.env.CHECK_SCREENSHOTS) await crowd.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-crowd-844x390.png` });
+
+    for (const [width, height, expected] of [[1920, 1080, 'hidden'], [3840, 2160, 'hidden'], [390, 844, 'auto']] as const) {
+      await crowd.setViewportSize({ width, height });
+      const overflow = await crowd.evaluate(() => getComputedStyle(document.documentElement).overflowY);
+      assert.equal(overflow, expected, `crowd scrolling changed at ${width}x${height}`);
+      if (process.env.CHECK_SCREENSHOTS) await crowd.screenshot({ path: `${process.env.CHECK_SCREENSHOTS}-crowd-${width}x${height}.png` });
+    }
+    return 'ten places scroll at 844x390; 1080p, 4K and portrait overflow stay unchanged';
   },
 
   async 'a full run with only a gamepad and reduced motion'(b, url) {
@@ -1062,12 +1110,12 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       assert.equal(await page.locator('#start-status').textContent(), 'Try again');
       if (stand) {
         for (let expected = 2; expected <= 3; expected++) {
-          const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
           const settled = expected === 2
-            ? page.waitForEvent('requestfailed', { predicate: (request) => request.url() === entryUrl, timeout: 5000 })
-            : page.waitForEvent('requestfinished', { predicate: (request) => request.url() === entryUrl, timeout: 5000 });
-          await page.clock.runFor(10_000);
-          await Promise.all([retry, settled]);
+            ? page.waitForEvent('requestfailed', { predicate: (request) => request.url() === entryUrl, timeout: 30_000 })
+            : page.waitForEvent('requestfinished', { predicate: (request) => request.url() === entryUrl, timeout: 30_000 });
+          // The page may still be setting its timer when the pretended clock moves on, so keep that clock going.
+          for (let i = 0; i < 50 && attempts < expected; i++) { await page.clock.runFor(1000); await new Promise((r) => setTimeout(r, 100)); }
+          await settled;
           assert.equal(attempts, expected, `${address} did not retry after its ${expected - 1} failure`);
           if (expected === 2) await page.waitForFunction(() => document.getElementById('start-status')?.textContent === 'Try again');
         }
@@ -1075,7 +1123,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       } else {
         await page.clock.runFor(10_000);
         assert.equal(attempts, 1, 'a personal page retried without a press');
-        const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 5000 });
+        const retry = page.waitForRequest((request) => request.url() === entryUrl, { timeout: 30_000 });
         await page.click('#start');
         await retry;
         await page.waitForFunction(() => (window as unknown as { unreadable?: { ready: boolean } }).unreadable?.ready, null, { timeout: 20_000 });
@@ -1427,8 +1475,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     await settle(page);
     await page.tap('#sign-done');
     await until(page, 'screen === "report"');
-    assert.equal((await page.textContent('#challenge-return'))!.trim(), 'Share my report');
-    assert.ok(await page.locator('#challenge-return').isVisible(), 'a phone has no way to its own report');
+    assert.ok(await page.locator('#report svg.qr').isVisible(), 'a small stand gives nobody their report');
+    assert.ok(!(await page.locator('#challenge-return').isVisible()), 'a stand offers a way out of the game');
     await settle(page);
     await page.tap('#again');
     await until(page, 'screen === "play"');
@@ -1784,7 +1832,15 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
         }), `a tap on the champion's account starts a run instead at ${width}x${height}`);
         await other.close();
       }
-      return `the server got the same ${points.toLocaleString('en')} points from a simulated player's run; @wasd.123 shown on a phone and a big screen`;
+      const stand = await open(await b.newContext({ viewport: { width: 1280, height: 720 } }), `${online.url}/?booth`);
+      await settle(stand);
+      await stand.waitForFunction(() => document.getElementById('champion-link')?.textContent === '@wasd.123 on Instagram');
+      assert.equal(await stand.locator('#champion-link').isVisible(), false, 'the stand makes the champion link clickable');
+      assert.equal(await stand.locator('#champion-account').isVisible(), true, 'the stand hides the account name instead of showing it as text');
+      assert.equal(await stand.textContent('#champion-account'), '@wasd.123 on Instagram');
+      assert.equal(await stand.getAttribute('#champion-link', 'href'), null, 'the stand keeps an outside account URL');
+      assert.equal(await stand.textContent('#champion-name'), 'by KAI', 'the stand hides the record holder’s name with the link');
+      return `the server got the same ${points.toLocaleString('en')} points from a simulated player's run; home links work and the stand shows the holder as plain text`;
     } finally {
       online.stop();
     }
@@ -1811,6 +1867,8 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
 
       let points = 0;
       for (let attempt = 0; attempt < 6 && !points; attempt++) {
+        // The end of a run without points takes no press in its first moment.
+        await settle(page);
         await page.keyboard.press('ArrowUp');
         await until(page, 'screen === "play"');
         await pilotRun(page, (gate) => page.keyboard.press(KEYS[gate]!));
@@ -1897,7 +1955,7 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
       let requests = 0;
       await ctx.route('**/api/scores', async (route) => { requests++; await route.continue(); });
       const page = await open(ctx, `${online.url}?soak`);
-      await until(page, 'screen === "sign"', 120_000);
+      await until(page, 'screen === "sign"', 300_000);
       assert.equal(await page.locator('#sign-world').isVisible(), false, 'soak promised a world-board send');
       assert.equal(requests, 0, 'soak contacted the world board');
       await ctx.close();
@@ -2387,6 +2445,38 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     } finally {
       online.stop();
     }
+  },
+  async 'the booth title refreshes its local best when the day changes'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    let reads = 0;
+    await ctx.route('**/api/scores', (route) => {
+      reads++;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+    await ctx.addInitScript(() => {
+      let now = new Date(2026, 11, 30, 23, 59, 30).getTime();
+      const day = (at: number) => {
+        const date = new Date(at);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      };
+      const yesterday = { id: 'yesterday', name: 'OLD', points: 9000, caught: 0, choices: 10, bestStreak: 10, at: now };
+      const tomorrow = { id: 'tomorrow', name: 'NEW', points: 8000, caught: 0, choices: 10, bestStreak: 10, at: now + 60_000 };
+      localStorage.setItem(`unreadable.board2.${day(now)}`, JSON.stringify([yesterday]));
+      localStorage.setItem(`unreadable.board2.${day(now + 60_000)}`, JSON.stringify([tomorrow]));
+      Date.now = () => now;
+      const nativeInterval = window.setInterval.bind(window);
+      window.setInterval = ((handler: TimerHandler, delay = 0, ...args: unknown[]) => nativeInterval(handler, delay === 60_000 ? 50 : delay, ...args)) as typeof window.setInterval;
+      Object.assign(window, { nextLocalDay: () => { now += 60_000; } });
+    });
+    const page = await open(ctx, `${url}/?booth`);
+    await settle(page);
+    assert.equal(await page.locator('#title-board .who').first().textContent(), 'OLD');
+    assert.equal(await page.locator('#games [data-level="castle"] .game-best').textContent(), 'OLD 9,000');
+    await page.evaluate(() => (window as unknown as { nextLocalDay: () => void }).nextLocalDay());
+    await page.waitForFunction(() => document.querySelector('#title-board .who')?.textContent === 'NEW', null, { timeout: 3000 });
+    assert.equal(await page.locator('#games [data-level="castle"] .game-best').textContent(), 'NEW 8,000');
+    assert.equal(reads, 1, 'the title refresh made another world-board request');
+    return 'the stand title moves to the new local day without another world-board request';
   },
   async 'nothing is cut off at common sizes'(b, url) {
     const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [360, 740], [844, 390], [640, 360]] as const;

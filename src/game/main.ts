@@ -480,6 +480,7 @@ function refreshChallenge(): void {
 }
 
 const cards = [...document.querySelectorAll<HTMLButtonElement>('#games button')];
+let titleDay = dayOf(Date.now());
 
 /** The three games side by side: how hard, what a grab costs, and the score to beat today. */
 /** The three hunters, photographed for the crowd screen. On the title index.html shows them at once, each one leaning over its own sign. */
@@ -488,6 +489,7 @@ const hunterOf = (l: Level) => HUNTERS[`../crowd/pictures/${l}/giant-eye.webp`]!
 
 function drawGames(): void {
   const today = dayOf(Date.now()), all = world.now;
+  titleDay = today;
   document.body.dataset.level = level;
   for (const card of cards) {
     const id = card.dataset.level as Level, theme = THEMES[id], here = boards[id].day(today)[0], there = all?.today[id][0];
@@ -510,13 +512,24 @@ function drawGames(): void {
   $('champion-name').textContent = best ? `by ${cleanName(best.name)}` : 'Play to be the first.';
   // Checked here as well, so a link can only ever go to that network.
   const handle = best && cleanHandle(best.network, best.handle);
-  link.hidden = !handle;
-  link.textContent = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
-  if (handle) link.href = NETWORKS[best!.network!].at + handle;
+  const account = handle ? `@${handle} on ${NETWORKS[best!.network!].label}` : '';
+  link.hidden = booth || !handle;
+  link.textContent = account;
+  if (handle && !booth) link.href = NETWORKS[best!.network!].at + handle;
   else link.removeAttribute('href');
+  const plainAccount = $('champion-account');
+  plainAccount.hidden = !handle || !booth;
+  plainAccount.textContent = account;
   $('champion-edit').hidden = !crownOf(level);
   $('champion-edit').textContent = handle ? 'Change' : 'Add your account';
 }
+
+// A stand that nobody touches over midnight must not go on showing yesterday's best as today's.
+setInterval(() => {
+  if (screen !== 'title') return;
+  const today = dayOf(Date.now());
+  if (today !== titleDay) drawGames();
+}, 60_000);
 
 function pickGame(next: Level): void {
   if (challenge || next === level) return;
@@ -901,7 +914,13 @@ window.addEventListener('keydown', (e) => {
         drawLetters();
         sound.letter();
       }
-    } else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof Element && e.target.closest('#sign-skip'))) { e.preventDefault(); sign(); }
+    } else if (e.code === 'Enter' && !e.repeat) {
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (!button || button.matches('#letters button, #sign-done')) {
+        e.preventDefault();
+        sign();
+      }
+    }
   } else if (e.shiftKey && e.code === 'KeyS' && screen === 'title' && booth) openStaff();
 }, true);
 
