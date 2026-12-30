@@ -9,11 +9,10 @@ describe('remembered reads', () => {
     expect(signatureChangesVisitor('KAI', 'AAA')).toBe(true);
   });
 
-  it('compares only eligible runs of the same game, and a short run changes nothing', () => {
+  it('compares only runs of the same game', () => {
     const memory = new ReadMemory();
     expect(memory.record('castle', { read: 16, choices: 31 })).toBeNull();
     expect(memory.record('heist', { read: 12, choices: 30 })).toBeNull();
-    expect(memory.record('castle', { read: 9, choices: 3 })).toBeNull();
     expect(memory.record('castle', { read: 11, choices: 30 })).toEqual({
       last: { read: 16, choices: 31 },
       current: { read: 11, choices: 30 },
@@ -22,6 +21,15 @@ describe('remembered reads', () => {
       last: { read: 12, choices: 30 },
       current: { read: 8, choices: 30 },
     });
+  });
+
+  it('never calls an older run the last one after a run of three gates or fewer', () => {
+    const memory = new ReadMemory();
+    memory.record('castle', { read: 16, choices: 31 });
+    memory.record('heist', { read: 12, choices: 30 });
+    expect(memory.record('castle', { read: 1, choices: 3 })).toBeNull();
+    expect(memory.record('castle', { read: 11, choices: 30 })).toBeNull();
+    expect(memory.record('heist', { read: 8, choices: 30 })?.last).toEqual({ read: 12, choices: 30 });
   });
 
   it('forgets every game when the visitor changes or a lesson intervenes', () => {
