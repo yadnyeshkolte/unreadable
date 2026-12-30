@@ -77,7 +77,7 @@ Seven pull requests before this one contained 45 commits, excluding merges. Of t
 
 | Person or tool | Work |
 |---|---|
-| Other AI coding agents | Built the [first version outside WebStorm](https://github.com/yadnyeshkolte/unreadable/blob/0c8bfc6bda897575d68bf9be034bfd91d856ea86/README.md#how-jetbrains-tools-were-used). They also made the three worlds' art, the characters, sounds, world board, The Heist and The Storm. Some of that work took place in WebStorm's terminal. |
+| Other AI coding agents | Built the [first version outside WebStorm](https://github.com/yadnyeshkolte/unreadable/blob/0c8bfc6bda897575d68bf9be034bfd91d856ea86/README.md#how-jetbrains-tools-were-used). Later they made the three worlds' art, the characters, sounds, world board, The Heist and The Storm, partly in WebStorm's terminal. |
 | Junie in JetBrains Air inside WebStorm | Wrote Challenge a friend and the dodge rules. Built most of the hand and green gate sequence. |
 | Junie Lite, the free model | Built the record display in the terminal. Separate sessions searched, repaired and reviewed through the JetBrains Air CLI. |
 | JetBrains Air bot | Reviewed pull requests on GitHub. |

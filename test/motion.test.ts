@@ -58,7 +58,7 @@ function dashAt(seed: number, step: number) {
   play.choose(2);
   expect(play.way).toBeNull();
   advance(play, 1 / 15, step);
-  return { lane: mock.stage.lane, leap: mock.stage.leap };
+  return { lane: mock.stage.lane, leap: mock.stage.leap, lift: mock.stage.lift };
 }
 
 type Snapshot = { distance: number; lane: number; leap: number; lift: number; roll: number; flip: number };
@@ -71,13 +71,15 @@ const snapshot = (stage: Stage): Snapshot => ({
   flip: stage.flip,
 });
 
-function fullRun(seed: number, step: number) {
-  const mock = surface();
+/** `careless` never dodges at every third wall, and is thrown over it. */
+function fullRun(seed: number, step: number, careless = false, calm = false) {
+  const mock = surface(calm);
   let finished = false;
   const openings: Snapshot[] = [];
   const impacts: { outcome: string; distance: number; lane: number; expectedLane: number }[] = [];
   const distances: number[] = [];
   const green = new Map<number, Gate>();
+  const thrown: number[] = [];
   const events: PlayEvents = {
     ...quiet,
     open: () => openings.push(snapshot(mock.stage)),
@@ -91,6 +93,7 @@ function fullRun(seed: number, step: number) {
         expectedLane: LANES[gate as Gate],
       });
     },
+    settle: (run, reveal) => { if (reveal.round.outcome === 'caught') thrown.push(run.index - 1); },
     done: () => { finished = true; },
   };
   const play = new Play(new Run(seed), mock.stage, events);
@@ -99,7 +102,7 @@ function fullRun(seed: number, step: number) {
     if (play.choosing) play.choose(play.run.index === 0 ? 2 : 0);
     if (play.way !== null) {
       green.set(play.run.index, play.way);
-      if (play.handTime >= 0.3) play.choose(play.way);
+      if (play.handTime >= 0.3 && !(careless && play.run.index % 3 === 1)) play.choose(play.way);
     }
     play.update(step);
     distances.push(mock.stage.distance);
@@ -112,6 +115,7 @@ function fullRun(seed: number, step: number) {
     openings,
     impacts,
     distances,
+    thrown,
     atFinish,
     afterRun: snapshot(mock.stage),
   };
@@ -140,6 +144,9 @@ function calmGrab(step: number) {
     expect(nextWall).toBe(true);
     expect(trace.length).toBeGreaterThan(10);
     expect(trace.every((frame) => frame.roll === 0 && frame.flip === 0)).toBe(true);
+    const held = trace.filter((frame) => frame.distance === trace[0]!.distance);
+    expect(held.length).toBeGreaterThan(5);
+    expect(held.every((frame) => frame.lift === 0)).toBe(true);
     const lanes = trace.map((frame) => frame.lane);
     expect(Math.max(...lanes) - Math.min(...lanes)).toBeLessThan(1e-9);
     return;
@@ -168,6 +175,7 @@ describe('the way the runner moves', () => {
     expect(at30.lane).toBeGreaterThan(0.5);
     expect(at30.lane).toBeCloseTo(at144.lane, 9);
     expect(at30.leap).toBeCloseTo(at144.leap, 9);
+    expect(at30.lift).toBeCloseTo(at144.lift, 9);
     for (const { distances, afterRun, atFinish } of [slow, fast]) {
       expect(distances[0]).toBeLessThan(0);
       expect(afterRun.distance - atFinish.distance).toBeCloseTo(16, 8);
@@ -190,6 +198,20 @@ describe('the way the runner moves', () => {
 
   it('stands on the ground again when the next wall begins', () => {
     for (const { lift, roll, flip } of slow.openings) expect([lift, roll, flip]).toEqual([0, 0, 0]);
+  });
+
+  it('throws a caught runner over the wall and onto the ground, wild or calm', () => {
+    for (const calm of [false, true]) {
+      const { openings, distances, thrown } = fullRun(seed, 1 / 30, true, calm);
+      expect(thrown.length).toBeGreaterThan(3);
+      for (const wall of thrown) {
+        const next = openings[wall + 1];
+        if (!next) continue;
+        expect(next.distance).toBeCloseTo((wall + 1) * WALL + 2.4, 8);
+        expect([next.lift, next.roll, next.flip]).toEqual([0, 0, 0]);
+      }
+      expect(distances.findIndex((d, i) => i > 0 && d < distances[i - 1]! - 1e-9)).toBe(-1);
+    }
   });
 
   it('runs on in the middle and lands when the time is up', () => {

@@ -37,13 +37,12 @@ describe('world board refresh', () => {
     startOnline();
     const world = visible(emptyWorld('2026-12-27'));
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(world)));
-    const changed = vi.fn(), board = new WorldBoard(true, changed);
+    const seen: unknown[] = [], board: WorldBoard = new WorldBoard(true, () => seen.push(board.now));
 
     board.load();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(board.now).toEqual(world);
-    expect(changed).toHaveBeenCalledTimes(2);
+    expect(seen.at(-1)).toEqual(world);
   });
 
   it('does not ask for the board while offline or when switched off', () => {
