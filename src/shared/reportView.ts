@@ -132,7 +132,7 @@ function sheet(s: Summary, level: Level, who: string, aside: string, foot: strin
     <section>
       <h3>What gave you away</h3>
       ${habits}
-      <p class="pros">Professionals have habits too. Teams that had put a device in the same spot 80% of the time or more did it again in 783 of the next 958 rounds, 82%. <span>Official 2026 Game Changers data.</span></p>
+      <p class="pros">Professionals have habits too. Teams that had put a device in the same spot 80% of the time or more did it again in 783 of the next 958 rounds with that device, 82%. <span>Official 2026 Game Changers data.</span></p>
     </section>
     ${foot}
   </article>`;

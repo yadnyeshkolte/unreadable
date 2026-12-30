@@ -18,8 +18,8 @@ Unreadable is a booth game that scouts you. You pick one of three gates, and a g
 | The dodge: rules | Junie in Air | 18 files, 48 tests passing | One fairness test had become weaker, and simulated scores were off |
 | The dodge: on screen | Junie in Air | The hand, the green gate, the slow motion | The token budget ran out in the middle of an edit |
 | The record to beat | Junie Lite in the terminal | 5 files, 139 tests passing | Text that ran out of its card, which its own check had passed |
-| Searches, repairs, reviews | Junie Lite, most of it started from the JetBrains Air CLI | Four pull requests. 17 of their 23 commits hold code by Junie | Real faults that no test had seen, and several false alarms |
-| Every pull request | The JetBrains Air bot on GitHub | Seven reviews | Four real faults. One wrong note |
+| Searches, repairs, reviews | Junie Lite, most of it started from the JetBrains Air CLI | Six pull requests by 30 December. 29 of their 37 commits hold code by Junie | Real faults that no test had seen, and several false alarms |
+| Every pull request | The JetBrains Air bot on GitHub | Nine reviews by 30 December | Four real faults. One wrong note |
 | The whole project | WebStorm inspections | Every TypeScript, style and page file checked | Small fixes in six files, and many false alarms |
 
 ## 1. Challenge a friend: passing is not finished
