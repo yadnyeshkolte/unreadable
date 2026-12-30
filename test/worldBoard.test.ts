@@ -3,14 +3,112 @@ import { BOTS, playBot } from '../src/engine/bots.ts';
 import { makeRng } from '../src/engine/rng.ts';
 import { gameBest } from '../src/shared/gameBest.ts';
 import { WorldBoard } from '../src/online/client.ts';
-import { emptyWorld, worldDay } from '../src/online/world.ts';
+import { emptyWorld, visible, worldDay } from '../src/online/world.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
+function startOnline() {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 27, 12) });
+  vi.stubGlobal('navigator', { onLine: true });
+}
+
 describe('world board refresh', () => {
+  it('shows the wait for the first answer and clears it when the player goes offline', async () => {
+    startOnline();
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetcher);
+    const waits: boolean[] = [];
+    const board = new WorldBoard(true, () => waits.push(board.waiting));
+    expect(board.waiting).toBe(false);
+    board.load();
+    expect(waits).toEqual([true]);
+
+    vi.stubGlobal('navigator', { onLine: false });
+    board.load();
+    expect(waits).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('does not ask for the board while offline or when switched off', () => {
+    startOnline();
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    new WorldBoard(false, vi.fn()).load();
+    vi.stubGlobal('navigator', { onLine: false });
+    new WorldBoard(true, vi.fn()).load();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([503, 200])('waits twenty seconds after a %i response with no usable board', async (status) => {
+    startOnline();
+    const world = visible(emptyWorld('2026-12-27'));
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json(status === 503 ? world : { ...world, today: null }, { status }))
+      .mockResolvedValueOnce(Response.json(world));
+    vi.stubGlobal('fetch', fetcher);
+    const board = new WorldBoard(true, vi.fn());
+
+    board.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.waiting).toBe(false);
+    expect(board.now).toBeNull();
+    await vi.advanceTimersByTimeAsync(19_999);
+    board.load();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    board.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.now).toEqual(world);
+  });
+
+  it('waits five minutes before refreshing a good board', async () => {
+    startOnline();
+    const world = visible(emptyWorld('2026-12-27'));
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(world)).mockResolvedValueOnce(Response.json({ ...world, rev: 1 }));
+    vi.stubGlobal('fetch', fetcher);
+    const board = new WorldBoard(true, vi.fn());
+
+    board.load();
+    board.load();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.now).toEqual(world);
+    await vi.advanceTimersByTimeAsync(299_999);
+    board.load();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    board.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.now?.rev).toBe(1);
+  });
+
+  it('keeps the newer board when an older answer arrives late', async () => {
+    startOnline();
+    const older = visible(emptyWorld('2026-12-27')), newer = visible(emptyWorld('2026-12-27'));
+    older.rev = 4;
+    older.today.castle = [{ name: 'OLD', points: 100 }];
+    newer.rev = 5;
+    newer.today.castle = [{ name: 'NEW', points: 200 }];
+    let finishOld!: (response: Response) => void;
+    const fetcher = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishOld = resolve; }))
+      .mockResolvedValueOnce(Response.json({ world: newer }));
+    vi.stubGlobal('fetch', fetcher);
+    const board = new WorldBoard(true, vi.fn());
+
+    board.load();
+    expect(await board.claim('castle', 'account-key', 'x', 'new')).toBe(true);
+    expect(board.now).toEqual(newer);
+
+    finishOld(Response.json(older));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.now).toEqual(newer);
+  });
+
   it('keeps an answered record visible during a refresh and after that refresh fails', async () => {
     let time = 0;
     vi.stubGlobal('navigator', { onLine: true });
