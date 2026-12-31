@@ -773,7 +773,6 @@ export class Storm extends Place {
     const cloud = this.root.children.find((child) => child instanceof THREE.Points);
     if (cloud) rain(cloud, this.look.motes);
     this.bridge(skins);
-    this.buildRampart();
     const ice: Parts = [], cliffs: Parts = [], glacier: Parts = [];
     pass(cliffs, glacier);
     this.spans.add(repeat(cliffs, basalt(skins.cliff), 5),
@@ -820,35 +819,6 @@ export class Storm extends Place {
     const hot = this.coals;
     hot.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + sink); };
     this.spans.add(posts, rail, repeat(coals, hot, 4), repeat(flames, fire(this.heatOfFire), 12), tussocks());
-  }
-
-  /** Two courses of black stone. The broken ice lies flat only under the palms. */
-  private buildRampart(): void {
-    const roll = dice(492), ice: Parts = [];
-    const rock = [block(112, 24, 3, 0, -13, -2.5, 0.32, 0.42)];
-    for (let i = -5; i < 5; i++) {
-      const x = (i + 0.5) * 10.2;
-      for (let j = 0; j < 2; j++) {
-        rock.push(cutStone(roll, 10.12, 4.9, 1.8, x + j * 4.7, -4 - j * 5, -1.04 - roll() * 0.22));
-      }
-      const seat = Math.abs(x) > 10 && Math.abs(x) < 20;
-      const h = seat ? 1.75 : 1.9 + roll() * (Math.abs(x) < 10 ? 0.55 : 1.9);
-      ice.push(cutStone(roll, 10.22, h, 4.3, 0, h / 2, 0)
-        .rotateZ(seat ? 0 : (roll() - 0.5) * 0.22).translate(x, -1.75, -1.94));
-      // A long tooth with shorter ones frozen to it. Leave gaps between clusters.
-      const start = x - 3.7 + roll() * 4.6;
-      for (let j = 0; j < 4; j++) {
-        ice.push(icicle(start + j * 0.94, -1.05, 0.05, 0.36 + roll() * 0.29, j === 1 ? 3.8 + roll() * 2 : 1.2 + roll() * 2));
-      }
-    }
-    // The ends stay bedded in rock even when the gap between two banks goes by.
-    for (const s of [-1, 1]) {
-      rock.push(crag(roll, s * 56, -2, 8, 5, s * 1.5, 1.8, [[-26, 1.6], [-4, 1], [3, 0.82]]));
-      ice.push(crag(roll, s * 59, -1, 3, 3, s * 2, 1.5, [[-9, 1.2], [2, 0.95], [6, 0.43]]));
-    }
-    this.rampart.below = 16; // Even the highest ice starts under the waves.
-    this.rampart.layer(this.surfaces[0]!, rock);
-    this.rampart.layer(this.surfaces[2]!, ice);
   }
 
   wall(): THREE.Object3D[] {

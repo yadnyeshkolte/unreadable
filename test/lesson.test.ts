@@ -81,7 +81,8 @@ describe('the first-time lesson', () => {
   });
 
   it('can be finished by pressing what it asks for, in well under half a minute', () => {
-    const { seen, run, play, until } = start();
+    const stage = blank();
+    const { seen, run, play, until } = start(stage);
     let frames = 0;
     for (let i = 0; i < STEPS.length; i++) {
       until(() => { frames++; return play.choosing; });
@@ -96,6 +97,9 @@ describe('the first-time lesson', () => {
     expect(seen.hands).toBe(1);
     expect(run.rounds.every((r) => r.points === 0)).toBe(true);
     expect(frames * FRAME).toBeLessThan(18);
+    const distance = stage.distance;
+    play.update(1);
+    expect(stage.distance).toBeCloseTo(distance + 16);
   });
 
   it('shows the stage nothing but the coins', () => {

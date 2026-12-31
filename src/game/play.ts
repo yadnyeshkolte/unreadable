@@ -28,6 +28,8 @@ export interface PlayEvents<R extends Course = Run> {
 
 /** The run-up before the first wall. The clock waits for it. */
 const READY = 1.1;
+/** Speed just after going through a gate. */
+const PASS = 24;
 /** How close to the wall the runner gets while time runs out. */
 const BRINK = 7.5;
 /** How much closer the runner creeps while a lesson waits for a press. */
@@ -47,6 +49,17 @@ const THROW = PICTURES.grab - HOLD;
 const FREEZE = { escaped: 0.03, dodged: 0.06, caught: 0.09 } as const;
 const ease = (t: number) => t * t * (3 - 2 * t);
 
+/** Coast, then brake evenly. At half speed on average, braking takes twice as long as coasting the same distance. */
+function brake(from: number, stop: number, speed: number): (t: number) => number {
+  if (stop === from) return () => stop;
+  const travel = (stop - from) / speed;
+  // A fast landing with little room needs a harder first step and a softer last one.
+  if (2 * travel < 1.1) return (t) => stop - (stop - from) * Math.max(0, 1 - t / 1.1) ** (1.1 / travel);
+  const half = Math.min(travel, 0.6, Math.max(0.3, 1.8 - travel));
+  return (t) => t < travel - half ? from + speed * t
+    : stop - speed * Math.max(0, travel + half - t) ** 2 / (4 * half);
+}
+
 /** Moves one run through time. All rules live in `Run`; all drawing lives in `Stage`. */
 export class Play<R extends Course = Run> {
   readonly run: R;
@@ -59,6 +72,8 @@ export class Play<R extends Course = Run> {
   private fromLane = 0;
   private seconds: number = GAME.seconds;
   private still = 0;
+  private arrival = 0;
+  private braking: ((t: number) => number) | null = null;
   private reveal: Reveal | null = null;
   /** The wall being played out, the gate the hand came through, and the gates beside it. */
   private wall = 0;
@@ -158,19 +173,29 @@ export class Play<R extends Course = Run> {
       return;
     }
     if (this.phase === 'over') {
-      s.distance += dt * 16;
-      s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      if (this.braking) {
+        this.t += dt;
+        s.distance = this.braking(this.t);
+        s.lane = this.t < 1 ? this.fromLane * (1 - this.t) ** 4 : 0;
+      } else {
+        s.distance += dt * 16;
+        s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      }
       s.leap = Math.max(0, s.leap - dt * 5);
       return;
     }
     if (this.phase !== 'ready' && this.phase !== 'kept' && !this.teacher) {
       // When both clocks run out in one frame, the one that ran out first decides.
       const missed = this.phase === 'open' && this.choiceLeft < this.seconds;
-      this.seconds = Math.max(0, this.seconds - dt);
+      const left = this.seconds;
+      this.seconds = Math.max(0, left - dt);
       if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
       // Out of time between walls ends the run. A wall that is under way is played out and counts.
       if (this.seconds <= 0 && this.phase === 'open' && !missed) {
-        this.finish();
+        // The next approach may not have had a single frame yet.
+        const speed = this.t === 0 ? this.arrival : ((this.run.index + 1) * GAP - BRINK - this.from) / chooseSeconds(this.run.index, this.run.level);
+        s.distance += speed * left;
+        this.finish(speed, dt - left);
         return;
       }
     }
@@ -181,7 +206,7 @@ export class Play<R extends Course = Run> {
     switch (this.phase) {
       case 'ready':
         s.distance = this.from * (1 - Math.min(1, this.t / READY));
-        if (this.t >= READY) this.next();
+        if (this.t >= READY) this.next(-this.from / READY);
         break;
       case 'open': {
         const k = this.teacher ? 1 - (1 - Math.min(1, this.t / LESSON.approach)) ** 2 : Math.min(1, this.t / chooseSeconds(this.run.index, this.run.level));
@@ -251,12 +276,12 @@ export class Play<R extends Course = Run> {
         if (k >= 1) {
           s.flip = s.lift = 0;
           s.release();
-          this.next();
+          this.next((s.distance - this.from) / THROW, this.t - THROW);
         }
         break;
       }
       case 'pause':
-        s.distance += dt * 24;
+        s.distance += dt * PASS;
         s.leap = Math.max(0, s.leap - dt * 5);
         if (this.t >= PICTURES.pause) this.next();
         break;
@@ -271,16 +296,17 @@ export class Play<R extends Course = Run> {
   }
 
   /** The scout locks its guess here. Nothing on screen may know it until a gate is chosen. */
-  private next(): void {
+  private next(speed = PASS, elapsed = 0): void {
     if (this.run.abandoned) {
       this.go('over');
       this.on.abandoned();
       return;
     }
     if (this.run.done || this.seconds <= 0) {
-      this.finish();
+      this.finish(speed, elapsed);
       return;
     }
+    this.arrival = speed;
     const last = this.run.rounds.at(-1)?.outcome ?? null;
     const hint = this.run.open();
     this.wall = this.run.index;
@@ -412,9 +438,14 @@ export class Play<R extends Course = Run> {
     else this.on.done(this.run);
   }
 
-  private finish(): void {
-    this.stage.finish(!!this.teacher);
+  private finish(speed: number, elapsed: number): void {
+    const stop = this.stage.finish(speed, !!this.teacher);
     this.go('over');
+    if (stop != null) {
+      this.braking = brake(this.from, stop, speed);
+      this.t = elapsed;
+      this.stage.distance = this.braking(elapsed);
+    }
     this.on.done(this.run);
   }
 }

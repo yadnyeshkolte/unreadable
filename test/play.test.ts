@@ -458,7 +458,10 @@ describe('what the stage and page see', () => {
     expect(settle.mock.calls[0]?.[2]).toBe('pick faster');
     expect(abandoned).toHaveBeenCalledTimes(1);
     expect(left.play.choosing).toBe(false);
+    const distance = left.stage.distance;
     left.play.update(1);
+    expect(left.stage.distance).toBeCloseTo(distance + 16);
+    expect(left.stage.finish).not.toHaveBeenCalled();
     expect(abandoned).toHaveBeenCalledTimes(1);
 
     const done = vi.fn(), finish = vi.fn();
@@ -469,7 +472,7 @@ describe('what the stage and page see', () => {
       timed.play.update(FRAME);
     }
     expect(done).toHaveBeenCalledTimes(1);
-    expect(finish).toHaveBeenCalledWith(false);
+    expect(finish).toHaveBeenCalledWith(expect.any(Number), false);
     timed.play.update(FRAME);
     expect(done).toHaveBeenCalledTimes(1);
   });

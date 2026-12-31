@@ -95,7 +95,6 @@ export class World extends Place {
     this.glow = this.buildLanterns();
     this.buildGrove();
     this.buildCastle();
-    this.buildRampart();
     this.root.add(this.buildShafts());
     this.paint(1);
   }
@@ -278,18 +277,6 @@ export class World extends Place {
 
   override prepare(gl: THREE.WebGLRenderer): void {
     this.audience.photograph(gl);
-  }
-
-  /** A long plaster curtain under one tiled ridge. The timbers run right through the galleries. */
-  private buildRampart(): void {
-    const plaster = block(98, 30, 3, 0, -16, -2, 0.54, 0.52);
-    const frame = [block(99, 0.65, 3.7, 0, -1.23, -2, 0.64), ...[-5, -14, -23].map((y) => block(98, 0.46, 3.4, 0, y, -2))];
-    for (let x = -45; x <= 45; x += 6) {
-      frame.push(block(0.54, 29, 0.36, x, -16, -0.41, 0.5, 0.63), block(1.3, 0.55, 0.65, x, -1.8, -0.4));
-    }
-    this.rampart.masonry(matter(getSkins().plaster, { scale: [0.23, 0.23], stain: 0x694e52, baked: true }), plaster, frame);
-    this.rampart.layer(this.tile, [eaves(97, 0.3, 101, 4, -0.16, -1, 0.72, 1.6).translate(0, 0, -2),
-      block(97.4, 0.35, 0.63, 0, -0.175, -2), block(100, 0.22, 4, 0, -1.08, -2)]);
   }
 
   /** A town gate: cedar boards, posts with brass feet, and a tiled roof with turned-up ends. */
