@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Run } from '../src/engine/run.ts';
 import type { Gate } from '../src/engine/types.ts';
-import { stopAt } from '../src/game/layout.ts';
 import { Play, type PlayEvents } from '../src/game/play.ts';
 import type { Stage } from '../src/game/stage.ts';
 
@@ -21,7 +20,6 @@ function surface(calm = false) {
     calm,
     slow: false,
     frozen: false,
-    finish(speed: number) { return stopAt(Number(values.distance), speed); },
     reset(walls: readonly unknown[]) { resetWith = walls; },
   } as Record<string, unknown>, {
     get: (target, key: string) => key in target ? target[key] : () => {},
@@ -180,10 +178,9 @@ describe('the way the runner moves', () => {
     expect(at30.lift).toBeCloseTo(at144.lift, 9);
     for (const { distances, afterRun, atFinish } of [slow, fast]) {
       expect(distances[0]).toBeLessThan(0);
-      expect(afterRun.distance).toBeGreaterThan(atFinish.distance);
-      const gap = (Math.floor(atFinish.distance / WALL) + 1) * WALL - afterRun.distance;
-      expect(gap).toBeGreaterThanOrEqual(4);
-      expect(gap).toBeLessThanOrEqual(14);
+      const travel = afterRun.distance - atFinish.distance;
+      expect(travel).toBeGreaterThan(45);
+      expect(travel).toBeLessThanOrEqual(50 + 1e-8);
     }
     expect(slow.afterRun.lane).toBeCloseTo(fast.afterRun.lane, 1);
   });
@@ -219,7 +216,7 @@ describe('the way the runner moves', () => {
     }
   });
 
-  it('stops in the middle and lands when the time is up', () => {
+  it('runs on in the middle and lands when the time is up', () => {
     const { afterRun } = slow;
     expect(Math.abs(afterRun.lane)).toBeLessThan(0.1);
     expect([afterRun.leap, afterRun.lift, afterRun.roll, afterRun.flip]).toEqual([0, 0, 0, 0]);

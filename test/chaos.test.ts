@@ -18,7 +18,7 @@ function visit(level: Level, seed: number) {
   const stage: Partial<Stage> = {
     lane: 0, leap: 0, calm: false,
     reset() {}, light() {}, burn() {}, think() {}, revealScout() {}, strike() {}, reach() {},
-    dodge() {}, wear() {}, slip() {}, release() {}, burst() {}, seize() {}, toss() {}, keep() {}, finish() { return null; },
+    dodge() {}, wear() {}, slip() {}, release() {}, burst() {}, seize() {}, toss() {}, keep() {}, finish() {},
   };
   const play = new Play(run, stage as Stage, {
     open(_run, hint) {

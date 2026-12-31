@@ -472,7 +472,7 @@ describe('what the stage and page see', () => {
       timed.play.update(FRAME);
     }
     expect(done).toHaveBeenCalledTimes(1);
-    expect(finish).toHaveBeenCalledWith(expect.any(Number), false);
+    expect(finish).toHaveBeenCalledWith(false);
     timed.play.update(FRAME);
     expect(done).toHaveBeenCalledTimes(1);
   });

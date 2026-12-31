@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { chooseSeconds } from '../src/engine/config.ts';
 import { Run } from '../src/engine/run.ts';
 import { loadCast } from '../src/game/cast.ts';
-import { GAP, LANES, WALL_H } from '../src/game/layout.ts';
+import { FOG_FRONT, GAP, LANES, WALL_H } from '../src/game/layout.ts';
 import { Play } from '../src/game/play.ts';
 import { Stage } from '../src/game/stage.ts';
 import { BANKS } from '../src/game/storm.ts';
@@ -57,7 +57,7 @@ function checkStanding(walls: ReturnType<typeof standingWalls>) {
   }
 }
 
-it.each(levels)('%s keeps every wall, arrow and coin as the runner stops', async (level) => {
+it.each(levels)('%s tears each visible middle gate at the crossing and leaves the score alone', async (level) => {
   await stage.change(level);
   stage.calm = false;
   for (const hz of [30, 60, 144]) for (const ending of [0.05, 0.5, 0.99, 'pass', 'dodge', 'toss'] as const) {
@@ -66,8 +66,9 @@ it.each(levels)('%s keeps every wall, arrow and coin as the runner stops', async
     const run = new Run(2, level);
     const index = typeof ending === 'number' ? 0 : 1;
     run.walls[index]!.big = index === 1;
+    const impact = vi.fn();
     const play = new Play(run, stage, {
-      open() {}, hand() {}, settle() {}, impact() {}, done() { stage.pose(true, 0); }, abandoned() {},
+      open() {}, hand() {}, settle() {}, impact, done() { stage.pose(true, 0); }, abandoned() {},
     });
     stage.pose(false, 0);
     play.update(1.1);
@@ -93,94 +94,167 @@ it.each(levels)('%s keeps every wall, arrow and coin as the runner stops', async
     expect(front.fuse.visible).toBe(index === 0);
     expect(up).toContain(front);
     const papers = ahead.map(s => s.sheets.map(sheet => sheet.material));
-    const scales = ahead.map(s => s.root.scale.y);
-    const gate = (index + 1) * GAP;
+    const hidden = new Set<number>();
+    const crossed = new Set<number>();
+    const { points, streak } = run, rounds = structuredClone(run.rounds);
+    impact.mockClear();
     for (let frame = 0; frame <= 3 * hz; frame++) {
       const elapsed = frame ? dt : 0;
+      const before = stage.distance;
       play.update(elapsed);
       stage.render(elapsed);
-      expect(stage.distance).toBeLessThan(gate);
-      checkStanding(up);
+      const mist = stage['world'].mist;
+      const edge = -(76 - (76 - FOG_FRONT) * mist);
       ahead.forEach((s, i) => {
-        expect(s.root.visible).toBe(true);
-        if (!frame) expect(s.root.scale.y).toBe(scales[i]);
+        const at = (s.index + 1) * GAP;
+        const z = stage.distance - at;
+        if (mist >= 0.6 && z < edge) hidden.add(s.index);
+        if (hidden.has(s.index)) {
+          expect(s.root.visible).toBe(false);
+          expect(s.torn.some(t => t.visible)).toBe(false);
+          return;
+        }
         expect(s.fuse.visible).toBe(false);
-        expect(s.sheets.every((sheet, j) => sheet.visible && sheet.material === papers[i]![j])).toBe(true);
-        const wall = run.walls[s.index]!;
-        expect(s.bigCoin.visible).toBe(wall.big);
-        expect(s.coin.visible).toBe(!wall.big);
-        expect((wall.big ? s.bigCoin : s.coin).position.x).toBe(LANES[wall.coin]);
+        if (z < 0) {
+          expect(s.root.visible).toBe(true);
+          expect(s.root.position.z).toBe(z);
+          expect(s.root.position.y).toBe(0);
+          if (up.includes(s)) expect(s.root.scale.y).toBe(1);
+          expect(s.sheets.every((sheet, j) => sheet.visible && sheet.material === papers[i]![j])).toBe(true);
+          expect(s.torn.some(t => t.visible)).toBe(false);
+        } else {
+          if (before < at) {
+            expect(Math.abs(stage.lane)).toBeLessThan(0.5);
+            expect(s.root.visible).toBe(true);
+            expect(stage['bits'].some(b => b.life > 0)).toBe(true);
+            crossed.add(s.index);
+          }
+          expect(s.torn.every((t, j) => t.visible === (j === 1))).toBe(true);
+          expect(s.sheets.every((sheet, j) => sheet.visible === (j !== 1))).toBe(true);
+          if (z > 0.7) expect(s.root.position.y).toBeLessThan(0);
+        }
       });
     }
     expect(play['phase']).toBe('over');
-    checkStanding(ahead);
-    expect(gate - stage.distance).toBeGreaterThanOrEqual(4);
-    expect(gate - stage.distance).toBeLessThanOrEqual(14);
+    expect(crossed.has(index)).toBe(true);
+    if (ending === 0.99) expect(crossed.has(index + 1)).toBe(true);
+    expect(stage['sets'].some(s => s.root.visible)).toBe(false);
+    expect(run.points).toBe(points);
+    expect(run.streak).toBe(streak);
+    expect(run.rounds).toEqual(rounds);
+    expect(impact).not.toHaveBeenCalled();
   }
   const giant = stage['giant'];
   expect(giant.root.scale.x).toBeCloseTo(10, 2);
   expect(giant.root.position.y).toBeCloseTo(17, 2);
   expect(giant['hands'][0]!.scale.x).toBe(1);
+}, 15_000);
+
+it('rolls mist in over 0.8 seconds and shrinks both coins over 0.2 seconds', async () => {
+  await stage.change('castle');
+  stage.reset(course);
+  stage.calm = false;
+  stage.burn(0, 0.5);
+  stage.render(0);
+  const world = stage['world'];
+  const [near, far] = stage['sets'];
+  const coins = [near!.bigCoin, far!.coin];
+  expect(FOG_FRONT).toBe(30);
+  expect(world.mist).toBe(0);
+  expect(near!.fuse.visible).toBe(true);
+  stage.finish();
+  expect(near!.fuse.visible).toBe(false);
+  for (let i = 0; i <= 16; i++) {
+    stage.render(i ? 0.05 : 0);
+    const t = i / 16;
+    expect(world.mist).toBeCloseTo(t * t * (3 - 2 * t), 8);
+    expect(near!.root.visible).toBe(true);
+    expect(far!.root.visible).toBe(world.mist < 0.6);
+    for (const coin of coins) {
+      expect(coin.visible).toBe(i < 4);
+      if (i === 2) expect(coin.scale.x).toBeCloseTo(0.5, 1);
+      if (i >= 4) expect(coin.scale.x).toBe(0);
+    }
+  }
+  stage.reset(course);
+  expect(world.mist).toBe(0);
+  stage.render(0);
+  expect(coins.every(c => c.visible && c.scale.x > 0.9)).toBe(true);
+  stage.calm = true;
+  stage.finish();
+  stage.render(0);
+  expect(world.mist).toBe(1);
+  expect(far!.root.visible).toBe(false);
+  await stage.change('heist');
+  expect(stage['world'].mist).toBe(0);
+  await stage.change('castle');
+  expect(stage['world'].mist).toBe(0);
 });
 
-it('springs up one plain closed wall after the last scored gate', () => {
-  for (const count of [1, 110]) {
-    stage.reset(Array.from({ length: count }, () => ({ coin: 1 as const, big: false })));
-    stage.calm = false;
-    stage.distance = count * GAP + 2.4;
-    stage.render(0);
-    const wall = stage['sets'].find(s => s.index === count)!;
-    expect(wall.root.visible).toBe(false);
-    const stop = stage.finish(19.5)!;
-    stage.render(0);
-    expect(wall.root.scale.y).toBeLessThan(0.02);
-    stage.render(0.05);
-    expect(wall.root.scale.y).toBeGreaterThan(0.1);
-    stage.distance = stop;
-    for (let i = 0; i < 10; i++) stage.render(0.05);
-    expect(standingWalls().map(s => s.index)).toEqual([count]);
-    expect(wall.sheets.every(s => s.visible)).toBe(true);
-    expect([wall.fuse, wall.coin, wall.bigCoin, ...wall.torn, ...wall.green, ...wall.shutters].every(o => !o.visible)).toBe(true);
-    expect(wall.root.position.z).toBeCloseTo(-13.875);
+it.each([false, true])('tears once, with a burst only in full motion (calm %s)', (calm) => {
+  stage.reset(course);
+  stage.calm = calm;
+  stage.render(0);
+  stage.finish();
+  const stroke = vi.spyOn(stage['strokes'], 'add');
+  const wall = stage['sets'][0]!;
+  for (const z of [-0.01, 0, 0.01, 1]) {
+    stage.distance = GAP + z;
+    stage.render(1 / 60);
+    expect(wall.torn[1]!.visible).toBe(z >= 0);
+    expect(stroke.mock.calls.filter(([name]) => name === 'burst')).toHaveLength(!calm && z >= 0 ? 1 : 0);
+  }
+  stroke.mockRestore();
+});
+
+it('never builds another wall beyond the course', () => {
+  stage.reset(course);
+  stage.distance = course.length * GAP + 2.4;
+  stage.render(0);
+  stage.finish();
+  for (let frame = 0; frame < 90; frame++) {
+    stage.distance += 16 / 30;
+    stage.render(1 / 30);
+    expect(stage['sets'].some(s => s.root.visible && s.index >= course.length)).toBe(false);
   }
 });
 
-it('plants both feet, catches breath and stays still in reduced motion', () => {
+it('runs for five minutes without bringing back any walls', () => {
   stage.calm = false;
-  const stop = stage.finish(24)!;
-  const runner = stage['runner'], bones = runner['joints'].skeleton.bones;
-  const shoulder = () => bones[18]!.getWorldPosition(new THREE.Vector3()).y;
-  const feet = () => [10, 16].flatMap(i => [-0.3, 0.12].map(z => {
-    const foot = bones[i]!.localToWorld(new THREE.Vector3(0, -0.19, z));
-    expect(foot.y).toBeCloseTo(0, 6);
-    return foot.z - stage.distance;
-  }));
-  stage.distance = stop - 0.25;
-  stage.render(1 / 30);
-  const planted = feet();
-  stage.distance = stop;
-  const range = () => {
-    const heights = [];
-    for (let i = 0; i < 90; i++) {
-      stage.render(1 / 30);
-      heights.push(shoulder());
-      feet().forEach((z, j) => expect(z).toBeCloseTo(planted[j]!, 6));
-    }
-    return Math.max(...heights) - Math.min(...heights);
-  };
-  const first = range();
-  expect(first).toBeGreaterThan(0.01);
-  expect(range()).toBeLessThan(first);
-  stage.calm = true;
-  expect(range()).toBeLessThan(1e-8);
-});
+  const play = new Play(new Run(2), stage, {
+    open() {}, hand() {}, settle() {}, impact() {}, done() { stage.pose(true, 0); }, abandoned() {},
+  });
+  play.update(1.1);
+  play.update(1);
+  play['seconds'] = 0;
+  play.update(0);
+  const start = stage.distance;
+  const giant = stage['giant'].root;
+  const sets = stage['sets'];
+  let steps = 0;
+  for (let i = 1; i <= 300 * 30; i++) {
+    play.update(1 / 30);
+    stage.render(1 / 30);
+    if (i < 90) continue;
+    expect(sets.some(s => s.root.visible)).toBe(false);
+    if (i === 90) steps = stage['runner'].steps;
+    expect(stage['world'].mist).toBe(1);
+    expect(giant.position.z).toBe(-83);
+  }
+  expect(stage.distance - start).toBeCloseTo(300 * 16 + (19.5 / 2.8 - 16) * 0.25, 6);
+  expect(stage['runner'].steps).toBeGreaterThan(steps + 300);
+  expect(stage['runner']['joints'].skeleton.bones.every(b => b.matrixWorld.elements.every(Number.isFinite))).toBe(true);
+  expect(giant.scale.x).toBeCloseTo(10);
+  expect(giant.position.y).toBeCloseTo(17);
+}, 20_000);
 
 it('drops every wall at the end of the lesson', () => {
   stage.reset([{ coin: 0, big: false }]);
   stage.render(0);
   expect(stage['sets'][0]!.root.visible).toBe(true);
-  expect(stage.finish(24, true)).toBeNull();
+  stage.finish(true);
   stage.render(0.3);
+  expect(stage['world'].mist).toBe(0);
   expect(stage['sets'].some(s => s.root.visible)).toBe(false);
 });
 
@@ -199,26 +273,20 @@ function checkEyes(wall: THREE.Group) {
   }
 }
 
-it.each(screens)('sees both eyes over a standing wall at %i x %i', async (width, height) => {
+it.each(screens)('uses the title camera even near a gate at %i x %i', async (width, height) => {
   Object.assign(stage['renderer'].domElement, { clientWidth: width, clientHeight: height });
   stage.resize();
   for (const level of levels) {
     await stage.change(level);
-    for (const gap of [4, 9, 14]) {
-      stage.reset(course);
-      stage.calm = true;
-      stage.pose(true, width > 900 ? 0.215 : 0);
-      stage.distance = GAP - gap - 11;
-      stage.distance = stage.finish(20)!;
-      stage.render(1);
-      expect(stage['hero']).toBe(1);
-      const near = Math.min(1, (20 - gap) / 14.6);
-      expect(stage['camera'].position.y).toBeCloseTo((width < height ? 6.6 : 5.6) - (1.5 - 2.1 * near));
-      const wall = stage['sets'][0]!.root;
-      expect(wall.position.z).toBe(-gap);
-      expect(wall.visible).toBe(true);
-      checkEyes(wall);
-    }
+    stage.reset(course);
+    stage.calm = true;
+    stage.pose(true, width > 900 ? 0.215 : 0);
+    stage.distance = GAP - 4;
+    stage.finish();
+    stage.render(1);
+    expect(stage['hero']).toBe(1);
+    expect(stage['camera'].position.y).toBeCloseTo(width < height ? 5.1 : 4.1);
+    expect(stage['sets'][0]!.root.visible).toBe(true);
   }
 });
 
@@ -259,6 +327,7 @@ it.each(screens)('keeps the broken Storm gate below both eyes at %i x %i', async
     stage.pose(true, width > 900 ? 0.215 : 0);
     for (let i = 0; i <= 80; i++) {
       stage.render(i === 0 ? 0 : 0.05);
+      expect(stage['world'].mist).toBe(0);
       expect(visible()).toEqual(before);
       checkStanding(up);
       expect(stage.distance - wall.root.position.z).toBe(at);

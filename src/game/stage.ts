@@ -7,7 +7,7 @@ import { loadCast } from './cast.ts';
 import { C } from './palette.ts';
 import { doors, GATE_COLORS, GREEN, SCRAPS, type Door, type Doors } from './doors.ts';
 import { air } from './air.ts';
-import { END, GAP, GATE_H, GATE_W, LANES, nextWall, stopAt, WALL_H } from './layout.ts';
+import { END, FOG_FRONT, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { RUNNER_SIZE } from './gait.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
@@ -168,7 +168,7 @@ export class Stage {
   private shade = new THREE.MeshBasicMaterial({ color: 0x060412, transparent: true, opacity: 0, fog: false, depthWrite: false });
   private readonly shadeMesh: THREE.Mesh;
   private loom = 0;
-  private ending: { index: number; stop: number } | 'caught' | 'lesson' | null = null;
+  private ending: 'timed' | 'caught' | 'lesson' | null = null;
   private endFor = 0;
   private eye = new THREE.PerspectiveCamera();
   /** Left edge of the giant's face in CSS pixels, as far left as it ever comes during a run. */
@@ -318,7 +318,10 @@ export class Stage {
 
   private enter(level: Level): void {
     const old = this.troupes.get(this.playing);
-    if (old) this.scene.remove(...this.onStage(old));
+    if (old) {
+      old.world.mist = 0;
+      this.scene.remove(...this.onStage(old));
+    }
     let next = this.troupes.get(level);
     if (!next) {
       const w = wardrobeOf(level);
@@ -333,6 +336,7 @@ export class Stage {
     this.playing = level;
     ({ world: this.world, runner: this.runner, hand: this.hand, giant: this.giant, sets: this.sets } = next);
     this.ending = null;
+    this.world.mist = 0;
     this.endFor = 0;
     this.scene.add(...this.onStage(next));
     this.dust = next.dust;
@@ -354,6 +358,7 @@ export class Stage {
     this.release();
     this.shade.opacity = this.loom = this.endFor = this.impact = this.slashFor = 0;
     this.ending = null;
+    this.world.mist = 0;
     this.slow = this.frozen = false;
     for (const b of this.bits) b.life = 0;
     this.strokes.clear(true);
@@ -368,6 +373,7 @@ export class Stage {
   /** Draw every mood and every hidden thing once, so nothing has to be prepared in the middle of a run. */
   warm(): void {
     const extras = (on: boolean) => {
+      this.world.mist = on ? 1 : 0;
       for (const o of [this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
       if (on) this.strokes.add('smoke', 0, 2, -5, { main: C.paper, size: 1 });
       for (const set of this.sets) for (const o of [...set.torn, ...set.green, ...set.shutters, set.coin, set.bigCoin, set.fuse]) o.visible = on;
@@ -574,12 +580,16 @@ export class Stage {
     this.giant.react('escaped');
     this.kick = Math.max(this.kick, coin === 'big' ? 1 : 0.7);
     if (!set) return;
-    this.tear(set, gate, 34);
-    if (!this.calm) this.strokes.add('burst', LANES[gate], 2.1, -0.9, { main: GATE_COLORS[gate]!, second: C.coin, size: 5.6, turn: gate * 2 + index, speed: 15, big: true });
+    this.breakPaper(set, gate);
     if (coin !== 'none') {
       set.coin.visible = set.bigCoin.visible = false;
       this.spray(LANES[gate], 2.4, -1, coin === 'big' ? 60 : 20, [C.coin, C.coinShade, C.paper], 12);
     }
+  }
+
+  private breakPaper(set: WallSet, gate: Gate): void {
+    this.tear(set, gate, 34);
+    if (!this.calm) this.strokes.add('burst', LANES[gate], 2.1, -0.9, { main: GATE_COLORS[gate]!, second: C.coin, size: 5.6, turn: gate * 2 + set.index, speed: 15, big: true });
   }
 
   /** 1 down to 0 while choosing. */
@@ -591,19 +601,18 @@ export class Stage {
     }
   }
 
-  /** Stop before the next wall, even past the last scored gate. */
-  finish(speed: number, lesson = false): number | null {
+  finish(lesson = false): void {
     this.release();
     this.slow = this.frozen = false;
-    if (lesson) {
-      this.ending = 'lesson';
-      return null;
+    this.ending = lesson ? 'lesson' : 'timed';
+    this.world.mist = !lesson && this.calm ? 1 : 0;
+    if (lesson) return;
+
+    // Only walls already on the road can still be reached.
+    for (const s of this.sets) {
+      this.placeWall(s);
+      s.fuse.visible = false;
     }
-    const index = nextWall(this.distance);
-    this.burn(index, 0);
-    const stop = stopAt(this.distance, speed);
-    this.ending = { index, stop };
-    return stop;
   }
 
   /** The run is over and the hand keeps what it caught. The broken wall stays, with the arm through it. */
@@ -734,11 +743,14 @@ export class Stage {
     this.watchSpeed(dt);
     // Counted in real time, or the held frame would keep the picture black and white.
     this.impact = Math.max(0, this.impact - dt);
-    const ease = this.calm ? 1 : Math.min(1, dt * 3.2);
-    this.hero += (this.wantHero - this.hero) * ease;
-    this.slide += (this.wantSlide - this.slide) * ease;
-    const stand = typeof this.ending === 'object' ? this.ending : null;
+    const follow = this.calm ? 1 : Math.min(1, dt * 3.2);
+    this.hero += (this.wantHero - this.hero) * follow;
+    this.slide += (this.wantSlide - this.slide) * follow;
+    const timed = this.ending === 'timed';
     if (this.ending !== null) this.endFor = Math.min(1, this.endFor + real);
+    const mist = this.world.mist = timed ? (this.calm ? 1 : ease(this.endFor / 0.8)) : 0;
+    const front = END + (-FOG_FRONT - END) * mist;
+    const coinSize = timed ? 1 - ease(this.endFor / 0.2) : 1;
     const sunk = this.ending === 'lesson' ? Math.min(1, this.endFor * 3.5) : 0;
 
     // The green gate beats in real time, because the player is waiting for it.
@@ -746,23 +758,30 @@ export class Stage {
     this.openPaint[0]!.color.set(GREEN).lerp(this.tint.set(GREEN_LIGHT), beat * 0.75);
     this.openPaint[1]!.opacity = 0.5 + beat * 0.45;
     for (const s of this.sets) {
-      // A wall that is well behind the camera becomes the next one in the distance.
-      while (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
-      const z = this.zOf(s.index);
-      s.root.position.z = z;
-      const beyond = s.index >= this.walls.length;
-      s.root.visible = z > -RISE && sunk < 1 && (!beyond || s.index === stand?.index);
-      // Keep the spring already under way. Beyond the course it starts from the ground.
-      const rise = Math.max(0, (z + RISE) / 9);
-      const up = Math.min(1, rise, beyond ? this.endFor * 3 : 1);
+      if (timed) {
+        // A wall lost in the fog never comes back.
+        if (!s.root.visible && !s.coin.visible && !s.bigCoin.visible) continue;
+        const before = s.root.position.z;
+        const z = s.root.position.z = this.zOf(s.index);
+        if (s.root.visible && before < 0 && z >= 0) this.breakPaper(s, 1);
+        if (mist >= 0.6 && z < front) s.root.visible = false;
+      } else {
+        this.placeWall(s);
+        if (sunk === 1) s.root.visible = false;
+      }
+      const z = s.root.position.z;
+      const up = Math.min(1, Math.max(0, (z + RISE) / 9));
       const passed = z - 0.7;
       s.root.position.y = (passed > 0 ? -Math.min(10, passed * 1.6 + passed * passed * 1.7) : 0) - sunk * sunk * 9;
+      if (timed && s.root.position.y <= -10) s.root.visible = false;
       s.root.scale.y = Math.max(0.01, this.calm ? up : backOut(up));
       // Coins sway and never turn edge-on, so they can always be seen.
       const sway = Math.sin(this.worldClock * 3.4 + s.index) * 0.75;
       s.coin.rotation.y = s.bigCoin.rotation.y = sway;
       s.coin.position.y = 3.35 + Math.sin(this.worldClock * 4) * 0.1;
-      s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06));
+      s.coin.scale.setScalar(coinSize);
+      s.bigCoin.scale.setScalar(coinSize * (1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06)));
+      if (!coinSize) s.coin.visible = s.bigCoin.visible = false;
       for (const g of s.green) if (g.visible) g.children[1]!.scale.setScalar(this.calm ? 1 : 1 + beat * 0.035);
     }
     this.world.update(slowed, this.distance, this.calm, real);
@@ -774,7 +793,6 @@ export class Stage {
     this.runner.pose({
       dt: real, distance: this.distance, flip: this.flip, leap: this.leap, lean: this.strikeAt < 0 ? lean : 0,
       roll: this.roll, lift: this.lift, caught: this.held ? this.heldFor : null,
-      remaining: stand ? stand.stop - this.distance : null, calm: this.calm,
     });
     this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
@@ -876,15 +894,8 @@ export class Stage {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.kick = Math.max(0, this.kick - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 3);
-    // Rise over a nearby wall. Only a catch draws the camera towards the fist.
     const prize = this.ending === 'caught' ? ease(this.endFor) : 0;
-    let near = prize;
-    if (this.ending && typeof this.ending === 'object') {
-      const gap = (this.ending.index + 1) * GAP - this.ending.stop;
-      near = THREE.MathUtils.clamp((20 - gap) / 14.6, 0, 1) * ease(this.endFor);
-    }
-    // A roof hides more than a flat wall, and here no lifted hand needs to stay in the picture.
-    const drop = 1.5 - near * (prize ? 1.5 : 2.1);
+    const drop = 1.5 - prize * 1.5;
     const beside = this.lane * (0.32 + prize * 0.4);
     // While the hand is out the camera drops down beside the runner and tips over, so the hand fills the picture.
     this.loom += ((this.strikeAt >= 0 && !this.calm && !prize ? 1 : 0) - this.loom) * Math.min(1, dt * (prize ? 5 : 10));
@@ -953,6 +964,14 @@ export class Stage {
   get quality(): string {
     const g = this.renderer.getContext(), card = g.getExtension('WEBGL_debug_renderer_info');
     return `${Math.round(1 / this.lag)} fps, sharpness ${this.renderer.getPixelRatio().toFixed(2)} of ${window.devicePixelRatio.toFixed(2)}, detail ${air.uDetail.value}, ${this.width}x${this.height}, ${this.renderer.info.render.triangles} triangles, ${card ? g.getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown card'}`;
+  }
+
+  /** A wall well behind the camera becomes the next one in the distance. */
+  private placeWall(s: WallSet): void {
+    while (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
+    const z = this.zOf(s.index);
+    s.root.position.z = z;
+    s.root.visible = z > -RISE && s.index < this.walls.length;
   }
 
   private zOf(index: number): number {

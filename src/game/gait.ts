@@ -71,12 +71,7 @@ function standing(t: number, p: Pace): Leg {
   // The point of the sole that touches the ground, and from there up to the ankle.
   const ball = sweep * 0.42 + 0.06 - sweep * k, toe = turn > 0 ? HEEL : BALL, touch = turn > 0 ? ball - BALL + HEEL : ball;
   const x = touch - toe * c - SOLE * s, y = SOLE * c - toe * s;
-  return reach(x, hipHeight(t, p) - y, turn);
-}
-
-/** Bend the leg to put the ankle here, measured from the hip. */
-function reach(x: number, high: number, turn: number): Leg {
-  const far = Math.min((THIGH + SHIN) * 0.988, Math.hypot(x, high)), line = Math.atan2(x, high);
+  const high = hipHeight(t, p) - y, far = Math.min((THIGH + SHIN) * 0.988, Math.hypot(x, high)), line = Math.atan2(x, high);
   const thigh = line + Math.acos((THIGH ** 2 + far ** 2 - SHIN ** 2) / (2 * THIGH * far)) - KNEE_OFF;
   const shin = line - Math.acos((SHIN ** 2 + far ** 2 - THIGH ** 2) / (2 * SHIN * far)) - ANKLE_OFF;
   return { thigh, knee: thigh - shin, ankle: turn - shin };
@@ -114,20 +109,6 @@ export function footOf(leg: Leg, hip: number): { x: number; ball: number; heel: 
   const shin = leg.thigh - leg.knee, foot = shin + leg.ankle;
   const x = THIGH * Math.sin(leg.thigh + KNEE_OFF) + SHIN * Math.sin(shin + ANKLE_OFF), y = hip - THIGH * Math.cos(leg.thigh + KNEE_OFF) - SHIN * Math.cos(shin + ANKLE_OFF);
   return { x: x + BALL * Math.cos(foot) + SOLE * Math.sin(foot), ball: y + BALL * Math.sin(foot) - SOLE * Math.cos(foot), heel: y + HEEL * Math.sin(foot) - SOLE * Math.cos(foot) };
-}
-
-/** A little give in both knees while catching breath. */
-export const STANDING_HIP = 1.62;
-
-/** Lift clear for the last step. Once flat, each foot stays put as the last bit of road passes underneath. */
-export function plant(leg: Leg, hip: number, remaining: number, rest: number): Leg {
-  const foot = footOf(leg, hip);
-  const turn = (leg.thigh - leg.knee + leg.ankle) * (1 - rest);
-  const ball = mix(foot.x, Math.min(0.58, BALL - 0.06 + remaining / RUNNER_SIZE), rest);
-  const lift = Math.min(foot.ball, foot.heel) * (1 - rest) + 0.32 * rest * (1 - rest);
-  const x = ball - BALL * Math.cos(turn) - SOLE * Math.sin(turn);
-  const y = SOLE * Math.cos(turn) - (turn > 0 ? HEEL : BALL) * Math.sin(turn) + lift;
-  return reach(x, mix(hip, STANDING_HIP, rest) - y, turn);
 }
 
 /** In the giant's fist the legs kick for this long, and have given up after that much more. */
