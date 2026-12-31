@@ -53,6 +53,17 @@ describe('a run played again by the server', () => {
 });
 
 describe('the world board', () => {
+  it('keeps the first visitor ahead when scores tie', () => {
+    const first = addScore(emptyWorld('2026-12-27'), 'castle', 1, 'KAI', 500, 'first')!;
+    const next = addScore(first.world, 'castle', 2, 'MIA', 500, 'second')!;
+
+    expect(next.world.today.castle).toEqual([
+      { name: 'KAI', points: 500 },
+      { name: 'MIA', points: 500 },
+    ]);
+    expect(next.world.rev).toBe(2);
+  });
+
   it('keeps the ten best of a day, and a champion for longer', () => {
     let world = emptyWorld('2026-12-27');
     for (let i = 1; i <= 14; i++) world = addScore(world, 'heist', i, 'KAI', i * 100, `k${i}`)?.world ?? world;
@@ -77,6 +88,12 @@ describe('the world board', () => {
     for (const bad of ['', '@', 'https://evil.example', 'a b', '<b>', '.kai', 'kai.', 'k..i', 'a'.repeat(31), 'kai/../x', 'кай']) expect(cleanHandle('instagram', bad), bad).toBeNull();
     for (const bad of ['kai.plays', 'a'.repeat(16), 'kai-1']) expect(cleanHandle('x', bad), bad).toBeNull();
     expect(cleanHandle('tiktok', 'kai')).toBeNull();
+  });
+
+  it('keeps the scores of today while the day is the same', () => {
+    const first = addScore(emptyWorld('2026-12-27'), 'castle', 1, 'KAI', 500, 'first')!;
+
+    expect(onDay(first.world, '2026-12-27').today.castle).toEqual([{ name: 'KAI', points: 500 }]);
   });
 
   it('takes a run, crowns a champion, and gives only that browser the right to add an account', async () => {
@@ -105,6 +122,20 @@ describe('the world board', () => {
     const thief = await (await scores(post({ ...sent, key: 'b'.repeat(24) }), store, NOW)).json();
     expect(thief.key).toBeUndefined();
     expect((await champion(post({ level: 'castle', network: 'x', handle: 'thief', key: 'b'.repeat(24) }), store, NOW)).status).toBe(409);
+  });
+
+  it('does not let a reader change the server store through its answer', async () => {
+    const store = memoryStore(), run = timed(12, 'castle');
+    expect(run.points).toBeGreaterThan(0);
+    expect((await scores(post({ proof: proofOf(run, 12), name: 'KAI' }, { 'x-real-ip': 'fixed' }), store, NOW)).status).toBe(200);
+
+    const answer = await store.load();
+    answer.world!.today.castle[0]!.points = 1;
+    answer.world!.champions.castle!.name = 'BAD';
+
+    const again = await store.load();
+    expect(again.world!.today.castle[0]).toEqual({ name: 'KAI', points: run.points });
+    expect(again.world!.champions.castle!.name).toBe('KAI');
   });
 
   it('loses nobody when many people save at once', async () => {

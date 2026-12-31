@@ -23,6 +23,17 @@ const card = (n: number, name = 'KAI') => encodeCard({ level: 'castle', name, da
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the player', () => {
+  it('does not save a run before a visitor has chosen a name', () => {
+    const at = shelf(), visitor = new Player(at, '', false);
+
+    visitor.keep(card(3));
+
+    expect(visitor.runs).toEqual([]);
+    expect(at.map.size).toBe(0);
+    visitor.sign('KAI');
+    expect(visitor.runs).toEqual([]);
+  });
+
   it('stays after the page is closed, with every run and record', () => {
     const at = shelf(), kai = new Player(at, '', false);
     kai.sign('KAI');

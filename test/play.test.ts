@@ -439,3 +439,143 @@ describe('the hand and the coins', () => {
     }
   });
 });
+
+describe('what the stage and page see', () => {
+  it('ends once when a player walks away or the clock runs out', () => {
+    const abandoned = vi.fn(), hand = vi.fn(), settle = vi.fn();
+    const left = start(new Run(2), { ...quiet, abandoned, hand, settle });
+    left.stage.finish = vi.fn();
+
+    for (let wall = 0; wall < 5; wall++) {
+      expect(left.play.choosing).toBe(true);
+      left.play.update(chooseSeconds(wall));
+      left.play.update(PICTURES.grab);
+      left.play.update(PICTURES.grab);
+      left.play.update(PICTURES.grab);
+    }
+
+    expect(hand.mock.calls[0]?.slice(1)).toEqual([null, 0.12]);
+    expect(settle.mock.calls[0]?.[2]).toBe('pick faster');
+    expect(abandoned).toHaveBeenCalledTimes(1);
+    expect(left.play.choosing).toBe(false);
+    left.play.update(1);
+    expect(abandoned).toHaveBeenCalledTimes(1);
+
+    const done = vi.fn(), finish = vi.fn();
+    const timed = start(new Run(3), { ...quiet, done });
+    timed.stage.finish = finish;
+    for (let frame = 0; frame < 5000 && !done.mock.calls.length; frame++) {
+      if (timed.play.choosing) timed.play.choose(habit(timed.play.run.index));
+      timed.play.update(FRAME);
+    }
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith(false);
+    timed.play.update(FRAME);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the chosen gate to the wall the runner crosses', () => {
+    const { play, stage } = start(new Run(2));
+    const burst = vi.fn(), wear = vi.fn();
+    stage.burst = burst;
+    stage.wear = wear;
+
+    play.update(1.4);
+    expect(stage.distance).toBeCloseTo(9.75, 5);
+    play.choose(0);
+    play.update(PICTURES.dash);
+
+    expect(stage.lane).toBe(-3.5);
+    expect(burst.mock.calls[0]?.slice(0, 2)).toEqual([0, 0]);
+    expect(wear).toHaveBeenCalledWith(1);
+  });
+
+  it('keeps the gate of the giant off the stage until a gate is chosen', () => {
+    const { play, stage } = start(new Run(2));
+    const reveal = vi.fn();
+    stage.revealScout = reveal;
+
+    expect(play.guessed).toBeNull();
+    expect(reveal).not.toHaveBeenCalled();
+    play.choose(0);
+
+    expect(reveal).toHaveBeenCalledWith(0, play.run.rounds[0]!.guess);
+  });
+
+  it('shows the hand at the chosen gate and leaves another gate green', () => {
+    const { play, stage } = start(new Run(2));
+    const strike = vi.fn();
+    stage.strike = strike;
+
+    play.choose(2);
+
+    expect(play.way).toBe(0);
+    expect(strike).toHaveBeenCalledWith(0, 2, 0, 1);
+  });
+
+  it('tells an early press apart from one that comes too late', () => {
+    const earlyDetail: string[] = [], earlySeize = vi.fn();
+    const early = start(new Run(2), {
+      ...quiet,
+      settle(_run, _reveal, detail) { earlyDetail.push(detail); },
+    });
+    early.stage.seize = earlySeize;
+    early.play.choose(2);
+    early.play.update(0.1);
+    early.play.choose(0);
+
+    expect(early.play.run.rounds[0]?.outcome).toBe('caught');
+    expect(earlyDetail).toEqual(['too early, wait for green']);
+    expect(earlySeize).toHaveBeenCalledTimes(1);
+
+    const lateDetail: string[] = [];
+    const late = start(new Run(2), {
+      ...quiet,
+      settle(_run, _reveal, detail) { lateDetail.push(detail); },
+    });
+    late.play.choose(2);
+    late.play.update(1.24);
+    late.play.choose(0, 0.02);
+
+    expect(late.play.run.rounds[0]?.outcome).toBe('caught');
+    expect(lateDetail).toHaveLength(1);
+    expect(lateDetail[0]).not.toBe('too early, wait for green');
+  });
+
+  it('shows the points of a dodge on the stage and carries the runner into the green gate', () => {
+    const { play, stage } = start(new Run(2));
+    const dodge = vi.fn(), wear = vi.fn();
+    stage.dodge = dodge;
+    stage.wear = wear;
+
+    play.choose(2);
+    play.update(0.3);
+    const before = stage.lane;
+    play.choose(0);
+
+    expect(play.run.rounds[0]?.outcome).toBe('dodged');
+    expect(dodge).toHaveBeenCalledWith(play.run.rounds[0]!.points);
+    expect(play.run.rounds[0]!.points).toBeGreaterThan(0);
+    expect(wear).toHaveBeenCalledWith(1);
+    play.update(0.001);
+    expect(Math.abs(stage.lane - before)).toBeLessThan(0.25);
+  });
+
+  it('opens a fresh wall after the last hand is dodged', () => {
+    const { play, stage } = start(new Run(2));
+    const think = vi.fn();
+    stage.think = think;
+
+    play.choose(2);
+    play.update(0.3);
+    play.choose(0);
+    play.update(PICTURES.dodge);
+    play.update(PICTURES.pause);
+
+    expect(think).toHaveBeenCalledTimes(1);
+    expect(think.mock.calls[0]?.[1]).toBe('dodged');
+    expect(play.guessed).toBeNull();
+    expect(play.way).toBeNull();
+    expect(play.shut).toBeNull();
+  });
+});
