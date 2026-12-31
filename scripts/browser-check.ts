@@ -2540,6 +2540,166 @@ const checks: Record<string, (b: Browser, url: string) => Promise<string>> = {
     assert.equal(reads, 1, 'the title refresh made another world-board request');
     return 'the stand title moves to the new local day without another world-board request';
   },
+  async 'successive runs compare the same game and fit the end card'(b, url) {
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 768 } });
+    await ctx.addInitScript(() => {
+      const readEvents: { level: string; read: number; choices: number }[] = [];
+      Object.assign(window, { readEvents });
+      const channel = new BroadcastChannel('unreadable');
+      channel.onmessage = ({ data }: MessageEvent<{ type: string; level: string; read: number; choices: number }>) => {
+        if (data.type === 'finish') readEvents.push({ level: data.level, read: data.read, choices: data.choices });
+      };
+    });
+    const page = await open(ctx, `${url}/?booth`);
+    await settle(page);
+    for (let i = 0; i < 200 && await game(page, 'screen') !== 'play'; i++) {
+      await page.keyboard.press(await game(page, 'screen') === 'lesson' ? 'ArrowDown' : 'ArrowUp');
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    }
+    assert.equal(await game(page, 'screen'), 'play', 'the title and lesson respond after repeated presses');
+    await page.clock.install();
+    await page.evaluate(() => {
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 50);
+      window.cancelAnimationFrame = (timer) => window.clearTimeout(timer);
+    });
+    const advanceUntil = async (test: string, steps = 2000) => {
+      for (let i = 0; i < steps; i++) {
+        if (await page.evaluate(`window.unreadable && (${test})`)) return;
+        await page.clock.runFor(250);
+      }
+      const state = await page.evaluate(() => {
+        const api = (window as unknown as HarnessWindow & { unreadable: HarnessApi & { ready: boolean; level: string } }).unreadable;
+        return { screen: api.screen, ready: api.ready, level: api.level, loading: 'loading' in document.body.dataset };
+      });
+      throw new Error(`The game did not reach ${test}: ${JSON.stringify(state)}`);
+    };
+    const eventAt = async (index: number) => {
+      await advanceUntil(`readEvents.length > ${index}`, 100);
+      return page.evaluate((n) => (window as unknown as { readEvents: { level: string; read: number; choices: number }[] }).readEvents[n]!, index);
+    };
+    const driveRun = async () => {
+      let wall = -1, chose = false, handledHand = false;
+      for (let i = 0; i < 500; i++) {
+        const state = await page.evaluate(() => {
+          const api = (window as unknown as HarnessWindow).unreadable;
+          return { screen: api.screen, choosing: api.choosing, way: api.way, rounds: api.rounds };
+        });
+        if (state.screen === 'end') return;
+        assert.equal(state.screen, 'play', `the run left play before its result: ${state.screen}`);
+        if (state.rounds !== wall) { wall = state.rounds; chose = false; handledHand = false; }
+        if (state.choosing && !chose) { chose = true; await page.keyboard.press('ArrowUp'); }
+        else if (state.way !== null && !handledHand) { handledHand = true; await page.keyboard.press(KEYS[state.way]!); }
+        await page.clock.runFor(250);
+      }
+      throw new Error('The run did not reach its result within 125 simulated seconds');
+    };
+    const startRun = async () => {
+      for (let i = 0; i < 400; i++) {
+        const screen = await game(page, 'screen');
+        if (screen === 'play') return;
+        await page.keyboard.press(screen === 'lesson' ? 'ArrowDown' : 'ArrowUp');
+        await page.clock.runFor(250);
+      }
+      throw new Error(`The run did not start after repeated presses; screen is ${await game(page, 'screen')}`);
+    };
+    const playRun = async (index: number, start = false) => {
+      if (start) await startRun();
+      await driveRun();
+      const summary = await eventAt(index);
+      assert.ok(summary.choices > 3, 'a completed run had too few choices for a comparison');
+      return { summary };
+    };
+
+    const first = await playRun(0);
+    assert.equal(await page.locator('#end-facts .last').count(), 0, 'the first run has no earlier run to compare');
+    assert.match((await page.textContent('#end-habit'))!, /^I guessed your gate (only )?\d+ of \d+ times\./, 'without a comparison the bubble keeps its guessed-gate sentence');
+
+    await advanceUntil('unreadable.ready');
+    await page.click('#end-sign');
+    const afterSignClick = await page.evaluate(() => ({ screen: (window as unknown as HarnessWindow).unreadable.screen, saved: document.getElementById('end-saved')?.textContent, signHidden: document.getElementById('sign')?.hidden }));
+    assert.equal(afterSignClick.screen, 'sign', `the guest’s first hand-sign should open the sign screen: ${JSON.stringify(afterSignClick)}`);
+    await advanceUntil('unreadable.screen === "sign"');
+    await advanceUntil('unreadable.ready');
+    await page.keyboard.type('KAI');
+    await page.click('#sign-done');
+    await advanceUntil('unreadable.screen === "report"');
+    await advanceUntil('unreadable.ready');
+    await page.click('#again');
+    await advanceUntil('unreadable.screen === "play"');
+    const second = await playRun(1);
+    const compareText = (last: typeof first.summary, current: typeof first.summary) => [`Giant guessed last run ${last.read} of ${last.choices}`, `Giant guessed this run ${current.read} of ${current.choices}`];
+    const compared = () => page.locator('#end-facts :is(.last, .this)').allTextContents();
+    assert.deepEqual(await compared(), compareText(first.summary, second.summary));
+    assert.doesNotMatch((await page.textContent('#end-habit'))!, /I guessed your gate/, 'the bubble does not repeat the current numbers');
+
+    const third = await playRun(2, true);
+    assert.deepEqual(await compared(), compareText(second.summary, third.summary), 'the third run replaces the previous comparison');
+
+    // The full end card, with real comparison numbers and every optional result, at each requested size.
+    await page.evaluate(() => {
+      const $ = (id: string) => document.getElementById(id)!;
+      $('end-result').hidden = false;
+      $('end-result').className = 'slab win';
+      $('end-result').textContent = 'You beat KAI by 104,250!';
+      $('end-points').textContent = '1,144,500';
+      $('end-points').classList.add('long');
+      $('end-best').textContent = 'New best! 104,250 better';
+      $('end-best').classList.add('new');
+      $('end-best').style.animation = 'none';
+      $('end-first').hidden = false;
+      $('end-sign-text').textContent = 'Sign the board';
+      const compared = [...document.querySelectorAll('#end-facts :is(.last, .this)')].map((row) => row.outerHTML).join('');
+      $('end-facts').innerHTML = ['Hands dodged|22 of 26', 'Fastest dodge|0.31 s', 'Longest in a row|34'].map((row) => `<div><dt>${row.split('|')[0]}</dt><dd class="num">${row.split('|')[1]}</dd></div>`).join('') + compared;
+    });
+    const sizes = [[1920, 1080], [1366, 768], [844, 390], [390, 844]] as const;
+    const screenshots = process.env.CHECK_SCREENSHOTS;
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => document.fonts.ready);
+      const boxes = await page.evaluate(() => {
+        const ids = ['end-habit', 'end-result', 'end-points', 'end-best', 'end-facts', 'end-again', 'end-sign', 'leave'];
+        return ids.map((id) => {
+          const element = document.getElementById(id)!;
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const text = id === 'end-points' ? range.getBoundingClientRect() : element.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          return { id, left: text.left, right: text.right, top: text.top, bottom: text.bottom, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, box };
+        });
+      });
+      for (const [i, a] of boxes.entries()) {
+        assert.ok(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= height, `#${a.id} is cut off at ${width}x${height}: ${JSON.stringify(a)}`);
+        assert.ok(a.scrollWidth <= a.clientWidth + 2, `#${a.id} text is clipped at ${width}x${height}: ${JSON.stringify(a)}`);
+        for (const c of boxes.slice(i + 1)) assert.ok(Math.min(a.right, c.right) - Math.max(a.left, c.left) <= 2 || Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) <= 2, `#${a.id} overlaps #${c.id} at ${width}x${height}: ${JSON.stringify([a, c])}`);
+      }
+      if (screenshots && [[1366, 768], [844, 390], [390, 844]].some(([w, h]) => w === width && h === height)) {
+        await page.screenshot({ path: `${screenshots}-${width}x${height}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+
+    await advanceUntil('unreadable.ready');
+    await page.click('#others [data-level="heist"]');
+    await advanceUntil('unreadable.level === "heist" && unreadable.screen === "play"');
+    await driveRun();
+    const heist = await eventAt(3);
+    assert.equal(heist.level, 'heist');
+    assert.ok(heist.choices > 3);
+    assert.equal(await page.locator('#end-facts .last').count(), 0, 'another game does not use this game’s remembered run');
+    assert.match((await page.textContent('#end-habit'))!, /^I guessed your gate (only )?\d+ of \d+ times\./, 'without a same-game comparison the bubble is unchanged');
+
+    // Leaving in the middle and changing visitors must not carry the run memory to the next booth guest.
+    await advanceUntil('unreadable.ready');
+    await startRun();
+    await page.click('#leave');
+    await advanceUntil('unreadable.screen === "title"');
+    await advanceUntil('unreadable.screen === "title" && unreadable.level === "castle" && !sessionStorage.getItem("unreadable.player.name")');
+    await advanceUntil('unreadable.ready');
+    const visitor = await playRun(4, true);
+    assert.equal(visitor.summary.level, 'castle');
+    assert.equal(await page.locator('#end-facts .last').count(), 0, 'the next booth visitor sees no earlier visitor’s run');
+    return 'three Castle runs roll forward, Heist and the next booth visitor start clean, and the full comparison card fits the four requested sizes';
+  },
   async 'nothing is cut off at common sizes'(b, url) {
     const sizes = [[1920, 1080], [1366, 768], [1024, 768], [390, 844], [360, 740], [844, 390], [640, 360]] as const;
     // Once as at a booth, and once with a full world board and the longest names it can hold.

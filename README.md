@@ -32,7 +32,7 @@ The scores in the pictures come from simulated players.
 
 Before a match, coaches study where the other team always goes. It works, because habits last, even among professionals. In official match data from the 2026 Game Changers season, we looked at teams that had placed a device, such as a trap or a camera, from the same spot in at least 80% of the earlier rounds where they used it. **In their next match on that map they did it again in 783 of 958 such rounds, 82%.** Other teams used those same spots in about half of their rounds, so this is not only the map. The report at the end of a run quotes this number. ([How it was counted](docs/METHODOLOGY.md#do-professionals-have-habits-too))
 
-A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "You went for the coin 20 of 31 times. Luck alone would give about 10." The skill it trains is real: notice your own habit, break it under pressure, and react when you have been read anyway.
+A fan at a booth has never felt that from the other side. Unreadable scouts them for one minute, reaches for them where they are about to go, and hands them the report: "You went for the coin 20 of 31 times. Luck alone would give about 10." The skill it asks for is real: notice your own habit, break it under pressure, and react when you have been read anyway.
 
 | What to look for | Where to see it |
 |---|---|
@@ -88,7 +88,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 | Under 3 minutes | The lesson is about 15 seconds and the clock is 60. A grab only ever takes time away | `npm test` checks both |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself, without the last name or report. The day's board starts empty every morning | `npm run check:browser` |
-| Runs all day | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
+| Does not slow down | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower, hot or on battery, the picture gets softer to keep the game quick. The Storm is the heaviest: right after minutes of heavy tests it ran at 55 | `npm run check:browser` times all three games |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | The booth needs no server. After the first load the whole game works offline, with the day's board on that computer | `npm run check:browser` reloads with the network off |

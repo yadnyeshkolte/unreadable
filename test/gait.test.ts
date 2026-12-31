@@ -55,4 +55,12 @@ describe('in the fist', () => {
     expect(fightOf(1.1)).toBe(0);
     expect(fightOf(60)).toBe(0);
   });
+
+  it('keeps the stride near four and a half units at a quick run', () => {
+    expect(paceOf(7).stride).toBeCloseTo(4.6, 1);
+  });
+
+  it('fights halfway through the tiring part of a grab', () => {
+    expect(fightOf(0.775)).toBeCloseTo(0.5, 8);
+  });
 });

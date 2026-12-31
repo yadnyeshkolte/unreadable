@@ -9,9 +9,11 @@ import { doors, GATE_COLORS, GREEN, SCRAPS, type Door, type Doors } from './door
 import { air } from './air.ts';
 import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { RUNNER_SIZE } from './gait.ts';
+import { RAMPART } from './rampart.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
+import { rampartRise } from './timing.ts';
 import { wardrobeOf } from './wardrobe.ts';
 import type { Place } from './place.ts';
 
@@ -168,8 +170,8 @@ export class Stage {
   private shade = new THREE.MeshBasicMaterial({ color: 0x060412, transparent: true, opacity: 0, fog: false, depthWrite: false });
   private readonly shadeMesh: THREE.Mesh;
   private loom = 0;
-  private ended = false;
-  private sunk = 0;
+  private ending: 'run' | 'lesson' | null = null;
+  private endFor = 0;
   private eye = new THREE.PerspectiveCamera();
   /** Left edge of the giant's face in CSS pixels, as far left as it ever comes during a run. */
   faceLeft = 0;
@@ -323,6 +325,7 @@ export class Stage {
     if (!next) {
       const w = wardrobeOf(level);
       next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [], door: w.door, dust: w.dust };
+      next.giant.root.add(next.world.rampart);
       next.giant.root.position.set(0, 0, END - 7);
       next.runner.root.scale.setScalar(RUNNER_SIZE);
       next.hand.root.visible = false;
@@ -332,6 +335,9 @@ export class Stage {
     }
     this.playing = level;
     ({ world: this.world, runner: this.runner, hand: this.hand, giant: this.giant, sets: this.sets } = next);
+    this.ending = null;
+    this.world.rampart.visible = false;
+    this.endFor = 0;
     this.scene.add(...this.onStage(next));
     this.dust = next.dust;
     this.world.shadows(air.uDetail.value > 0 ? 1024 : 512);
@@ -350,8 +356,9 @@ export class Stage {
     this.flip = this.roll = this.leap = this.lift = 0;
     this.shake = this.kick = this.flash = this.bangFor = 0;
     this.release();
-    this.shade.opacity = this.loom = this.sunk = this.impact = this.slashFor = 0;
-    this.slow = this.frozen = this.ended = false;
+    this.shade.opacity = this.loom = this.endFor = this.impact = this.slashFor = 0;
+    this.ending = null;
+    this.slow = this.frozen = false;
     for (const b of this.bits) b.life = 0;
     this.strokes.clear(true);
     this.sets.forEach((s, i) => this.dress(s, i));
@@ -365,7 +372,8 @@ export class Stage {
   /** Draw every mood and every hidden thing once, so nothing has to be prepared in the middle of a run. */
   warm(): void {
     const extras = (on: boolean) => {
-      for (const o of [this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
+      for (const o of [this.world.rampart, this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
+      this.hand.extend(0, on);
       if (on) this.strokes.add('smoke', 0, 2, -5, { main: C.paper, size: 1 });
       for (const set of this.sets) for (const o of [...set.torn, ...set.green, ...set.shutters, set.coin, set.bigCoin, set.fuse]) o.visible = on;
     };
@@ -427,6 +435,7 @@ export class Stage {
     // It comes through as a fist, knuckles first, in line with its arm.
     [this.hand.pitch, this.hand.roll, this.hand.yaw] = [1.35, 0.2, 0];
     this.bulk = 1;
+    this.hand.extend(0);
     this.hand.be('fist');
     this.hand.root.visible = this.cracks.visible = this.ring.visible = true;
     this.cracks.rotation.z = index * 1.3;
@@ -589,15 +598,15 @@ export class Stage {
   }
 
   /** The clock ran out. The walls that are left drop away, so the runner can run on. */
-  finish(): void {
+  finish(lesson = false): void {
     this.release();
-    this.ended = true;
+    this.ending = lesson ? 'lesson' : 'run';
     this.slow = this.frozen = false;
   }
 
   /** The run is over and the hand keeps what it caught. The walls drop away, so the giant can be seen with its prize. */
   keep(): void {
-    this.ended = true;
+    this.ending = 'run';
     this.slow = this.frozen = this.dark = false;
     this.cracks.visible = this.ring.visible = false;
   }
@@ -724,7 +733,8 @@ export class Stage {
     const ease = this.calm ? 1 : Math.min(1, dt * 3.2);
     this.hero += (this.wantHero - this.hero) * ease;
     this.slide += (this.wantSlide - this.slide) * ease;
-    if (this.ended) this.sunk = Math.min(1, this.sunk + real * 3.5);
+    if (this.ending) this.endFor = this.calm && this.ending === 'run' ? 1 : Math.min(1, this.endFor + real);
+    const sunk = Math.min(1, this.endFor * (this.ending === 'lesson' ? 3.5 : 2));
 
     // The green gate beats in real time, because the player is waiting for it.
     const beat = 0.5 + 0.5 * Math.sin(this.clock * 17);
@@ -735,11 +745,11 @@ export class Stage {
       if (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
       const z = this.zOf(s.index);
       s.root.position.z = z;
-      s.root.visible = z > -RISE && s.index < this.walls.length && this.sunk < 1;
+      s.root.visible = z > -RISE && s.index < this.walls.length && sunk < 1;
       // It springs up in the distance, and drops away once passed so the next one is in plain sight.
       const up = Math.min(1, Math.max(0, (z + RISE) / 9));
       const passed = z - 0.7;
-      s.root.position.y = (passed > 0 ? -Math.min(10, passed * 1.6 + passed * passed * 1.7) : 0) - this.sunk * this.sunk * 9;
+      s.root.position.y = (passed > 0 ? -Math.min(10, passed * 1.6 + passed * passed * 1.7) : 0) - sunk * sunk * 9;
       s.root.scale.y = Math.max(0.01, this.calm ? up : backOut(up));
       // Coins sway and never turn edge-on, so they can always be seen.
       const sway = Math.sin(this.worldClock * 3.4 + s.index) * 0.75;
@@ -757,6 +767,7 @@ export class Stage {
     this.runner.pose({ dt: real, distance: this.distance, flip: this.flip, leap: this.leap, lean: this.strikeAt < 0 ? lean : 0, roll: this.roll, lift: this.lift, caught: this.held ? this.heldFor : null });
     this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
+    this.aimCamera(real, slowed, lean);
     this.moveHand(real, dt);
     this.bangFor -= slowed;
     this.bang.visible = this.bangFor > 0;
@@ -769,7 +780,6 @@ export class Stage {
     this.moveBits(slowed);
     this.kickUp(slowed);
     this.strokes.update(real, this.lane - was, this.calm);
-    this.aimCamera(real, slowed, lean);
     this.world.prepare(this.renderer);
     this.renderer.render(this.scene, this.camera);
   }
@@ -813,7 +823,10 @@ export class Stage {
       this.bulk += (size - this.bulk) * follow(this.held ? 30 : 12);
       this.point.set(this.palm.x, this.palm.y, this.distance - this.palm.z);
       // It swells only a little on the way in: any bigger and it hides the arrow of the green gate.
-      hand.hold(this.point, comeFrom(this.point), this.bulk);
+      const keep = this.held && this.playing === 'storm';
+      if (keep) this.giant.shoulder(this.shoulder, hand.side);
+      else comeFrom(this.point);
+      hand.hold(this.point, this.shoulder, this.bulk, keep);
       // Once the runner is past the wall, so is the hand.
       if (wall > 1.2) h.visible = false;
     }
@@ -851,7 +864,7 @@ export class Stage {
     return { ...this.renderer.info.memory };
   }
 
-  /** `dt` is real time, for the camera. `slowed` is the world's time, for the giant. */
+  /** Place the camera and giant before aiming the wrist at the moving shoulder. */
   private aimCamera(dt: number, slowed: number, lean: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.kick = Math.max(0, this.kick - dt * 2.6);
@@ -862,10 +875,12 @@ export class Stage {
     const tall = this.camera.aspect < 0.8 ? 1 : 0;
     const lift = this.calm ? 0 : (this.flip > 0 ? Math.sin(this.flip * Math.PI) * 1.2 : 0) + this.lift * 0.12;
     const h = this.hero;
+    // See over the fist to the shoulder when the giant holds its prize.
+    const drop = this.held && this.ending ? 0.65 : 1.5;
     // A dive pulls the camera along. Hanging in front of the hand does not.
     const dive = this.strikeAt >= 0 ? 0 : this.leap;
     const push = this.calm ? 0 : dive * 0.5 + (this.camera.aspect >= 1 ? this.loom * 0.9 : 0);
-    this.camera.position.set(this.lane * 0.32 + (Math.random() - 0.5) * s, 5.6 + tall + lift - this.loom * 1.5 - h * 1.5 + (Math.random() - 0.5) * s, 9.2 - push);
+    this.camera.position.set(this.lane * 0.32 + (Math.random() - 0.5) * s, 5.6 + tall + lift - this.loom * 1.5 - h * drop + (Math.random() - 0.5) * s, 9.2 - push);
     this.look.set(this.lane * 0.2, 3.2 - tall * 0.6 + h * 0.15, -9);
     this.camera.up.set(this.calm ? 0 : lean * 0.045 - this.loom * Math.sign(LANES[this.strikeGate] || 0.6) * 0.07, 1, 0);
     this.camera.lookAt(this.look);
@@ -873,12 +888,22 @@ export class Stage {
     this.camera.fov = this.lens + punch;
     this.frame();
 
-    const size = GIANT + h * 2.1;
-    this.giant.root.scale.setScalar(size);
-    this.giant.root.position.y = GIANT_AT - h * 1.1;
+    const giant = this.giant.root, ending = this.ending === 'run';
+    const up = ending ? rampartRise(this.endFor) : 0, rest = Math.min(1, up);
+    const pose = RAMPART[this.playing];
+    giant.scale.setScalar(GIANT + h * (ending ? RAMPART.growth : 2.1));
+    giant.position.set(0, GIANT_AT + h * (ending ? pose.lift : -1.1), END - 7);
+    if (ending) {
+      // Fit both hands between the eaves. Moving and scaling by the same fraction
+      // keeps the face in its place in the picture.
+      const fit = THREE.MathUtils.lerp(1, pose.fit, rest);
+      giant.position.lerp(this.camera.position, 1 - fit);
+      giant.scale.multiplyScalar(fit);
+      this.world.rampart.rise(giant, up);
+    }
     this.giant.holding = this.held;
     this.giant.reach(dt);
-    this.giant.pose(slowed, this.worldClock, this.lane, this.calm, dt);
+    this.giant.pose(slowed, this.worldClock, this.lane, this.calm, dt, rest);
 
     this.world.seenFrom(this.camera.position, this.height * this.renderer.getPixelRatio());
 

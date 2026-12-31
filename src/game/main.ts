@@ -24,6 +24,7 @@ import { loadCast } from './cast.ts';
 import { Input, readGamepads, type Press } from './input.ts';
 import { CAUGHT_YOU, Lesson, STEPS, type Says } from './lesson.ts';
 import { Play, type PlayEvents } from './play.ts';
+import { ReadMemory, signatureChangesVisitor, type ReadCount } from './readMemory.ts';
 import { Sound } from './sound.ts';
 import { Stage } from './stage.ts';
 import { WorldBoard } from '../online/client.ts';
@@ -105,6 +106,7 @@ interface Saved { run: Run; name: string; place: number }
 let saved: Saved | null = null;
 /** Three letters, once somebody has signed, with their runs and records. */
 const player = openPlayer(space, booth);
+const readMemory = new ReadMemory();
 let staffLeft = 0;
 /** The run of this player that is open in the report. Null shows all of them together. */
 let opened: number | null = null;
@@ -149,6 +151,7 @@ function localSet(key: string, value: string): void {
 function changePlayer(): void {
   // An answer from the world board that is still on its way belongs to the last player.
   visit++;
+  readMemory.clear();
   // They may never have seen the game. The device itself still remembers its owner.
   taught = soak;
   player.leave();
@@ -418,6 +421,7 @@ function nudge(): void {
 
 function startLesson(): void {
   refreshChallenge();
+  readMemory.clear();
   if (!stage.shows(level)) { goHome(); return; }
   wipe();
   finished = saved = bound = null;
@@ -633,7 +637,10 @@ async function playOther(next: Level): Promise<void> {
 /** One step back, from wherever this is. */
 function goBack(): void {
   if (screen === 'sign') { bound = null; show('end'); }
-  else if (screen !== 'title') goHome();
+  else if (screen !== 'title') {
+    if (screen === 'play') readMemory.clear();
+    goHome();
+  }
 }
 
 function startRun(): void {
@@ -680,6 +687,7 @@ function toEnd(run: Run): void {
   sound.home();
   runs++;
   const s = summarise(run.rounds);
+  const comparison = readMemory.record(level, { read: s.read, choices: s.choices });
   const best = player.best(level), gap = run.points - best;
   player.reach(level, run.points);
   // Only a hand signature can carry into later runs. A timer's letters still own its report, but not consent.
@@ -701,9 +709,13 @@ function toEnd(run: Run): void {
     ['Fastest dodge', Number.isFinite(fastest) ? `${(fastest / 1000).toFixed(2)} s` : 'none yet'],
     ['Longest in a row', String(run.bestStreak)],
   ];
-  $('end-facts').innerHTML = lines.map(([what, how]) => `<div><dt>${what}</dt><dd class="num">${how}</dd></div>`).join('');
+  const row = (what: string, how: string, kind = '') => `<div${kind && ` class="${kind}"`}><dt>${what}</dt> <dd class="num">${how}</dd></div>`;
+  const read = ({ read, choices }: ReadCount) => `${read} of ${choices}`;
+  // Two plain facts. Never "better": one run is about 30 walls, so most of the difference is luck.
+  $('end-facts').innerHTML = lines.map(([what, how]) => row(what, how)).join('')
+    + (comparison ? row('Giant guessed last run', read(comparison.last), 'last') + row('Giant guessed this run', read(comparison.current), 'this') : '');
   // After one or two walls the number says nothing.
-  const guessed = s.choices > 3 ? `I guessed your gate ${s.read * 3 > s.choices ? '' : 'only '}${s.read} of ${s.choices} times. ` : '';
+  const guessed = !comparison && s.choices > 3 ? `I guessed your gate ${s.read * 3 > s.choices ? '' : 'only '}${s.read} of ${s.choices} times. ` : '';
   $('end-habit').textContent = guessed + (run.lost ? `Got you at wall ${run.rounds.length}: ${lastReason}.`
     : LEVELS[level].oneCatch ? 'You got past me every time. Nobody does that.'
     : s.habits[0] ? `${s.habits[0].text}.` : 'I could not find one clear habit in you.');
@@ -774,6 +786,7 @@ function sign(byHand = true): void {
   const run = finished;
   if (!run || screen !== 'sign') return;
   const name = cleanName(letters.map((l) => String.fromCharCode(65 + l)).join(''));
+  if (signatureChangesVisitor(player.name, name)) readMemory.clear();
   player.sign(name, byHand);
   saved = save(run, name, byHand);
   sound.signed();

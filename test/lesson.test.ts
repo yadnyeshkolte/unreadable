@@ -45,6 +45,41 @@ describe('the first-time lesson', () => {
     expect(new Set(STEPS.flatMap((s) => [s.takes[0], s.way ?? s.takes[0]])).size).toBe(3);
   });
 
+  it('answers each wall as it said it would, and never gives points', () => {
+    const lesson = new Lesson('storm', () => {});
+    // The giant shows its guess and is wrong; hides it, is right, and the hand comes; waits at the big coin and is tricked.
+    const walls = [
+      { choice: 0, guess: 2, odds: [1 / 3, 1 / 3, 1 / 3], hand: false, ms: null, outcome: 'escaped', big: false },
+      { choice: 2, guess: 2, odds: [0.2, 0.2, 0.6], hand: true, ms: 1600, outcome: 'dodged', big: false },
+      { choice: 2, guess: 0, odds: [0.75, 0.125, 0.125], hand: false, ms: null, outcome: 'escaped', big: true },
+    ] as const;
+    walls.forEach(({ choice, guess, odds, hand, ms, outcome, big }, i) => {
+      expect(lesson.takes(choice)).toBe(true);
+      expect(lesson.open()).toEqual({ sureness: lesson.step.sureness, watching: 'coin' });
+      const pick = lesson.pick(choice);
+      expect(pick).toMatchObject({ hand, ms, prize: 0, read: { guess } });
+      odds.forEach((share, gate) => expect(pick.read.odds[gate]).toBeCloseTo(share, 8));
+      expect(lesson.settle()).toMatchObject({ round: { choice, guess, outcome, big, points: 0, prize: 0, doubled: false }, streak: i + 1 });
+    });
+  });
+
+  it('keeps its game, its walls and its last step through the end', () => {
+    const lesson = new Lesson('storm', () => {});
+    expect(lesson.level).toBe('storm');
+    expect(lesson.lost).toBe(false);
+    expect(lesson.walls).toEqual([
+      { coin: 0, big: false }, { coin: 2, big: false }, { coin: 0, big: true },
+      { coin: 0, big: false }, { coin: 1, big: false },
+    ]);
+
+    for (const gate of [0, 2, 2] as const) {
+      lesson.pick(gate);
+      lesson.settle();
+    }
+    expect([lesson.done, lesson.index, lesson.lost]).toEqual([true, 3, false]);
+    expect(lesson.step).toBe(STEPS.at(-1));
+  });
+
   it('can be finished by pressing what it asks for, in well under half a minute', () => {
     const { seen, run, play, until } = start();
     let frames = 0;

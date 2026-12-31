@@ -62,7 +62,7 @@ export interface ReportData {
   index?: number;
 }
 
-/** "27 December", from a card's day. */
+/** "December 27", from a card's day. */
 const dayText = (day: string) => new Date(`${day}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' });
 /** For the points card of a run that was not just played. */
 export const playedOn = (card: Card) => `played ${dayText(card.day)}`;
@@ -132,7 +132,7 @@ function sheet(s: Summary, level: Level, who: string, aside: string, foot: strin
     <section>
       <h3>What gave you away</h3>
       ${habits}
-      <p class="pros">Professionals have habits too. Teams that had put a device in the same spot 80% of the time or more did it again in 783 of the next 958 rounds, 82%. <span>Official 2026 Game Changers data.</span></p>
+      <p class="pros">Professionals have habits too. Teams that had put a device in the same spot 80% of the time or more did it again in 783 of the next 958 rounds with that device, 82%. <span>Official 2026 Game Changers data.</span></p>
     </section>
     ${foot}
   </article>`;

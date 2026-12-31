@@ -223,6 +223,8 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
 #end-facts div { display: flex; justify-content: space-between; gap: 1.6em; }
 #end-facts dt { font-weight: 600; }
 #end-facts dd { font-weight: 900; }
+/* The last run and this one, under a thin line. */
+#end-facts .last { border-top: 2px solid rgb(20 12 44 / 0.25); margin-top: 0.2em; padding-top: 0.45em; }
 #end-habit { grid-area: 1 / 2; justify-self: end; max-width: 17em; }
 .end-actions { grid-area: 2 / 1 / 3 / -1; display: flex; flex-wrap: wrap; gap: 2.4vmin; }
 .end-actions button { color: var(--ink); background-color: var(--paper); font-weight: 900; font-size: clamp(18px, 3.8vmin, 44px); padding: 0.5em 0.9em; display: flex; align-items: center; gap: 0.5em; }
@@ -420,6 +422,10 @@ body[data-screen='play'] #leave, body[data-screen='lesson'] #leave, body[data-sc
   #end { gap: 8px; padding-block: 10px; }
   .end-score { gap: 5px; }
   #end-facts { font-size: 13px; padding: 0.6em 1em; }
+  /* With everything there is to say, this line comes up beside the cross. */
+  #end-result { margin-left: 26px; }
+  /* A short phone has room for three lines. */
+  #end-facts:has(.last) div:nth-child(n + 2):not(.last, .this) { display: none; }
   .end-actions button, .end-actions #others button { font-size: 14px; }
   #end-habit { font-size: 13px; }
   .logo { font-size: min(9vw, 15vh); }
