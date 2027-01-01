@@ -6,7 +6,7 @@ import { canvasTexture, NOISE } from './ink.ts';
 import { END, GATE_H, GATE_W, LANES, WALL_H, WALL_W } from './layout.ts';
 import { buildLand } from './land.ts';
 import { buildLeaves, crown, type Leaf } from './leaves.ts';
-import { dice, getSkins, matter, shaded, wrapped } from './matter.ts';
+import { dice, getSkins, matter, shaded, wrapped, type MatterOptions } from './matter.ts';
 import { LIGHT, Place } from './place.ts';
 import { block, eaves, keep } from './roofs.ts';
 
@@ -35,12 +35,58 @@ function drawScreens(g: CanvasRenderingContext2D): void {
   g.fillRect(0, 0, w, 20);
 }
 
+const BEAM: MatterOptions = { tint: 0x8a6660, scale: [0.6, 0.3], bump: 0.9, rough: 0.8, baked: true };
+/** Lanterns hang this far apart along both edges, from here. */
+const LAMPS = { every: 9, x: 6.77, y: 4.05, hook: 4.6, from: 12 };
+
+/** The nearest lantern on each side throws a warm pool on the boards, and a long soft streak where they are polished. */
+function lanternLight(m: THREE.MeshLambertMaterial): THREE.Material {
+  const setup = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, gl) => {
+    setup.call(m, s, gl);
+    s.fragmentShader = s.fragmentShader.replace('outgoingLight = film(', `
+      if (uDetail > 0.5) {
+        float apart = ${LAMPS.every.toFixed(1)}, across = abs(vAt.x) - ${LAMPS.x};
+        float along = mod(vAt.z - uAlong - ${LAMPS.from.toFixed(1)} + apart * 0.5, apart) - apart * 0.5;
+        float pool = 1.0 / (1.0 + (across * across + along * along) * 0.16);
+        light += body * vec3(1.0, 0.43, 0.12) * uLamp * pool * pool * open * 1.6;
+        // The mirror image lies where the look would meet the lantern if it went on below the floor.
+        vec2 under = vAt.xz + (vAt.xz - uEye.xz) * (${LAMPS.y} / max(1.0, uEye.y)) + (form.rg - 0.5) * 1.6;
+        vec2 off = vec2(abs(under.x) - ${LAMPS.x}, mod(under.y - uAlong - ${LAMPS.from.toFixed(1)} + apart * 0.5, apart) - apart * 0.5) * vec2(0.8, 0.34);
+        float streak = 1.0 / (1.0 + dot(off, off) * 2.6);
+        light += vec3(1.0, 0.45, 0.12) * uLamp * streak * streak * (1.0 - form.b) * open * 0.48 * smoothstep(-70.0, -20.0, under.y);
+      }
+      outgoingLight = film(`);
+  };
+  m.customProgramCacheKey = () => key + 'Lanterns';
+  return m;
+}
+
+/** Everything below its hook swings in the wind. A gust runs along the row, so no two lanterns move together. */
+function swinging<M extends THREE.Material>(m: M, card = false): M {
+  const setup = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, gl) => {
+    setup.call(m, s, gl);
+    s.uniforms.uTime = air.uTime;
+    s.uniforms.uAlong = air.uAlong;
+    const named = (name: string) => (new RegExp(`uniform[^;]*\\b${name}\\b`).test(s.vertexShader) ? '' : `uniform float ${name};\n`);
+    s.vertexShader = named('uTime') + named('uAlong') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float hung = floor((modelMatrix[3].z + position.z - uAlong) / ${LAMPS.every.toFixed(1)} + 0.17) + step(0.0, position.x) * 3.3;
+        float swing = 0.085 * sin(uTime * 1.9 + hung * 0.9) + 0.045 * sin(uTime * 3.1 + hung * 2.3) + 0.03;
+        float below = ${card ? (LAMPS.hook - LAMPS.y).toFixed(2) : `position.y < ${(LAMPS.hook + 0.06).toFixed(2)} && abs(position.x) < 7.3 ? ${(LAMPS.hook + 0.06).toFixed(2)} - position.y : 0.0`};
+        transformed.x += swing * below;
+      }`);
+  };
+  m.customProgramCacheKey = () => key + 'Swing' + card;
+  return m;
+}
 
 /** The castle town: mountains, castle, galleries, trees and lanterns. */
 export class World extends Place {
   /** Surfaces the walls are built from. */
   private readonly wood = matter(getSkins().timber, { tint: 0x5e5088, scale: [0.42, 0.24], bump: 1.1, baked: true });
-  private readonly beam = matter(getSkins().timber, { tint: 0x8a6660, scale: [0.6, 0.3], bump: 0.9, rough: 0.8, baked: true });
+  private readonly beam = matter(getSkins().timber, BEAM);
   private readonly tile = matter(getSkins().tiles, { tint: 0xb8b4d8, bump: 1.15, gloss: true, baked: true });
   private readonly brass = matter(getSkins().brass, { metal: 1, baked: true });
   private readonly audience = new Audience();
@@ -60,7 +106,7 @@ export class World extends Place {
     // The walkway: long cedar boards, polished by feet, darker where they meet the wall.
     const boards = new THREE.PlaneGeometry(12.6, LONG, 14, 1).rotateX(-Math.PI / 2).translate(0, 0, MIDDLE), uv = boards.getAttribute('uv'), at = boards.getAttribute('position');
     for (let i = 0; i < uv.count; i++) uv.setY(i, -at.getZ(i) / 13.5);
-    const deck = new THREE.Mesh(shaded(boards, (x) => (Math.abs(x) > 6.2 ? 0.55 : Math.abs(x) > 5.3 ? 0.85 : 1)), matter(skins.planks, { slide: [0, 1 / 13.5], bump: 1, rough: 0.92, gloss: true, dapple: true, baked: true }));
+    const deck = new THREE.Mesh(shaded(boards, (x) => (Math.abs(x) > 6.2 ? 0.55 : Math.abs(x) > 5.3 ? 0.85 : 1)), lanternLight(matter(skins.planks, { slide: [0, 1 / 13.5], bump: 1, rough: 0.92, gloss: true, dapple: true, baked: true })));
     deck.receiveShadow = true;
     deck.renderOrder = 3;
     this.root.add(deck);
@@ -144,7 +190,7 @@ export class World extends Place {
   private buildLanterns(): THREE.MeshBasicMaterial {
     const posts: THREE.BufferGeometry[] = [], shades: THREE.BufferGeometry[] = [], glows: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 12; i++) for (const s of [-1, 1]) {
-      const x = s * 7.55, z = 12 - i * 9, hang = x - s * 0.78;
+      const x = s * 7.55, z = LAMPS.from - i * LAMPS.every, hang = x - s * 0.78;
       posts.push(block(0.17, 3.4, 0.17, x, 3.2, z, 0.7, 1), block(1.15, 0.13, 0.15, x - s * 0.4, 4.78, z), block(0.34, 0.1, 0.34, hang, 4.6, z), block(0.34, 0.1, 0.34, hang, 3.5, z));
       shades.push(new THREE.SphereGeometry(0.42, 16, 12).scale(1, 1.25, 1).translate(hang, 4.05, z));
       glows.push(new THREE.PlaneGeometry(3.6, 3.6).translate(hang, 4.05, z + 0.5));
@@ -154,10 +200,10 @@ export class World extends Place {
       f.addColorStop(0, 'rgba(255,190,90,0.75)'); f.addColorStop(0.4, 'rgba(255,140,50,0.24)'); f.addColorStop(1, 'rgba(255,120,40,0)');
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
     });
-    const glow = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), cards = new THREE.Mesh(mergeGeometries(glows), glow);
+    const glow = new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }), cards = new THREE.Mesh(mergeGeometries(glows), swinging(glow, true));
     cards.renderOrder = 12;
     const stripes = canvasTexture(8, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, '#ff9a3c'); f.addColorStop(0.55, '#fff0b8'); f.addColorStop(1, '#ffa544'); g.fillStyle = f; g.fillRect(0, 0, 8, 64); g.fillStyle = 'rgba(190,84,24,0.55)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 8, 1.6); });
-    this.lanterns.add(new THREE.Mesh(mergeGeometries(posts), this.beam), new THREE.Mesh(mergeGeometries(shades), new THREE.MeshBasicMaterial({ map: stripes })), cards);
+    this.lanterns.add(new THREE.Mesh(mergeGeometries(posts), swinging(matter(getSkins().timber, BEAM))), new THREE.Mesh(mergeGeometries(shades), swinging(new THREE.MeshBasicMaterial({ map: stripes }))), cards);
     for (const m of this.lanterns.children) m.frustumCulled = false;
     return glow;
   }
@@ -266,7 +312,7 @@ export class World extends Place {
     this.audience.hop.value = hop;
     this.audience.slide(distance);
     this.bays.position.z = distance % BAY;
-    this.lanterns.position.z = distance % 9;
+    this.lanterns.position.z = distance % LAMPS.every;
     this.grove.position.z = distance % GROVE;
     this.screens.offset.x = -((distance / 13.5) % 1);
   }

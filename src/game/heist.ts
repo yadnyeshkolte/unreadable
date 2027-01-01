@@ -10,10 +10,10 @@ import { block } from './roofs.ts';
 
 const NIGHT: readonly [Hour, Hour, Hour] = [
   // Clear moonlight, with a little of the light from the rooms coming back off the street.
-  { sun: 0xb6d6ff, sunPower: 1.65, high: 0x34498b, highPower: 0.28, low: 0x779ae0, lowPower: 0.34, glow: 0x90bcff, glowPower: 0.22, sky: 0x91b6ff, skyPower: 0.55, bounce: 0xc28e89, bouncePower: 0.14, thick: 0.0036, lamp: 0.46, tint: 0xe0eaff, rim: 0xaedcff, haze: 0x5d74a3, fire: 0 },
+  { sun: 0xb6d6ff, sunPower: 1.65, high: 0x34498b, highPower: 0.28, low: 0x779ae0, lowPower: 0.34, glow: 0x90bcff, glowPower: 0.22, sky: 0x91b6ff, skyPower: 0.55, bounce: 0xc28e89, bouncePower: 0.14, thick: 0.0056, lamp: 0.46, tint: 0xe0eaff, rim: 0xaedcff, haze: 0x5d74a3, fire: 0 },
   { sun: 0xa8caff, sunPower: 1.28, high: 0x382e7d, highPower: 0.23, low: 0x868ed0, lowPower: 0.32, glow: 0x7ea3ff, glowPower: 0.15, sky: 0x889fff, skyPower: 0.51, bounce: 0xd09a84, bouncePower: 0.14, thick: 0.0062, lamp: 0.75, tint: 0xe5ddff, rim: 0xffca89, haze: 0x706caa, fire: 0.17 },
   // The low fog picks up the lights of the city. The tops of the roofs stay blue.
-  { sun: 0xabcfff, sunPower: 1.62, high: 0x31458e, highPower: 0.32, low: 0xffaf76, lowPower: 0.23, glow: 0x689aff, glowPower: 0.27, sky: 0x80acff, skyPower: 0.58, bounce: 0xffaf74, bouncePower: 0.15, thick: 0.0051, lamp: 1, tint: 0xffeddf, rim: 0xffbb66, haze: 0xad8390, fire: 1 },
+  { sun: 0xabcfff, sunPower: 1.62, high: 0x31458e, highPower: 0.32, low: 0xffaf76, lowPower: 0.23, glow: 0x689aff, glowPower: 0.27, sky: 0x80acff, skyPower: 0.58, bounce: 0xffaf74, bouncePower: 0.15, thick: 0.0064, lamp: 1, tint: 0xffeddf, rim: 0xffbb66, haze: 0xad8390, fire: 1 },
 ];
 
 const FRONT = 24, LONG = 104, ROW = 36, SPACING = 9, POST = 7.72;
