@@ -92,9 +92,9 @@ function stream(rolled: { value: number }): THREE.Mesh {
         q += (noise2(q * 0.6 + 4.0) - 0.5) * 1.3;
         float n = noise2(q) * 0.6 + noise2(q * 2.7 + 3.0) * 0.27 + noise2(q * 6.1) * 0.13;
         // More and more of it towards the bank.
-        float thick = smoothstep(9.0, -27.0, vAt.z);
+        float thick = 1.0 - smoothstep(-27.0, 9.0, vAt.z);
         float a = smoothstep(0.47 - thick * 0.4, 0.74 - thick * 0.14, n) * (0.38 + thick * 0.44) * (1.0 - wake * 0.9);
-        a *= (1.0 - smoothstep(4.6, 6.8, abs(vAt.x))) * smoothstep(6.8, 2.5, vAt.z) * smoothstep(-37.0, -30.0, vAt.z);
+        a *= (1.0 - smoothstep(4.6, 6.8, abs(vAt.x))) * (1.0 - smoothstep(2.5, 6.8, vAt.z)) * smoothstep(-37.0, -30.0, vAt.z);
         a *= smoothstep(0.45, 1.0, uRolled);
         if (a < 0.012) discard;
         vec3 d = normalize(vec3(vAt.x, 5.0, vAt.z - 9.0));

@@ -468,7 +468,7 @@ function blueIce(skin: ReturnType<typeof bake>): THREE.Material {
   return sliding(skin, { scale: [0.2, 0.077], bump: 0.9, rough: 1.15, gloss: true, through: 0.5 }, /* glsl */ `
     float dust = smoothstep(0.6, 0.95, world.y + skin.r * 0.5);
     vec3 inward = normalize(vAt - uEye);
-    float facing = smoothstep(0.0, 0.5, abs(dot(inward, world))), thick = (0.35 + 0.65 * facing) * (0.55 + 0.45 * smoothstep(14.0, -5.0, vAt.y));
+    float facing = smoothstep(0.0, 0.5, abs(dot(inward, world))), thick = (0.35 + 0.65 * facing) * (0.55 + 0.45 * (1.0 - smoothstep(-5.0, 14.0, vAt.y)));
     // Look a little way into the ice. What lies deep inside moves past what lies on the surface.
     float inside = texture2D(uColor, vSkin * 0.47 + inward.xy * 0.22).r;
     body = mix(vec3(0.3, 0.56, 0.9), vec3(0.03, 0.13, 0.5), thick);
