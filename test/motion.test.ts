@@ -110,7 +110,7 @@ function fullRun(seed: number, step: number, careless = false, calm = false) {
   expect(finished).toBe(true);
 
   const atFinish = snapshot(mock.stage);
-  advance(play, 1, step);
+  advance(play, 3, step);
   return {
     openings,
     impacts,
@@ -178,7 +178,9 @@ describe('the way the runner moves', () => {
     expect(at30.lift).toBeCloseTo(at144.lift, 9);
     for (const { distances, afterRun, atFinish } of [slow, fast]) {
       expect(distances[0]).toBeLessThan(0);
-      expect(afterRun.distance - atFinish.distance).toBeCloseTo(16, 8);
+      const travel = afterRun.distance - atFinish.distance;
+      expect(travel).toBeGreaterThan(45);
+      expect(travel).toBeLessThanOrEqual(50 + 1e-8);
     }
     expect(slow.afterRun.lane).toBeCloseTo(fast.afterRun.lane, 1);
   });

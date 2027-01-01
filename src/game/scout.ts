@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import type { Hint } from '../engine/run.ts';
 import type { Outcome } from '../engine/types.ts';
 import { lookFor, type Look } from '../shared/looks.ts';
-import { dressUp, Joints, piecesOf } from './cast.ts';
+import { dressUp, Joints } from './cast.ts';
 import { canvasTexture, css } from './ink.ts';
 import { C } from './palette.ts';
-import { RAMPART, RIM } from './rampart.ts';
 import { jawStep } from './timing.ts';
 
 export type Mouth = 'smirk' | 'laugh' | 'gasp';
@@ -228,10 +227,6 @@ const RIPPLE = 0.014;
 const PALM_WAY = new THREE.Vector3(0, 0, 1), WRIST = new THREE.Vector3(-0.0158, -0.8848, -0.0474);
 /** Which way the forearm leaves the hand at rest, and its bone. */
 const ARM = new THREE.Vector3(0, -0.94, -0.34).normalize(), WRIST_BONE = 31, BACK = new THREE.Vector3(0, 0, -1);
-// The last full ring of rock in models/rime.py. The rounded end goes inside the shoulder.
-const ARM_LENGTH = 16.2, CUFF = 4.15;
-// Bake the normals near full extension. The morph adds one unit of reach per unit of weight.
-const REACH = 70;
 const ACROSS = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
 
 /** The giant's hand. It punches through the paper of the gate the scout chose, looking for you. */
@@ -241,8 +236,6 @@ export class Hand {
   readonly fist = new THREE.Group();
   /** The sleeve. It turns on the wrist and always points back to where the arm comes from. */
   private readonly arm = new THREE.Group();
-  private sleeve?: THREE.Mesh;
-  private longSleeve?: THREE.Mesh;
   /** 1 for the hand on the left of the screen, whose thumb is on the right, and -1 for the other one. */
   side = 1;
   /** Where the fingers point: 0 is straight up, a quarter turn is straight at the runner. */
@@ -265,40 +258,7 @@ export class Hand {
     this.root.add(this.fist, this.arm);
     this.joints = new Joints(figure, this.fist);
     dressUp(figure, { arm: this.arm, fist: this.fist, skin: this.fist }, 1.1, { air: 0 }, true, this.joints);
-    // The ice giant keeps the runner. Give its basalt sleeve a second shape for the long reach.
-    const rock = piecesOf(figure).find((p) => p.group === 'arm' && p.material === 'basalt');
-    const sleeve = this.arm.children.find((m) => m instanceof THREE.Mesh && m.geometry === rock?.geometry);
-    if (sleeve instanceof THREE.Mesh) {
-      this.sleeve = sleeve;
-      const long = this.longSleeve = sleeve.clone();
-      long.geometry = sleeve.geometry.clone();
-      const p = long.geometry.getAttribute('position'), stretch = new Float32Array(3 * p.count);
-      for (let i = 0; i < p.count; i++) {
-        // Keep the wrist, bands and shards intact. The elbow bows out over the rail,
-        // then the upper arm turns back in and narrows into the shoulder.
-        const t = THREE.MathUtils.clamp((-p.getZ(i) - CUFF) / (ARM_LENGTH - CUFF), 0, 1);
-        const arc = 4 * t * (1 - t), width = 1 + 0.21 * arc - 0.28 * t;
-        p.setXY(i, p.getX(i) * width - 0.8 * arc, p.getY(i) * width + 2.7 * arc);
-        p.setZ(i, p.getZ(i) - (REACH - ARM_LENGTH) * t);
-        stretch[i * 3 + 2] = -t;
-      }
-      long.geometry.morphTargetsRelative = true;
-      long.geometry.morphAttributes.position = [new THREE.BufferAttribute(stretch, 3)];
-      long.geometry.deleteAttribute('normal');
-      long.geometry.computeVertexNormals();
-      long.updateMorphTargets();
-      long.visible = false;
-      this.arm.add(long);
-    }
     this.be('loose');
-  }
-
-  /** Both sleeves are drawn once at warm-up. After that only one is ever on show. */
-  extend(length: number, warm = false): void {
-    if (!this.sleeve || !this.longSleeve) return;
-    this.sleeve.visible = !length || warm;
-    this.longSleeve.visible = length > 0 || warm;
-    this.longSleeve.morphTargetInfluences![0] = length ? length - REACH : 0;
   }
 
   /** Starts to change from whatever the fingers are doing now. Asking for the same thing twice changes nothing. */
@@ -346,7 +306,7 @@ export class Hand {
    * Places the open hand, with the middle of the palm at `at` and the arm running back to `from`. The forearm goes its own
    * way and the wrist makes up the difference, as in a real arm. A left hand is a right one in a mirror.
    */
-  hold(at: THREE.Vector3, from: THREE.Vector3, size: number, keep = false): void {
+  hold(at: THREE.Vector3, from: THREE.Vector3, size: number): void {
     this.root.position.copy(at);
     this.root.scale.set(size * this.side, size, size);
     const q = this.fist.quaternion.setFromAxisAngle(UP, this.yaw);
@@ -354,9 +314,7 @@ export class Hand {
     this.arm.position.copy(WRIST).applyQuaternion(q);
     this.way.copy(from).sub(at).divideScalar(size);
     this.way.x *= this.side;
-    this.way.sub(this.arm.position);
-    if (keep) this.extend(this.way.length());
-    this.way.normalize();
+    this.way.sub(this.arm.position).normalize();
     this.arm.quaternion.setFromUnitVectors(BACK, this.way);
     this.joints.skeleton.bones[WRIST_BONE]!.quaternion.setFromUnitVectors(ARM, this.way.applyQuaternion(this.turn.copy(q).invert()));
   }
@@ -399,11 +357,6 @@ export class Giant {
   /** The middle of one eye, or its rim: `rim` is 1 for the right edge. */
   eyeAt(into: THREE.Vector3, eye: number, rim = 0): THREE.Vector3 {
     return this.head.eyes[eye]!.localToWorld(into.set(rim * EYE.r, 0, 0));
-  }
-
-  /** Inside the ice giant's shoulder, including the tilt when it reaches (models/rime.py). */
-  shoulder(into: THREE.Vector3, side: number): THREE.Vector3 {
-    return this.shoulders.localToWorld(into.set(-side * 2.05, -1.32, -0.85));
   }
 
   /** Where the middle of the head is in the world. */
@@ -461,7 +414,7 @@ export class Giant {
     this.head.say(this.holding ? 'laugh' : 'smirk');
   }
 
-  pose(dt: number, clock: number, lane: number, still: boolean, real = dt, rest = 0): void {
+  pose(dt: number, clock: number, lane: number, still: boolean, real = dt): void {
     if (this.moodFor > 0 && (this.moodFor -= dt) <= 0) this.watch();
     const k = Math.min(1, dt * 5);
     this.sure += (this.wanted - this.sure) * k;
@@ -472,26 +425,17 @@ export class Giant {
     const shake = this.mood === 'laugh' ? Math.sin(clock * 34) * 0.07 * move : 0;
     const back = this.mood === 'shock' ? 1 : 0;
     this.spin = this.mood === 'shock' ? this.spin + dt * 11 * move : 0;
-    // Leans in as it gets surer. Ease back at the end so the beard stays behind the wall.
-    const lean = this.sure * (1 - rest * 0.75);
-    h.position.set(this.gaze * 0.14, Math.sin(clock * 1.3) * 0.035 * move + shake - lean * 0.16, lean * 0.75 - back * 0.4);
-    h.rotation.set(0.14 + lean * 0.1 - back * 0.16 - (this.mood === 'laugh' ? 0.12 : 0), this.gaze * 0.16, Math.sin(clock * 0.9) * 0.035 * move - this.gaze * 0.05);
+    // Leans in over the court as it gets surer.
+    h.position.set(this.gaze * 0.14, Math.sin(clock * 1.3) * 0.035 * move + shake - this.sure * 0.16, this.sure * 0.75 - back * 0.4);
+    h.rotation.set(0.14 + this.sure * 0.1 - back * 0.16 - (this.mood === 'laugh' ? 0.12 : 0), this.gaze * 0.16, Math.sin(clock * 0.9) * 0.035 * move - this.gaze * 0.05);
     this.shoulders.position.y = shake * 0.8 + Math.sin(clock * 1.3) * 0.02 * move;
-    // Bring the busy shoulder back up above the ice as the gates fall.
-    const lift = this.holding ? rest : 0;
-    this.shoulders.position.y += lift * 0.24;
-    this.shoulders.rotation.z = (this.gone[0]! - this.gone[1]!) * 0.09 * (1 - lift);
-    // Keep the curl pinned to the front edge as the palms draw back.
-    const size = THREE.MathUtils.lerp(1, RAMPART.handSize, rest), depth = THREE.MathUtils.lerp(1, RAMPART.handDepth, rest);
-    const x = THREE.MathUtils.lerp(1.72, RAMPART.palmX, rest);
-    const y = THREE.MathUtils.lerp(-0.94, RIM.y + 0.12 * size, rest), z = THREE.MathUtils.lerp(1.1, RIM.z - 0.94 * depth, rest);
     this.hands.forEach((g, i) => {
-      const gone = this.gone[i]!, side = i ? 1 : -1;
-      const tap = this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0;
-      g.scale.set(size, size, depth);
-      g.position.set(side * x, y + tap * (1 - rest) - gone * 1.5, z + gone * 0.3);
+      const gone = this.gone[i]!;
+      g.position.y = -0.94 + (this.mood === 'laugh' ? Math.abs(Math.sin(clock * 17 + i * 1.5)) * 0.35 * move : 0) - gone * 1.5;
+      g.position.z = 1.1 + gone * 0.3;
       g.visible = gone < 0.97;
     });
+    this.shoulders.rotation.z = (this.gone[0]! - this.gone[1]!) * 0.09;
     this.head.pose(this.gaze, -0.55, this.spin, this.mood === 'shock' ? -1.2 : 0.25 + this.sure * 0.85, Math.sin(clock * 34) * move, real);
   }
 }

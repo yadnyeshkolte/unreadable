@@ -7,13 +7,11 @@ import { loadCast } from './cast.ts';
 import { C } from './palette.ts';
 import { doors, GATE_COLORS, GREEN, SCRAPS, type Door, type Doors } from './doors.ts';
 import { air } from './air.ts';
-import { END, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
+import { END, FOG_FRONT, GAP, GATE_H, GATE_W, LANES, WALL_H } from './layout.ts';
 import { RUNNER_SIZE } from './gait.ts';
-import { RAMPART } from './rampart.ts';
 import { Runner } from './runner.ts';
 import { Giant, Hand, hole } from './scout.ts';
 import { Strokes } from './strokes.ts';
-import { rampartRise } from './timing.ts';
 import { wardrobeOf } from './wardrobe.ts';
 import type { Place } from './place.ts';
 
@@ -170,7 +168,7 @@ export class Stage {
   private shade = new THREE.MeshBasicMaterial({ color: 0x060412, transparent: true, opacity: 0, fog: false, depthWrite: false });
   private readonly shadeMesh: THREE.Mesh;
   private loom = 0;
-  private ending: 'run' | 'lesson' | null = null;
+  private ending: 'timed' | 'caught' | 'lesson' | null = null;
   private endFor = 0;
   private eye = new THREE.PerspectiveCamera();
   /** Left edge of the giant's face in CSS pixels, as far left as it ever comes during a run. */
@@ -320,12 +318,14 @@ export class Stage {
 
   private enter(level: Level): void {
     const old = this.troupes.get(this.playing);
-    if (old) this.scene.remove(...this.onStage(old));
+    if (old) {
+      old.world.mist = 0;
+      this.scene.remove(...this.onStage(old));
+    }
     let next = this.troupes.get(level);
     if (!next) {
       const w = wardrobeOf(level);
       next = { world: w.place(), runner: new Runner(w.runner), hand: new Hand(w.hand), giant: new Giant(w.head, w.body, w.light), sets: [], door: w.door, dust: w.dust };
-      next.giant.root.add(next.world.rampart);
       next.giant.root.position.set(0, 0, END - 7);
       next.runner.root.scale.setScalar(RUNNER_SIZE);
       next.hand.root.visible = false;
@@ -336,7 +336,7 @@ export class Stage {
     this.playing = level;
     ({ world: this.world, runner: this.runner, hand: this.hand, giant: this.giant, sets: this.sets } = next);
     this.ending = null;
-    this.world.rampart.visible = false;
+    this.world.mist = 0;
     this.endFor = 0;
     this.scene.add(...this.onStage(next));
     this.dust = next.dust;
@@ -358,6 +358,7 @@ export class Stage {
     this.release();
     this.shade.opacity = this.loom = this.endFor = this.impact = this.slashFor = 0;
     this.ending = null;
+    this.world.mist = 0;
     this.slow = this.frozen = false;
     for (const b of this.bits) b.life = 0;
     this.strokes.clear(true);
@@ -372,8 +373,8 @@ export class Stage {
   /** Draw every mood and every hidden thing once, so nothing has to be prepared in the middle of a run. */
   warm(): void {
     const extras = (on: boolean) => {
-      for (const o of [this.world.rampart, this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
-      this.hand.extend(0, on);
+      this.world.mist = on ? 1 : 0;
+      for (const o of [this.hand.root, this.rushMesh, this.bang, this.shadeMesh, this.cracks, this.ring, this.slash]) o.visible = on;
       if (on) this.strokes.add('smoke', 0, 2, -5, { main: C.paper, size: 1 });
       for (const set of this.sets) for (const o of [...set.torn, ...set.green, ...set.shutters, set.coin, set.bigCoin, set.fuse]) o.visible = on;
     };
@@ -435,7 +436,6 @@ export class Stage {
     // It comes through as a fist, knuckles first, in line with its arm.
     [this.hand.pitch, this.hand.roll, this.hand.yaw] = [1.35, 0.2, 0];
     this.bulk = 1;
-    this.hand.extend(0);
     this.hand.be('fist');
     this.hand.root.visible = this.cracks.visible = this.ring.visible = true;
     this.cracks.rotation.z = index * 1.3;
@@ -580,12 +580,16 @@ export class Stage {
     this.giant.react('escaped');
     this.kick = Math.max(this.kick, coin === 'big' ? 1 : 0.7);
     if (!set) return;
-    this.tear(set, gate, 34);
-    if (!this.calm) this.strokes.add('burst', LANES[gate], 2.1, -0.9, { main: GATE_COLORS[gate]!, second: C.coin, size: 5.6, turn: gate * 2 + index, speed: 15, big: true });
+    this.breakPaper(set, gate);
     if (coin !== 'none') {
       set.coin.visible = set.bigCoin.visible = false;
       this.spray(LANES[gate], 2.4, -1, coin === 'big' ? 60 : 20, [C.coin, C.coinShade, C.paper], 12);
     }
+  }
+
+  private breakPaper(set: WallSet, gate: Gate): void {
+    this.tear(set, gate, 34);
+    if (!this.calm) this.strokes.add('burst', LANES[gate], 2.1, -0.9, { main: GATE_COLORS[gate]!, second: C.coin, size: 5.6, turn: gate * 2 + set.index, speed: 15, big: true });
   }
 
   /** 1 down to 0 while choosing. */
@@ -597,17 +601,26 @@ export class Stage {
     }
   }
 
-  /** The clock ran out. The walls that are left drop away, so the runner can run on. */
   finish(lesson = false): void {
     this.release();
-    this.ending = lesson ? 'lesson' : 'run';
     this.slow = this.frozen = false;
+    this.ending = lesson ? 'lesson' : 'timed';
+    this.world.mist = !lesson && this.calm ? 1 : 0;
+    if (lesson) return;
+
+    // Only walls already on the road can still be reached.
+    for (const s of this.sets) {
+      this.placeWall(s);
+      s.fuse.visible = false;
+    }
   }
 
-  /** The run is over and the hand keeps what it caught. The walls drop away, so the giant can be seen with its prize. */
+  /** The run is over and the hand keeps what it caught. The broken wall stays, with the arm through it. */
   keep(): void {
-    this.ending = 'run';
+    this.ending = 'caught';
     this.slow = this.frozen = this.dark = false;
+    const set = this.setFor(this.strikeAt);
+    if (set) this.closeGates(set);
     this.cracks.visible = this.ring.visible = false;
   }
 
@@ -730,32 +743,45 @@ export class Stage {
     this.watchSpeed(dt);
     // Counted in real time, or the held frame would keep the picture black and white.
     this.impact = Math.max(0, this.impact - dt);
-    const ease = this.calm ? 1 : Math.min(1, dt * 3.2);
-    this.hero += (this.wantHero - this.hero) * ease;
-    this.slide += (this.wantSlide - this.slide) * ease;
-    if (this.ending) this.endFor = this.calm && this.ending === 'run' ? 1 : Math.min(1, this.endFor + real);
-    const sunk = Math.min(1, this.endFor * (this.ending === 'lesson' ? 3.5 : 2));
+    const follow = this.calm ? 1 : Math.min(1, dt * 3.2);
+    this.hero += (this.wantHero - this.hero) * follow;
+    this.slide += (this.wantSlide - this.slide) * follow;
+    const timed = this.ending === 'timed';
+    if (this.ending !== null) this.endFor = Math.min(1, this.endFor + real);
+    const mist = this.world.mist = timed ? (this.calm ? 1 : ease(this.endFor / 0.8)) : 0;
+    const front = END + (-FOG_FRONT - END) * mist;
+    const coinSize = timed ? 1 - ease(this.endFor / 0.2) : 1;
+    const sunk = this.ending === 'lesson' ? Math.min(1, this.endFor * 3.5) : 0;
 
     // The green gate beats in real time, because the player is waiting for it.
     const beat = 0.5 + 0.5 * Math.sin(this.clock * 17);
     this.openPaint[0]!.color.set(GREEN).lerp(this.tint.set(GREEN_LIGHT), beat * 0.75);
     this.openPaint[1]!.opacity = 0.5 + beat * 0.45;
     for (const s of this.sets) {
-      // A wall that is well behind the camera becomes the next one in the distance.
-      if (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
-      const z = this.zOf(s.index);
-      s.root.position.z = z;
-      s.root.visible = z > -RISE && s.index < this.walls.length && sunk < 1;
-      // It springs up in the distance, and drops away once passed so the next one is in plain sight.
+      if (timed) {
+        // A wall lost in the fog never comes back.
+        if (!s.root.visible && !s.coin.visible && !s.bigCoin.visible) continue;
+        const before = s.root.position.z;
+        const z = s.root.position.z = this.zOf(s.index);
+        if (s.root.visible && before < 0 && z >= 0) this.breakPaper(s, 1);
+        if (mist >= 0.6 && z < front) s.root.visible = false;
+      } else {
+        this.placeWall(s);
+        if (sunk === 1) s.root.visible = false;
+      }
+      const z = s.root.position.z;
       const up = Math.min(1, Math.max(0, (z + RISE) / 9));
       const passed = z - 0.7;
       s.root.position.y = (passed > 0 ? -Math.min(10, passed * 1.6 + passed * passed * 1.7) : 0) - sunk * sunk * 9;
+      if (timed && s.root.position.y <= -10) s.root.visible = false;
       s.root.scale.y = Math.max(0.01, this.calm ? up : backOut(up));
       // Coins sway and never turn edge-on, so they can always be seen.
       const sway = Math.sin(this.worldClock * 3.4 + s.index) * 0.75;
       s.coin.rotation.y = s.bigCoin.rotation.y = sway;
       s.coin.position.y = 3.35 + Math.sin(this.worldClock * 4) * 0.1;
-      s.bigCoin.scale.setScalar(1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06));
+      s.coin.scale.setScalar(coinSize);
+      s.bigCoin.scale.setScalar(coinSize * (1 + (this.calm ? 0 : Math.sin(this.worldClock * 7) * 0.06)));
+      if (!coinSize) s.coin.visible = s.bigCoin.visible = false;
       for (const g of s.green) if (g.visible) g.children[1]!.scale.setScalar(this.calm ? 1 : 1 + beat * 0.035);
     }
     this.world.update(slowed, this.distance, this.calm, real);
@@ -764,7 +790,10 @@ export class Stage {
     const was = this.lastLane;
     this.lastLane = this.lane;
     this.runner.root.position.x = this.lane;
-    this.runner.pose({ dt: real, distance: this.distance, flip: this.flip, leap: this.leap, lean: this.strikeAt < 0 ? lean : 0, roll: this.roll, lift: this.lift, caught: this.held ? this.heldFor : null });
+    this.runner.pose({
+      dt: real, distance: this.distance, flip: this.flip, leap: this.leap, lean: this.strikeAt < 0 ? lean : 0,
+      roll: this.roll, lift: this.lift, caught: this.held ? this.heldFor : null,
+    });
     this.runner.fly(real, this.calm, this.strikeAt >= 0);
 
     this.aimCamera(real, slowed, lean);
@@ -797,8 +826,7 @@ export class Stage {
       hand.roll += (roll - hand.roll) * k;
       hand.yaw += (yaw - hand.yaw) * k;
     };
-    // The arm comes from a shoulder far behind the wall, a little above and outside, so it stays level and never shows over
-    // the top. When the hand lifts somebody up, it leans on the edge of the gate instead.
+    // Aim the arm low through the gate, closer to its edge as the hand lifts the runner.
     const comeFrom = (at: THREE.Vector3) => this.shoulder.set(gate - hand.side * 0.35, PALM + 0.75, Math.min(wall, at.z - 1.7) - 0.3 - 6 * (1 - ease((at.y - PALM - 0.5) / 1.2)));
     if (missed) {
       // Out, snatch, and it is behind the runner already.
@@ -823,10 +851,7 @@ export class Stage {
       this.bulk += (size - this.bulk) * follow(this.held ? 30 : 12);
       this.point.set(this.palm.x, this.palm.y, this.distance - this.palm.z);
       // It swells only a little on the way in: any bigger and it hides the arrow of the green gate.
-      const keep = this.held && this.playing === 'storm';
-      if (keep) this.giant.shoulder(this.shoulder, hand.side);
-      else comeFrom(this.point);
-      hand.hold(this.point, this.shoulder, this.bulk, keep);
+      hand.hold(this.point, comeFrom(this.point), this.bulk);
       // Once the runner is past the wall, so is the hand.
       if (wall > 1.2) h.visible = false;
     }
@@ -864,46 +889,36 @@ export class Stage {
     return { ...this.renderer.info.memory };
   }
 
-  /** Place the camera and giant before aiming the wrist at the moving shoulder. */
+  /** Place the camera and giant before moving the hand. */
   private aimCamera(dt: number, slowed: number, lean: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     this.kick = Math.max(0, this.kick - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 3);
+    const prize = this.ending === 'caught' ? ease(this.endFor) : 0;
+    const drop = 1.5 - prize * 1.5;
+    const beside = this.lane * (0.32 + prize * 0.4);
     // While the hand is out the camera drops down beside the runner and tips over, so the hand fills the picture.
-    this.loom += ((this.strikeAt >= 0 && !this.calm ? 1 : 0) - this.loom) * Math.min(1, dt * 10);
+    this.loom += ((this.strikeAt >= 0 && !this.calm && !prize ? 1 : 0) - this.loom) * Math.min(1, dt * (prize ? 5 : 10));
     const s = this.calm ? 0 : this.shake * this.shake * 0.5;
     const tall = this.camera.aspect < 0.8 ? 1 : 0;
     const lift = this.calm ? 0 : (this.flip > 0 ? Math.sin(this.flip * Math.PI) * 1.2 : 0) + this.lift * 0.12;
     const h = this.hero;
-    // See over the fist to the shoulder when the giant holds its prize.
-    const drop = this.held && this.ending ? 0.65 : 1.5;
     // A dive pulls the camera along. Hanging in front of the hand does not.
     const dive = this.strikeAt >= 0 ? 0 : this.leap;
     const push = this.calm ? 0 : dive * 0.5 + (this.camera.aspect >= 1 ? this.loom * 0.9 : 0);
-    this.camera.position.set(this.lane * 0.32 + (Math.random() - 0.5) * s, 5.6 + tall + lift - this.loom * 1.5 - h * drop + (Math.random() - 0.5) * s, 9.2 - push);
-    this.look.set(this.lane * 0.2, 3.2 - tall * 0.6 + h * 0.15, -9);
+    this.camera.position.set(beside + (Math.random() - 0.5) * s, 5.6 + tall + lift - this.loom * 1.5 - h * drop + (Math.random() - 0.5) * s, 9.2 - push);
+    this.look.set(this.lane * (0.2 + prize * 0.5), 3.2 - tall * 0.6 + h * 0.15, -9);
     this.camera.up.set(this.calm ? 0 : lean * 0.045 - this.loom * Math.sign(LANES[this.strikeGate] || 0.6) * 0.07, 1, 0);
     this.camera.lookAt(this.look);
     const punch = this.calm ? 0 : this.kick * this.kick * 7 + dive * 3 - this.flash * this.flash * 5;
     this.camera.fov = this.lens + punch;
     this.frame();
 
-    const giant = this.giant.root, ending = this.ending === 'run';
-    const up = ending ? rampartRise(this.endFor) : 0, rest = Math.min(1, up);
-    const pose = RAMPART[this.playing];
-    giant.scale.setScalar(GIANT + h * (ending ? RAMPART.growth : 2.1));
-    giant.position.set(0, GIANT_AT + h * (ending ? pose.lift : -1.1), END - 7);
-    if (ending) {
-      // Fit both hands between the eaves. Moving and scaling by the same fraction
-      // keeps the face in its place in the picture.
-      const fit = THREE.MathUtils.lerp(1, pose.fit, rest);
-      giant.position.lerp(this.camera.position, 1 - fit);
-      giant.scale.multiplyScalar(fit);
-      this.world.rampart.rise(giant, up);
-    }
+    this.giant.root.scale.setScalar(GIANT + h * 2.1);
+    this.giant.root.position.y = GIANT_AT - h * 1.1;
     this.giant.holding = this.held;
     this.giant.reach(dt);
-    this.giant.pose(slowed, this.worldClock, this.lane, this.calm, dt, rest);
+    this.giant.pose(slowed, this.worldClock, this.lane, this.calm, dt);
 
     this.world.seenFrom(this.camera.position, this.height * this.renderer.getPixelRatio());
 
@@ -951,6 +966,14 @@ export class Stage {
     return `${Math.round(1 / this.lag)} fps, sharpness ${this.renderer.getPixelRatio().toFixed(2)} of ${window.devicePixelRatio.toFixed(2)}, detail ${air.uDetail.value}, ${this.width}x${this.height}, ${this.renderer.info.render.triangles} triangles, ${card ? g.getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown card'}`;
   }
 
+  /** A wall well behind the camera becomes the next one in the distance. */
+  private placeWall(s: WallSet): void {
+    while (this.zOf(s.index) > 14) this.dress(s, s.index + VISIBLE);
+    const z = this.zOf(s.index);
+    s.root.position.z = z;
+    s.root.visible = z > -RISE && s.index < this.walls.length;
+  }
+
   private zOf(index: number): number {
     return this.distance - (index + 1) * GAP;
   }
@@ -959,13 +982,19 @@ export class Stage {
     return this.sets.find((s) => s.index === index);
   }
 
+  /** Put the arrows back wherever the paper is still whole. */
+  private closeGates(set: WallSet): void {
+    set.sheets.forEach((sheet, i) => { sheet.visible = !set.torn[i]!.visible; });
+    for (const o of [...set.green, ...set.shutters]) o.visible = false;
+    set.fuse.visible = set.coin.visible = set.bigCoin.visible = false;
+  }
+
   private dress(set: WallSet, index: number): void {
     const wall = this.walls[index];
     set.index = index;
     set.root.position.set(0, 0, this.zOf(index));
-    for (const s of set.sheets) s.visible = true;
     for (const s of set.torn) s.visible = false;
-    for (const o of [...set.green, ...set.shutters]) o.visible = false;
+    this.closeGates(set);
     if (!wall) return;
     set.coin.visible = !wall.big;
     set.bigCoin.visible = wall.big;

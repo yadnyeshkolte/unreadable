@@ -10,10 +10,10 @@ import { block } from './roofs.ts';
 
 const NIGHT: readonly [Hour, Hour, Hour] = [
   // Clear moonlight, with a little of the light from the rooms coming back off the street.
-  { sun: 0xb6d6ff, sunPower: 1.65, high: 0x34498b, highPower: 0.28, low: 0x779ae0, lowPower: 0.34, glow: 0x90bcff, glowPower: 0.22, sky: 0x91b6ff, skyPower: 0.55, bounce: 0xc28e89, bouncePower: 0.14, thick: 0.0036, lamp: 0.46, tint: 0xe0eaff, rim: 0xaedcff, haze: 0x5d74a3, fire: 0 },
+  { sun: 0xb6d6ff, sunPower: 1.65, high: 0x34498b, highPower: 0.28, low: 0x779ae0, lowPower: 0.34, glow: 0x90bcff, glowPower: 0.22, sky: 0x91b6ff, skyPower: 0.55, bounce: 0xc28e89, bouncePower: 0.14, thick: 0.0056, lamp: 0.46, tint: 0xe0eaff, rim: 0xaedcff, haze: 0x5d74a3, fire: 0 },
   { sun: 0xa8caff, sunPower: 1.28, high: 0x382e7d, highPower: 0.23, low: 0x868ed0, lowPower: 0.32, glow: 0x7ea3ff, glowPower: 0.15, sky: 0x889fff, skyPower: 0.51, bounce: 0xd09a84, bouncePower: 0.14, thick: 0.0062, lamp: 0.75, tint: 0xe5ddff, rim: 0xffca89, haze: 0x706caa, fire: 0.17 },
   // The low fog picks up the lights of the city. The tops of the roofs stay blue.
-  { sun: 0xabcfff, sunPower: 1.62, high: 0x31458e, highPower: 0.32, low: 0xffaf76, lowPower: 0.23, glow: 0x689aff, glowPower: 0.27, sky: 0x80acff, skyPower: 0.58, bounce: 0xffaf74, bouncePower: 0.15, thick: 0.0051, lamp: 1, tint: 0xffeddf, rim: 0xffbb66, haze: 0xad8390, fire: 1 },
+  { sun: 0xabcfff, sunPower: 1.62, high: 0x31458e, highPower: 0.32, low: 0xffaf76, lowPower: 0.23, glow: 0x689aff, glowPower: 0.27, sky: 0x80acff, skyPower: 0.58, bounce: 0xffaf74, bouncePower: 0.15, thick: 0.0064, lamp: 1, tint: 0xffeddf, rim: 0xffbb66, haze: 0xad8390, fire: 1 },
 ];
 
 const FRONT = 24, LONG = 104, ROW = 36, SPACING = 9, POST = 7.72;
@@ -1019,7 +1019,6 @@ export class Heist extends Place {
     fog(this.root);
     this.beams = searchlights(this.root);
     this.kit = vault(skins);
-    this.buildRampart(skins);
     this.paint(1);
   }
 
@@ -1042,20 +1041,6 @@ export class Heist extends Place {
     this.beams.left.rotation.z = 0.52 + 0.43 * Math.sin(this.time * 0.54);
     this.beams.right.rotation.z = -0.43 + 0.36 * Math.sin(this.time * 0.47 + 1.2);
     this.beams.cross.rotation.z = 0.59 + 0.25 * Math.sin(this.time * 0.69 + 2.8);
-  }
-
-  /** Stone coping above two bands of riveted iron. */
-  private buildRampart(skins: Skins): void {
-    const brick = block(100, 30, 3.2, 0, -15.5, -2, 0.5, 0.72);
-    const stone = [box(100, 0.38, 3.7, 0, -0.76, -2, 0.78)];
-    for (let i = -12; i <= 12; i++) stone.push(box(3.96, 0.59, 4, i * 4, -0.295, -2));
-    this.rampart.masonry(matter(skins.brick, { scale: [0.14, 0.14], stain: 0xb5b8cc, baked: true }), brick, stone);
-    const iron: Pieces = [];
-    for (const y of [-1.32, -10.5]) {
-      iron.push(box(100, 0.51, 0.3, 0, y, -0.33));
-      for (let x = -24; x <= 24; x += 3) iron.push(solid(new THREE.CylinderGeometry(0.09, 0.14, 0.13, 6).rotateX(HALF).translate(x, y, -0.13)));
-    }
-    this.rampart.layer(this.kit[1]!.material, iron);
   }
 
   wall(): THREE.Object3D[] {

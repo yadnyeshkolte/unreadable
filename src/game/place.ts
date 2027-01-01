@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AIR, air, floor, setHour, type Hour } from './air.ts';
 import { NOISE, press } from './ink.ts';
-import { Rampart } from './rampart.ts';
+import { bank } from './mist.ts';
 import { resetCrowd, type CrowdState } from './timing.ts';
 
 const MOTES = 150;
@@ -29,9 +29,10 @@ export interface Look {
  */
 export abstract class Place {
   readonly root = new THREE.Group();
-  readonly rampart = new Rampart();
   /** 0 to 1: how excited everybody is. */
   heat = 0;
+  private readonly rolled = { value: 0 };
+  private readonly bank = bank(this.rolled);
   readonly sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   protected readonly look: Look;
   private readonly motes = { uFire: { value: 0 }, uTime: press.uTime, uDrop: { value: 0 }, uAlong: { value: 0 }, uScale: { value: 1 } };
@@ -53,7 +54,8 @@ export abstract class Place {
     this.sun.shadow.radius = 2.2;
     Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -19, near: 4, far: 92 });
     this.cloud = this.buildMotes();
-    this.root.add(this.sun, this.sun.target, this.buildSky());
+    this.bank.visible = false;
+    this.root.add(this.sun, this.sun.target, this.buildSky(), this.bank);
   }
 
   /** The solid parts of one wall: they stand around three openings of `GATE_W` by `GATE_H` at `LANES`, with their front at z = 0. Asked for once per wall, so share the shapes. */
@@ -128,6 +130,15 @@ export abstract class Place {
     return points;
   }
 
+  /** 0 to 1: how far the bank of fog has rolled in from the giant towards the runner. */
+  get mist(): number {
+    return this.rolled.value;
+  }
+  set mist(k: number) {
+    this.rolled.value = k;
+    this.bank.visible = k > 0;
+  }
+
   shadows(size: number): void {
     const { shadow } = this.sun;
     shadow.mapSize.set(size, size);
@@ -168,6 +179,8 @@ export abstract class Place {
     const want = Math.max(this.heat, Math.min(1, this.crowd.burst));
     this.crowd.excited += (want - this.crowd.excited) * Math.min(1, real * (this.crowd.excited > want ? 1.6 : 9));
     this.cloud.visible = !still;
+    // When nothing may move, only the quiet bank is left of the fog.
+    if (this.bank.visible) this.bank.children.forEach((part, i) => { part.visible = !i || !still; });
     if (!still) air.uTime.value += dt;
     // Added up bit by bit. Time multiplied by a changing speed would make every leaf jump when the hour changes.
     const [early, late] = this.look.motes.fall;
@@ -179,7 +192,6 @@ export abstract class Place {
   }
 
   freshRun(): void {
-    this.rampart.visible = false;
     resetCrowd(this.crowd);
   }
 

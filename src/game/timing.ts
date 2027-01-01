@@ -15,9 +15,3 @@ export function jawStep(open: number, target: number, dt: number): number {
 export function stormCheerRise(hop: number, lastHop: number, dt: number): boolean {
   return hop > 0.58 && (lastHop <= 0.58 || (dt > 0 && hop - lastHop > 0.72 * dt));
 }
-
-/** The wall comes up quickly behind the falling gates, then settles onto its foot. */
-export function rampartRise(seconds: number): number {
-  const t = Math.min(1, seconds / 0.5);
-  return 1 - (1 - t) ** 3 * (1 - 2 * t);
-}

@@ -9,3 +9,5 @@ export const WALL_W = 12.6;
 export const WALL_H = 5;
 /** Where the walkway stops and the hunter begins. */
 export const END = -76;
+/** How far ahead of the runner the fog settles. */
+export const FOG_FRONT = 30;

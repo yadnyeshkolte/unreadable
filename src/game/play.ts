@@ -28,6 +28,8 @@ export interface PlayEvents<R extends Course = Run> {
 
 /** The run-up before the first wall. The clock waits for it. */
 const READY = 1.1;
+/** Speed just after going through a gate. */
+const PASS = 24;
 /** How close to the wall the runner gets while time runs out. */
 const BRINK = 7.5;
 /** How much closer the runner creeps while a lesson waits for a press. */
@@ -47,6 +49,9 @@ const THROW = PICTURES.grab - HOLD;
 const FREEZE = { escaped: 0.03, dodged: 0.06, caught: 0.09 } as const;
 const ease = (t: number) => t * t * (3 - 2 * t);
 
+/** Speed on the end card. */
+const CRUISE = 16;
+
 /** Moves one run through time. All rules live in `Run`; all drawing lives in `Stage`. */
 export class Play<R extends Course = Run> {
   readonly run: R;
@@ -59,6 +64,8 @@ export class Play<R extends Course = Run> {
   private fromLane = 0;
   private seconds: number = GAME.seconds;
   private still = 0;
+  /** Speed carried into a new approach or the end card. */
+  private speed: number | null = null;
   private reveal: Reveal | null = null;
   /** The wall being played out, the gate the hand came through, and the gates beside it. */
   private wall = 0;
@@ -158,19 +165,22 @@ export class Play<R extends Course = Run> {
       return;
     }
     if (this.phase === 'over') {
-      s.distance += dt * 16;
-      s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      this.runOn(dt);
       s.leap = Math.max(0, s.leap - dt * 5);
       return;
     }
     if (this.phase !== 'ready' && this.phase !== 'kept' && !this.teacher) {
       // When both clocks run out in one frame, the one that ran out first decides.
       const missed = this.phase === 'open' && this.choiceLeft < this.seconds;
-      this.seconds = Math.max(0, this.seconds - dt);
+      const left = this.seconds;
+      this.seconds = Math.max(0, left - dt);
       if (this.seconds <= GAME.doubleSeconds) this.run.doubleUp();
       // Out of time between walls ends the run. A wall that is under way is played out and counts.
       if (this.seconds <= 0 && this.phase === 'open' && !missed) {
-        this.finish();
+        // Until the first frame of the approach, keep the landing speed.
+        if (this.t > 0) this.speed = ((this.run.index + 1) * GAP - BRINK - this.from) / chooseSeconds(this.run.index, this.run.level);
+        s.distance += this.speed! * left;
+        this.finish(dt - left);
         return;
       }
     }
@@ -181,7 +191,7 @@ export class Play<R extends Course = Run> {
     switch (this.phase) {
       case 'ready':
         s.distance = this.from * (1 - Math.min(1, this.t / READY));
-        if (this.t >= READY) this.next();
+        if (this.t >= READY) this.next(-this.from / READY);
         break;
       case 'open': {
         const k = this.teacher ? 1 - (1 - Math.min(1, this.t / LESSON.approach)) ** 2 : Math.min(1, this.t / chooseSeconds(this.run.index, this.run.level));
@@ -251,12 +261,12 @@ export class Play<R extends Course = Run> {
         if (k >= 1) {
           s.flip = s.lift = 0;
           s.release();
-          this.next();
+          this.next((s.distance - this.from) / THROW, this.t - THROW);
         }
         break;
       }
       case 'pause':
-        s.distance += dt * 24;
+        s.distance += dt * PASS;
         s.leap = Math.max(0, s.leap - dt * 5);
         if (this.t >= PICTURES.pause) this.next();
         break;
@@ -271,14 +281,16 @@ export class Play<R extends Course = Run> {
   }
 
   /** The scout locks its guess here. Nothing on screen may know it until a gate is chosen. */
-  private next(): void {
+  private next(speed = PASS, elapsed = 0): void {
     if (this.run.abandoned) {
+      this.speed = null;
       this.go('over');
       this.on.abandoned();
       return;
     }
+    this.speed = this.teacher ? null : speed;
     if (this.run.done || this.seconds <= 0) {
-      this.finish();
+      this.finish(elapsed);
       return;
     }
     const last = this.run.rounds.at(-1)?.outcome ?? null;
@@ -412,9 +424,25 @@ export class Play<R extends Course = Run> {
     else this.on.done(this.run);
   }
 
-  private finish(): void {
+  private finish(elapsed: number): void {
     this.stage.finish(!!this.teacher);
     this.go('over');
+    if (!this.teacher) this.runOn(elapsed);
     this.on.done(this.run);
+  }
+
+  private runOn(dt: number): void {
+    const s = this.stage;
+    if (this.speed === null) {
+      s.distance += dt * CRUISE;
+      s.lane += (0 - s.lane) * Math.min(1, dt * 4);
+      return;
+    }
+    this.t += dt;
+    // Integrate the easing speed over half a second, even across a partial frame.
+    const k = Math.min(1, this.t / 0.5);
+    const extra = 0.5 * (k - k ** 3 + 0.5 * k ** 4);
+    s.distance = this.from + CRUISE * this.t + (this.speed - CRUISE) * extra;
+    s.lane = this.t < 1 ? this.fromLane * (1 - this.t) ** 4 : 0;
   }
 }
