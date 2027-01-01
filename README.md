@@ -36,7 +36,7 @@ A fan at a booth has never felt that from the other side. Unreadable scouts them
 
 | What to look for | Where to see it |
 |---|---|
-| JetBrains tools | Junie wrote two of the features you play: [the dodge](AI_SHOWCASE.md#2-the-dodge-limits-first) and [Challenge a friend](AI_SHOWCASE.md#1-challenge-a-friend-passing-is-not-finished), with the commits, what was sent back and what went wrong |
+| JetBrains tools | Junie wrote two of the features you play: [the dodge](AI_SHOWCASE.md#2-the-dodge-limits-first) and [Challenge a friend](AI_SHOWCASE.md#1-challenge-a-friend-passing-is-not-finished), with the commits, what was sent back and what went wrong. Then [a team of Junie sessions](AI_SHOWCASE.md#5-one-junie-becomes-a-team) searched the finished game for faults and repaired them, and the JetBrains Air bot reviews [every pull request](https://github.com/yadnyeshkolte/unreadable/pulls?q=is%3Apr) |
 | A complete game | Choose, play for 60 seconds, get your score and your report, and [at a booth](https://unreadable-game.vercel.app/?booth) the next player starts clean: [what a booth needs](#what-a-booth-needs), each row with the command that checks it |
 | A real audience | The person playing, the queue watching the giant think on the [crowd screen](https://unreadable-game.vercel.app/crowd.html), and the friend who gets the link later |
 | A new idea | Being read is not only a mistake, it can be a move. Feed the giant a habit, let it reach for you, and dodge: 200 points when it was unsure, up to 1,100 when it was certain. It learns only from your run, and [cannot cheat](#is-the-scout-fair) |
@@ -88,7 +88,7 @@ At a booth, open the game as [`/?booth`](https://unreadable-game.vercel.app/?boo
 | Under 3 minutes | The lesson is about 15 seconds and the clock is 60. A grab only ever takes time away | `npm test` checks both |
 | Simple controls | Three buttons. A whole run, initials included, works from a gamepad alone | `npm run check:browser` |
 | Clean reset | One key for the next player. Walk away and it returns to the title by itself, without the last name or report. The day's board starts empty every morning | `npm run check:browser` |
-| Does not slow down | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 15.3 MB after 10 runs through all three games, 16.8 MB after 120) | `npm run check:soak` |
+| Does not slow down | 120 runs in a row with no reload, and the number of 3D objects never grew (memory: 16.0 MB after 10 runs through all three games, 16.5 MB after 120) | `npm run check:soak` |
 | An ordinary laptop | 60 frames a second at 1920x1080 on built-in Intel graphics, plugged in. If the computer is slower, hot or on battery, the picture gets softer to keep the game quick. The Storm is the heaviest: right after minutes of heavy tests it ran at 55 | `npm run check:browser` times all three games |
 | Second monitor | The crowd screen shows the run live and the day's top scores | `npm run check:browser` compares both screens |
 | No Wi-Fi | The booth needs no server. After the first load the whole game works offline, with the day's board on that computer | `npm run check:browser` reloads with the network off |
@@ -165,8 +165,8 @@ Blind guessing would read anyone 33.3% of the time. So hammering keys loses badl
 |---|---|
 | **Junie**, JetBrains' coding agent | Wrote **Challenge a friend** in three rounds ([`865c845`](https://github.com/yadnyeshkolte/unreadable/commit/865c845)): the link reader, the live target, the result banner, the share button and their tests |
 | **Junie** again | Wrote **the dodge**, the best second of the game: the rules, the 60-second clock, the new share link and the simulated players ([`db12140`](https://github.com/yadnyeshkolte/unreadable/commit/db12140)), then most of the hand, the green gate and the timing on screen ([`908f88a`](https://github.com/yadnyeshkolte/unreadable/commit/908f88a)) |
-| **Junie as a team** | Separate sessions of Junie Lite search, repair and review, started from the JetBrains Air CLI. [One fault from start to finish](AI_SHOWCASE.md#5-one-junie-becomes-a-team). Its rules and a skill are in [`.junie`](.junie) |
-| **The JetBrains Air bot** | Reviews every [pull request](https://github.com/yadnyeshkolte/unreadable/pulls?q=is%3Apr) before it is merged |
+| **Junie as a team** | Separate sessions of Junie Lite search, repair and review, started from the JetBrains Air CLI. Junie is a co-author of 38 of the 52 commits in the first eight pull requests. [One fault from start to finish](AI_SHOWCASE.md#5-one-junie-becomes-a-team). Its rules and a skill are in [`.junie`](.junie) |
+| **The JetBrains Air bot** | Reviews every [pull request](https://github.com/yadnyeshkolte/unreadable/pulls?q=is%3Apr) before it is merged. In the first nine it gave 14 reviews with eight comments on the code. Six were real faults, and they were repaired |
 | **JetBrains Air**, inside WebStorm | Where Junie was given the first tasks, and where its changes were read before the next one |
 | **WebStorm** | The project's editor. Its inspections have been run on every TypeScript, style and page file, and led to small fixes in six of them. Its `.idea` folder is in this repository |
 
@@ -191,14 +191,16 @@ Solid characters in a world with real light, and hand-drawn motion on top. The b
 | Light on characters | The sun hangs behind the castle, so a soft lamp stands beside the camera. Cloth, hair and the red headband let some sun through from behind, and edges catch it (`matter.ts`) |
 | Audience | Six kinds of people: farmers in straw hats, someone clapping, a loud one with a headband, an old man with a fan, standing guards and lantern bearers. The nearest 56 have real bodies that turn their heads, clap, fan and throw their arms up when you slip away. Of everyone further off, the game takes one photograph of the same models each time the light changes (`models/people.py`, `audience.ts`) |
 | Night town | Eight different houses with people behind the curtains, street lamps with light in the mist, on the walls and on wet cobbles, bare ivy, washing and awnings in the wind, a last strip of sunset, and searchlights for the final seconds (`heist.ts`) |
-| Storm bridge | Broken basalt columns, ice that light shines through, snowy peaks, a sea that breaks around the rocks, frozen grass, shafts of light through the clouds, rain, fires that shine on the wet stone, and lightning that never flashes the whole screen (`storm.ts`) |
+| Storm bridge | Broken basalt columns, blue ice with cracks inside that light shines through, snowy peaks, a sea that breaks around the rocks, frozen grass, shafts of light through the clouds, rain, fires that shine on the wet stone, and lightning that never flashes the whole screen (`storm.ts`) |
 | The other characters | Four more bodies from the same bones: a burglar with a sack, a nutcracker constable, a hooded runner with a copper lightning rod, and a giant of ice and basalt (`models/thief.py`, `constable.py`, `stormer.py`, `rime.py`) |
 | Crowd screen | Photographs of the same models, taken by `scripts/pictures.ts`, so a second monitor costs the computer almost nothing |
 | Effects | Smoke, wings and bursts have an ink line and are drawn at twelve drawings a second on purpose, over a world that moves at sixty (`strokes.ts`) |
 
 Time moves with the run. In the castle it goes from golden hour through sunset to blue hour for the last seconds, when points count double. It aims for 60 pictures a second at 1080p on a laptop's built-in graphics, and lowers its own sharpness and detail when a slower or busier machine needs it.
 
-![The last seconds, at blue hour, with points counting double](docs/images/last-seconds.jpg)
+| The last seconds, at blue hour, with points counting double | Time is up: the runner goes on into the fog, and only the giant's face looks over it |
+|---|---|
+| ![The ninja dodges in blue evening light with one second left](docs/images/last-seconds.jpg) | ![The ninja runs on into violet fog below the giant's face, beside the score of the run](docs/images/ending.jpg) |
 
 ## Run it
 

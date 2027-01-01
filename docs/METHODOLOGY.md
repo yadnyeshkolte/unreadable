@@ -83,6 +83,6 @@ The report travels inside the QR code itself. The phone replays the run to draw 
 | Does the report invent habits? | 2,000 random runs | 3.3% were told they have one |
 | Does it when several runs are added up? | 2,400 to 3,000 random players with 2, 3 or 5 runs each | 2.5% to 3.1%, with a stricter limit than for one run |
 | Is the green gate always in sight? | Every picture checked at four screen sizes | Fully clear for the first 0.45 seconds, never more than a third covered |
-| Does it stay stable? | 120 runs with no reload, at high speed | Memory 15.3 MB after 10 runs through all three games, 16.8 MB after 120 |
+| Does it stay stable? | 120 runs with no reload, at high speed | Memory 16.0 MB after 10 runs through all three games, 16.5 MB after 120 |
 
 Bots prove that the rules work. They cannot prove that the scout reads real people. For that, **Booth settings** (in booth mode) copies the day's runs, and `npm run playtest -- runs.json` compares the scout with blind guessing and with two simple rules, "always the coin" and "always their favourite gate", on the same choices. A first small sample, 14 runs from five friends, gave 47% for the scout, 45% for the favourite gate and 34% for the coin: [the numbers and their limits](../README.md#real-players-so-far).

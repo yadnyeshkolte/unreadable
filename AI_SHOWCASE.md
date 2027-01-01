@@ -57,7 +57,7 @@ An AI assistant drafted the [requests](docs/junie/README.md) and did most of the
 - A **reviewer** sees the finished change and the questions we still have.
 - The **JetBrains Air bot** reviews each [pull request](https://github.com/yadnyeshkolte/unreadable/pulls?q=is%3Apr) on GitHub. We wait for its approval before merging.
 
-Seven pull requests before this one contained 45 commits, excluding merges. Of those, 34 credit Junie as a co-author. The Air bot reviewed them 11 times and left six comments on the code. Five were real faults, and we repaired them. The team shares [rules](.junie/rules) and [instructions for finding faults](.junie/skills/fault-hunt/SKILL.md).
+The first eight pull requests contained 52 commits, excluding merges. Of those, 38 credit Junie as a co-author. Over the first nine, the Air bot gave 14 reviews and left eight comments on the code. Six were real faults, and we repaired them. The team shares [rules](.junie/rules) and [instructions for finding faults](.junie/skills/fault-hunt/SKILL.md).
 
 ## What went wrong
 
@@ -71,7 +71,7 @@ Seven pull requests before this one contained 45 commits, excluding merges. Of t
 
 **We asked for the wrong thing.** We wanted the [record to beat](docs/junie/6-record-to-beat.md) on one line everywhere. On an upright tablet, "WMW 188,888" ran 66 pixels past the card. Junie's check measured a box that grew with the text. We [dropped the one-line rule](docs/junie/7-record-fixes.md) on tall screens. The [new check](https://github.com/yadnyeshkolte/unreadable/commit/cb77448) measures against the card at eight sizes.
 
-**Some findings were wrong.** A finder reported that a card was cut off. The screenshot had caught it moving into view. The Air bot's sixth comment would have put the clock under the notch.
+**Some findings were wrong.** A finder reported that a card was cut off. The screenshot had caught it moving into view. One of the Air bot's comments would have put the clock under the notch.
 
 ## Who did what
 
