@@ -425,9 +425,9 @@ function repeat(parts: Parts, m: THREE.Material, order: number): THREE.Instanced
   return mesh;
 }
 
-function sliding(skin: ReturnType<typeof bake>, options: MatterOptions, coat = '', bounce = ''): THREE.Material {
+function sliding(skin: ReturnType<typeof bake>, options: MatterOptions, coat = '', bounce = '', bank = false): THREE.Material {
   // Both rock and hanging ice travel as one piece. The rails keep their old path.
-  const move = options.far ? sink + `
+  const move = bank ? sink + `
     float bank = position.x < 0.0 ? ${BANKS.left} : ${BANKS.right};
     float along = bank - modelMatrix[3].z - instanceMatrix[3].z;
     transformed.x += sign(position.x) * ${BANKS.out.toFixed(1)} * smoothstep(${BANKS.start.toFixed(1)}, ${BANKS.full.toFixed(1)}, along);
@@ -440,7 +440,7 @@ function sliding(skin: ReturnType<typeof bake>, options: MatterOptions, coat = '
       .replace('vec3 around =', coat + '\nvec3 around =')
       .replace('outgoingLight = film(', bounce + '\noutgoingLight = film(');
   };
-  m.customProgramCacheKey = () => key + 'Span' + coat + bounce;
+  m.customProgramCacheKey = () => key + 'Span' + bank + coat + bounce;
   return m;
 }
 
@@ -460,22 +460,30 @@ function basalt(skin: ReturnType<typeof bake>): THREE.Material {
     float lowSun = (1.0 - smoothstep(0.2, 0.6, uLamp)) * smoothstep(0.0, 9.0, vAt.y);
     light += vec3(0.52, 0.21, 0.061) * lowSun * open * rim * rim * (0.3 + world.y * 0.3);
     light += vec3(0.27, 0.45, 0.69) * open * (body * sea * sea + rim * rim * (0.8 - form.b) * 0.47);
-  `);
+  `, true);
 }
 
+/** Old glacier ice: clear at the edges, deep blue where it is thick, with cracks that lie far inside. */
 function blueIce(skin: ReturnType<typeof bake>): THREE.Material {
-  return sliding(skin, { scale: [0.2, 0.077], far: true, through: 0.46 }, /* glsl */ `
-    float dust = smoothstep(0.56, 0.92, world.y + skin.r * 0.54);
-    body *= vec3(0.43, 0.59, 0.94);
-    body = mix(body, vec3(0.73, 0.83, 0.96), dust);
+  return sliding(skin, { scale: [0.2, 0.077], bump: 0.9, rough: 1.15, gloss: true, through: 0.5 }, /* glsl */ `
+    float dust = smoothstep(0.6, 0.95, world.y + skin.r * 0.5);
+    vec3 inward = normalize(vAt - uEye);
+    float facing = smoothstep(0.0, 0.5, abs(dot(inward, world))), thick = (0.35 + 0.65 * facing) * (0.55 + 0.45 * smoothstep(14.0, -5.0, vAt.y));
+    // Look a little way into the ice. What lies deep inside moves past what lies on the surface.
+    float inside = texture2D(uColor, vSkin * 0.47 + inward.xy * 0.22).r;
+    body = mix(vec3(0.3, 0.56, 0.9), vec3(0.03, 0.13, 0.5), thick);
+    body *= 0.5 + skin.r * 1.15;
+    body += vec3(0.24, 0.43, 0.68) * smoothstep(0.38, 0.74, inside) * 0.75;
+    body = mix(body, vec3(0.75, 0.84, 0.96), dust);
     shade *= open;
-    open *= 0.84;
+    open *= 0.88;
   `, /* glsl */ `
-    float grazing = 1.0 - abs(dot(seen, world));
-    float edge = grazing * grazing * open;
-    light += vec3(0.17, 0.43, 0.72) * edge * (0.42 + skin.r);
+    float clear = 1.0 - abs(dot(seen, world)), edge = clear * clear * open;
+    // Sky that has come through the thin edges, and the low sun caught behind them.
+    light += uSkyLight * vec3(0.12, 0.34, 0.72) * edge * (0.3 + skin.r * 0.7);
+    light += uSunColor * vec3(0.2, 0.25, 0.3) * edge * pow(max(0.0, dot(seen, uSun)), 2.0);
     light += vec3(0.63, 0.31, 0.115) * edge * max(0.0, dot(seen, uSun)) * (1.0 - smoothstep(0.2, 0.6, uLamp));
-  `);
+  `, true);
 }
 
 /** The wind blows through gaps in the coping. A chain still joins every pair of posts. */
