@@ -179,6 +179,8 @@ export abstract class Place {
     const want = Math.max(this.heat, Math.min(1, this.crowd.burst));
     this.crowd.excited += (want - this.crowd.excited) * Math.min(1, real * (this.crowd.excited > want ? 1.6 : 9));
     this.cloud.visible = !still;
+    // When nothing may move, only the quiet bank is left of the fog.
+    if (this.bank.visible) this.bank.children.forEach((part, i) => { part.visible = !i || !still; });
     if (!still) air.uTime.value += dt;
     // Added up bit by bit. Time multiplied by a changing speed would make every leaf jump when the hour changes.
     const [early, late] = this.look.motes.fall;

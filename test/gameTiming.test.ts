@@ -54,6 +54,20 @@ describe('frame-rate independent picture timing', () => {
     expect(world.mist).toBe(0);
     expect(world.bank.visible).toBe(false);
   });
+
+  it('keeps only the quiet part of the fog when nothing may move', () => {
+    const fog = { visible: true, children: [{ visible: true }, { visible: true }, { visible: true }] };
+    const world = Object.assign(Object.create(Place.prototype), {
+      crowd: { burst: 0, excited: 0 }, heat: 0, blend: 1, bank: fog, cloud: { visible: true }, slide() {},
+      look: { motes: { fall: [1, 1] } }, motes: { uFire: { value: 0 }, uDrop: { value: 0 }, uAlong: { value: 0 } },
+    }) as Place;
+
+    world.update(1 / 60, 5, true);
+    expect(fog.children.map((part) => part.visible)).toEqual([true, false, false]);
+
+    world.update(1 / 60, 6, false);
+    expect(fog.children.map((part) => part.visible)).toEqual([true, true, true]);
+  });
 });
 
 /** Play straight through the gates, dodging every hand. */
