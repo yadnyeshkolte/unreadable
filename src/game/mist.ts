@@ -9,7 +9,9 @@ const SHEETS = 4, BACK = -73, FRONT = -19;
 const EYE = { y: 4.6, z: 9.2 }, TOP = 8.6, AT = -72;
 /** Room above the line for the billows. */
 const ROOM = 1.75;
-/** Rags of fog torn off the bank. They stand still in the world, so they fly past whoever runs. */
+/** Low fog comes nearer more slowly than the road does, or it would race past. */
+const DRIFT = 0.4;
+/** Rags of fog torn off the bank. They come towards the runner and part to both sides. */
 const RAGS = 16, STRETCH = 48;
 
 /**
@@ -26,7 +28,7 @@ function billows(rolled: { value: number }): THREE.Mesh {
     vertexShader: /* glsl */ `
       attribute float aPlace; uniform float uTime; varying vec3 vAt; varying vec3 vSheet;
       void main() {
-        float roll = uTime * 0.25, near = (aPlace + fract(roll)) / ${SHEETS.toFixed(1)}, far;
+        float roll = uTime * 0.16, near = (aPlace + fract(roll)) / ${SHEETS.toFixed(1)}, far;
         vAt.z = mix(${BACK.toFixed(1)}, ${FRONT.toFixed(1)}, near);
         far = ${EYE.z.toFixed(1)} - vAt.z;
         // Each one is as high as it takes to reach the same line under the giant's nose.
@@ -45,12 +47,12 @@ function billows(rolled: { value: number }): THREE.Mesh {
         float here = smoothstep(near * 0.5, near * 0.5 + 0.5, uRolled);
         h += (1.0 - here) * 0.9;
         if (h > 1.62) discard;
-        // Everything blows the same way, and the nearer sheets are the lower and faster part of the wind.
-        vec2 q = vec2(vAt.x + uTime * (2.3 + near * 2.2), vAt.y * 1.08 - uTime * 0.7) * 0.29 + vSheet.z * vec2(17.0, 5.0);
+        // No wind from the side. The sheets come nearer, and the billows pour down their front, towards the runner.
+        vec2 q = vec2(vAt.x, vAt.y * 1.08 + uTime * (0.45 + near * 0.35)) * 0.29 + vSheet.z * vec2(17.0, 5.0);
         // Folds: slow eddies carry the small billows round.
-        vec2 eddy = vec2(noise2(q * 0.42 + uTime * 0.1), noise2(q * 0.42 + 31.0 - uTime * 0.08)) - 0.5;
+        vec2 eddy = vec2(noise2(q * 0.42 + uTime * 0.05), noise2(q * 0.42 + 31.0 - uTime * 0.05)) - 0.5;
         q += eddy * 1.7;
-        float big = noise2(q * 0.62), small = noise2(q * 1.5 + 9.0), puff = big * 0.47 + small * 0.37 + noise2(q * 3.9 + uTime * 0.2) * 0.16;
+        float big = noise2(q * 0.62), small = noise2(q * 1.5 + 9.0), puff = big * 0.47 + small * 0.37 + noise2(q * 3.9 + vec2(0.0, uTime * 0.12)) * 0.16;
         // Thick enough to hide the road below, torn open along the top.
         float body = 1.0 - smoothstep(-0.07, 0.15, h - 0.3 - puff * 1.25);
         float a = body * here * mix(0.98, 0.68, near) * smoothstep(0.0, 0.16, near) * (1.0 - smoothstep(0.78, 1.0, near));
@@ -81,8 +83,8 @@ function stream(rolled: { value: number }): THREE.Mesh {
     fragmentShader: /* glsl */ `${AIR}${NOISE}
       uniform float uRolled; varying vec3 vAt;
       void main() {
-        // It lies still on the road, apart from the wind across it.
-        vec2 q = vec2(vAt.x * 0.34 + uTime * 0.22, (vAt.z - uAlong) * 0.15 + uTime * 0.16) + vAt.y * vec2(1.7, 0.6);
+        // It comes straight along the road.
+        vec2 q = vec2(vAt.x * 0.34, (vAt.z - uAlong * ${DRIFT} - uTime * 0.6) * 0.15) + vAt.y * vec2(1.7, 0.6);
         // Behind the runner the fog closes again in two curls.
         float behind = max(vAt.z + 0.9, 0.0), wide = 0.5 + behind * 0.16, side = abs(vAt.x) / wide;
         float wake = exp(-side * side) * smoothstep(-1.1, 0.4, vAt.z) * exp(-behind * 0.22);
@@ -116,7 +118,7 @@ function rags(rolled: { value: number }): THREE.Mesh {
       attribute float aRag; uniform float uTime, uAlong; varying vec2 vUv; varying vec3 vRag, vAt;
       void main() {
         float a = fract(aRag * 0.618), b = fract(aRag * 0.381 + 0.2), side = mod(aRag, 2.0) * 2.0 - 1.0;
-        float along = mod(aRag * ${(STRETCH / RAGS).toFixed(2)} + a * 2.0 + uAlong + uTime * 2.0, ${STRETCH.toFixed(1)});
+        float along = mod(aRag * ${(STRETCH / RAGS).toFixed(2)} + a * 2.0 + uAlong * ${DRIFT} + uTime * 0.6, ${STRETCH.toFixed(1)});
         float wide = 5.0 + b * 4.5;
         vec3 at = vec3(side * (5.0 + a * 3.4), 0.9 + b * 1.5 + 0.3 * sin(uTime * 0.7 + aRag), along - 42.0);
         vUv = position.xy; vRag = vec3(aRag, smoothstep(0.0, 12.0, along) * (1.0 - smoothstep(38.0, 46.0, along)), wide);
@@ -128,8 +130,8 @@ function rags(rolled: { value: number }): THREE.Mesh {
     fragmentShader: /* glsl */ `${AIR}${NOISE}
       uniform float uRolled; varying vec2 vUv; varying vec3 vRag, vAt;
       void main() {
-        vec2 q = vUv * vec2(vRag.z * 0.5, 1.9) + vRag.x * 7.3 + vec2(uTime * 0.35, -uTime * 0.12);
-        q += (noise2(q * 0.7 + uTime * 0.2) - 0.5) * 1.6;
+        vec2 q = vUv * vec2(vRag.z * 0.5, 1.9) + vRag.x * 7.3 + vec2(-sign(vAt.x) * uTime * 0.12, uTime * 0.08);
+        q += (noise2(q * 0.7 + uTime * 0.08) - 0.5) * 1.6;
         float n = noise2(q) * 0.6 + noise2(q * 2.6) * 0.28 + noise2(q * 5.7) * 0.12, r = length(vUv * vec2(2.0, 2.15));
         float a = smoothstep(0.1, 0.62, n + 0.34 - r * 0.72) * (1.0 - smoothstep(0.6, 1.0, r)) * vRag.y * 0.6 * smoothstep(0.55, 1.0, uRolled);
         vec3 c = skyAt(normalize(vec3(vAt.x, 4.0, vAt.z - 9.0))) * (0.68 + n * 0.62) + uSkyLight * 0.12 + uGlow * 0.05;
